@@ -2,6 +2,17 @@
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
+## Audit foundation (Phase 1A)
+
+The new audit domain, conditional validation/completion, and isolated IndexedDB
+repository are available as standalone modules. They are not connected to the
+mapping application; no audit screens, routing, or integrations have been added.
+See the [Phase 1A architecture, storage contract, tests, and open decisions](./docs/phase-1a-foundation.md).
+
+Run all map and audit tests with `npm test`, and the audit-only strict TypeScript
+checks with `npm run test:audit:types`. IndexedDB tests use a development-only
+`fake-indexeddb` dependency and share contract cases with native browser tests.
+
 ## Cape Cod ceilings
 
 Choose **CAPE COD (VERTICAL)** or **CAPE COD (HORIZONTAL)** in a rectangle's
