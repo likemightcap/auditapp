@@ -1,0 +1,39 @@
+import { useEffect } from 'react'
+import type { RefObject } from 'react'
+
+export function useAuditViewport(shell: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const element = shell.current
+    if (!element) return
+    const viewport = window.visualViewport
+    const update = () => {
+      // Follow keyboard/browser-chrome changes, without reflowing native pinch zoom.
+      if (viewport && viewport.scale !== 1) return
+      const height = viewport?.height ?? window.innerHeight
+      element.style.setProperty('--audit-viewport-height', `${height}px`)
+      element.style.setProperty('--audit-viewport-width', `${viewport?.width ?? window.innerWidth}px`)
+      element.style.setProperty('--audit-viewport-top', `${viewport?.offsetTop ?? 0}px`)
+      element.style.setProperty('--audit-viewport-left', `${viewport?.offsetLeft ?? 0}px`)
+      element.dataset.compactHeight = String(height < 560)
+      const active = document.activeElement
+      if (active instanceof HTMLElement && active.matches('input, textarea, select')) {
+        const panel = active.closest<HTMLElement>('.audit-scroll-region')
+        if (panel) {
+          const field = active.getBoundingClientRect()
+          const bounds = panel.getBoundingClientRect()
+          if (field.bottom > bounds.bottom) panel.scrollTop += field.bottom - bounds.bottom + 12
+          else if (field.top < bounds.top) panel.scrollTop -= bounds.top - field.top + 12
+        }
+      }
+    }
+    update()
+    viewport?.addEventListener('resize', update)
+    viewport?.addEventListener('scroll', update)
+    window.addEventListener('resize', update)
+    return () => {
+      viewport?.removeEventListener('resize', update)
+      viewport?.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [shell])
+}

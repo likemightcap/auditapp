@@ -1,0 +1,81 @@
+// Run in a browser on the Vite development origin; no browser-test dependency is required.
+export async function runAuditShellChecks() {
+  const results = []
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message)
+  }
+  const visible = (element) => element.getClientRects().length > 0
+  const settle = async (hash, title) => {
+    const deadline = performance.now() + 3000
+    while (location.hash !== hash || document.activeElement?.textContent !== title) {
+      if (performance.now() > deadline) throw new Error(`Navigation did not settle: ${hash}`)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  }
+  const checkPage = (title, activeLinks = 1) => {
+    assert(document.querySelector('h1')?.textContent === title, `Wrong heading: ${title}`)
+    assert(document.title === `${title} | Home Audit`, `Wrong document title: ${title}`)
+    assert(document.querySelectorAll('[aria-current="page"]').length === activeLinks, `Wrong active navigation: ${title}`)
+    assert(document.documentElement.scrollWidth <= innerWidth, `Horizontal overflow: ${title}`)
+    assert(document.documentElement.scrollHeight <= innerHeight, `Vertical document overflow: ${title}`)
+    assert(document.body.scrollHeight <= innerHeight && scrollY === 0 && scrollX === 0, `Page scrolled: ${title}`)
+    const workspace = document.querySelector('.audit-workspace')
+    if (innerWidth >= 768 && innerHeight >= 768 && ['Recent Jobs', 'Job Dashboard'].includes(title)) {
+      assert(workspace.scrollHeight <= workspace.clientHeight, `Tablet overview needs scrolling: ${title}`)
+    }
+    assert(!document.querySelector('form, input, textarea, select, progress'), `Unexpected form or progress UI: ${title}`)
+    for (const element of document.querySelectorAll('a, button')) {
+      if (!visible(element) || element.classList.contains('audit-skip-link')) continue
+      const bounds = element.getBoundingClientRect()
+      assert(bounds.width >= 44 && bounds.height >= 44, `Small touch target: ${element.textContent}`)
+    }
+    results.push(title)
+  }
+  const navigate = async (href, title) => {
+    const menu = document.querySelector('.audit-menu-button')
+    if (menu && visible(menu) && menu.getAttribute('aria-expanded') === 'false') menu.click()
+    const link = [...document.querySelectorAll('#audit-navigation a')].find((link) => link.getAttribute('href') === href)
+    assert(link, `Missing navigation: ${href}`)
+    const navigation = document.querySelector('#audit-navigation')
+    if (innerWidth >= 768 && innerHeight >= 768) {
+      assert(navigation.scrollHeight <= navigation.clientHeight, 'Tablet navigation overflow')
+    }
+    link.click()
+    await settle(href, title)
+    if (menu && visible(menu)) assert(menu.getAttribute('aria-expanded') === 'false', 'Menu did not close')
+    checkPage(title)
+  }
+
+  await navigate('#/', 'Recent Jobs')
+  await navigate('#/new', 'New Job')
+  await navigate('#/jobs/preview', 'Job Dashboard')
+  assert(document.querySelectorAll('.audit-section-card').length === 7, 'Dashboard needs seven section links')
+  for (const [section, title] of [
+    ['job', 'Job'], ['building', 'Building'], ['envelope', 'Envelope'], ['hvac-dhw', 'HVAC + DHW'],
+    ['testing', 'Testing'], ['layout', 'Layout'], ['review', 'Review Audit'],
+  ]) {
+    await navigate(`#/jobs/preview/${section}`, title)
+    if (section === 'layout') {
+      const mapLink = document.querySelector('a[href="./index.html"]')
+      assert(mapLink?.target === '_blank' && mapLink.rel.includes('noopener'), 'Map must open separately')
+      assert(document.querySelector('.audit-map-note')?.textContent.includes('nothing transfers automatically'),
+        'Map persistence boundary is missing')
+      assert(!document.querySelector('iframe, svg.workspace'), 'Map must not be embedded')
+    }
+  }
+  location.hash = '#/jobs/custom%2Fidentifier/building'
+  await settle('#/jobs/custom%2Fidentifier/building', 'Building')
+  checkPage('Building')
+  assert(document.querySelector('.audit-context')?.textContent.includes('Unloaded job'), 'Must not imply a loaded job')
+  assert(document.querySelector('#audit-navigation a[aria-current]')?.getAttribute('href') === '#/jobs/custom%2Fidentifier/building',
+    'Navigation lost the opaque job ID')
+
+  for (const hash of ['#/missing', '#/jobs/%/job']) {
+    location.hash = hash
+    await settle(hash, 'Page not found')
+    checkPage('Page not found', 0)
+  }
+  await navigate('#/', 'Recent Jobs')
+  return { viewport: `${innerWidth}x${innerHeight}`, passed: results }
+}

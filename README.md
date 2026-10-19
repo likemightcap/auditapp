@@ -6,12 +6,27 @@ This template provides a minimal setup to get React working in Vite with HMR and
 
 The new audit domain, conditional validation/completion, and isolated IndexedDB
 repository are available as standalone modules. They are not connected to the
-mapping application; no audit screens, routing, or integrations have been added.
+mapping application. The Phase 1B shell does not load or save audit records.
 See the [Phase 1A architecture, storage contract, tests, and open decisions](./docs/phase-1a-foundation.md).
 
 Run all map and audit tests with `npm test`, and the audit-only strict TypeScript
 checks with `npm run test:audit:types`. IndexedDB tests use a development-only
 `fake-indexeddb` dependency and share contract cases with native browser tests.
+
+## Audit shell preview (Phase 1B)
+
+Run `npm run dev`, then open **`/audit.html`** on the displayed local URL.
+The original map stays at **`/`** (or `/index.html`).
+The shell contains navigation and placeholders only, not job creation or forms.
+
+`npm run build` builds the original map first and the separate audit document
+second, without shared output chunks. Run `npm run test:shell:build` afterward
+to verify the original map JavaScript/CSS bytes against the Phase 1A baseline.
+`npm run preview` serves both production documents.
+
+See [Phase 1B architecture, preview routes, and verification](./docs/phase-1b-shell.md).
+All future audit UI must follow the permanent
+[fixed-viewport, tablet-first application contract](./docs/tablet-application-architecture.md).
 
 ## Cape Cod ceilings
 
