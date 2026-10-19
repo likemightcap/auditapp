@@ -14,6 +14,8 @@ import { JobContext } from './jobs/JobContext'
 import { useAuditRead } from './jobs/useAuditRead'
 import type { ReadState } from './jobs/useAuditRead'
 import { Dashboard } from './Dashboard'
+import { LayoutWorkspace } from './LayoutWorkspace'
+import { useSidebarPreference } from './useSidebarPreference'
 
 function subscribeToHash(onChange: () => void) {
   window.addEventListener('hashchange', onChange)
@@ -25,7 +27,7 @@ const getHash = () => window.location.hash
 function NavigationLink({ href, active, icon, title }: {
   href: string; active: boolean; icon: IconName; title: string
 }) {
-  return <a className="audit-nav-link" href={href} aria-current={active ? 'page' : undefined}>
+  return <a className="audit-nav-link" href={href} aria-label={title} title={title} aria-current={active ? 'page' : undefined}>
     <Icon name={icon} /><span>{title}</span>
   </a>
 }
@@ -50,6 +52,7 @@ function SectionPlaceholder({ sectionId, jobId }: { sectionId: SectionId; jobId:
   const next = auditSections[index + 1]
   const previous = auditSections[index - 1]
   return <>
+    {sectionId === 'layout' ? <LayoutWorkspace /> : <>
     <PreviewNote>This section is a placeholder. Audit fields, validation, and saving are not connected.</PreviewNote>
     <section className="audit-placeholder">
       <span className="audit-icon-tile audit-icon-tile-large"><Icon name={section.id} /></span>
@@ -60,14 +63,7 @@ function SectionPlaceholder({ sectionId, jobId }: { sectionId: SectionId; jobId:
         {sectionTopics[sectionId].map((topic) => <li key={topic}>{topic}</li>)}
       </ul>
     </section>
-    {sectionId === 'layout' && <section className="audit-map-note">
-      <div><h2>The original map is still available</h2>
-        <p>Open it as a separate document in a new tab. It is not linked to this job.
-          Map saving and loading remain manual JSON download/import; nothing transfers automatically.</p></div>
-      <a className="audit-button audit-button-secondary" href="./index.html" target="_blank" rel="noopener noreferrer">
-        Open standalone map <Icon name="external" /><span className="audit-sr-only"> (new tab)</span>
-      </a>
-    </section>}
+    </>}
     <nav className="audit-section-pager" aria-label="Section navigation">
       <a className="audit-button audit-button-secondary"
         href={workspaceHref(jobId, previous?.id)}>{previous ? previous.title : 'Job Dashboard'}</a>
@@ -105,6 +101,8 @@ export function AuditShell({ repository }: { repository: AuditRepository }) {
   const route = parseAuditRoute(hash)
   const title = routeTitle(route)
   const [navigationOpen, setNavigationOpen] = useState(false)
+  const sidebar = useSidebarPreference()
+  const menuButton = useRef<HTMLButtonElement>(null)
   const [createdVersion, setCreatedVersion] = useState(0)
   const [creationState, setCreationState] = useState<'idle' | 'saving' | 'error' | 'saved'>('idle')
   const heading = useRef<HTMLHeadingElement>(null)
@@ -125,6 +123,18 @@ export function AuditShell({ repository }: { repository: AuditRepository }) {
   const { state: jobState, refresh: refreshJob } = useAuditRead(readJob, hash)
 
   useEffect(() => {
+    const query = window.matchMedia('(min-width: 601px)')
+    const closePhoneNavigation = () => {
+      if (query.matches) {
+        setNavigationOpen(false)
+        if (document.activeElement === menuButton.current) heading.current?.focus({ preventScroll: true })
+      }
+    }
+    query.addEventListener('change', closePhoneNavigation)
+    return () => query.removeEventListener('change', closePhoneNavigation)
+  }, [])
+
+  useEffect(() => {
     document.title = `${title} | Home Audit`
     setNavigationOpen(false)
     if (route.page === 'new') setCreationState((state) => state === 'saved' ? 'idle' : state)
@@ -132,10 +142,17 @@ export function AuditShell({ repository }: { repository: AuditRepository }) {
     workspace.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [hash, title, route.page])
 
-  return <div className="audit-shell" ref={shell} data-job-workspace={hasWorkspace}>
+  return <div className="audit-shell" ref={shell} data-job-workspace={hasWorkspace} data-sidebar-collapsed={sidebar.collapsed}
+    onKeyDown={(event) => {
+      if (event.key === 'Escape' && navigationOpen) {
+        setNavigationOpen(false)
+        menuButton.current?.focus()
+      }
+    }}>
     <a className="audit-skip-link" href="#audit-content" onClick={(event) => {
       event.preventDefault()
-      heading.current?.focus()
+      setNavigationOpen(false)
+      requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }))
     }}>Skip to content</a>
     <header className="audit-header">
       <a className="audit-brand" href="#/" aria-label="Home Audit, Recent Jobs">
@@ -143,24 +160,35 @@ export function AuditShell({ repository }: { repository: AuditRepository }) {
         <span><strong>HOME AUDIT</strong><span className="audit-brand-subtitle">Field workspace</span></span>
       </a>
       <span className="audit-shell-badge">Local audit workspace</span>
-      <button className="audit-menu-button" type="button" aria-controls="audit-navigation"
+      {hasWorkspace && <button ref={menuButton} className="audit-menu-button" type="button" aria-controls="audit-navigation"
         aria-label={navigationOpen ? 'Close navigation' : 'Navigation'}
         aria-expanded={navigationOpen} onClick={() => setNavigationOpen(!navigationOpen)}>
         <Icon name="menu" />{navigationOpen ? 'Close' : 'Navigation'}
-      </button>
+      </button>}
     </header>
+    {sidebar.error && <div className="audit-preference-notice" role="status">
+      <span>{sidebar.error}</span><button className="audit-button audit-button-secondary" type="button" onClick={sidebar.dismissError}>Dismiss</button>
+    </div>}
     {hasWorkspace && <JobContext preview={jobId === 'preview'} state={jobState} />}
     <div className="audit-shell-body">
-      <aside id="audit-navigation" className={`audit-sidebar${navigationOpen ? ' audit-sidebar-open' : ''}`}>
-        <nav aria-label="Audit navigation" onClick={(event) => {
+      {hasWorkspace && <aside id="audit-navigation" className={`audit-sidebar${navigationOpen ? ' audit-sidebar-open' : ''}`}>
+        <div className="audit-sidebar-toolbar">
+          <span className="audit-nav-label">Navigation</span>
+          <button className="audit-sidebar-toggle" type="button" aria-controls="audit-section-links"
+            aria-expanded={!sidebar.collapsed} aria-label={sidebar.collapsed ? 'Expand navigation' : 'Collapse navigation'}
+            title={sidebar.collapsed ? 'Expand navigation' : 'Collapse navigation'} onClick={sidebar.toggle}>
+            <Icon name={sidebar.collapsed ? 'expand' : 'collapse'} />
+          </button>
+        </div>
+        <nav id="audit-section-links" aria-label="Audit navigation" onClick={(event) => {
           if (event.target instanceof Element && event.target.closest('a')) {
             setNavigationOpen(false)
             heading.current?.focus({ preventScroll: true })
           }
         }}>
           <p className="audit-nav-label">Workspace</p>
-          <NavigationLink href="#/" active={route.page === 'recent'} icon="recent" title="Recent Jobs" />
-          <NavigationLink href="#/new" active={route.page === 'new'} icon="plus" title="New Job" />
+          <NavigationLink href="#/" active={false} icon="recent" title="Recent Jobs" />
+          <NavigationLink href="#/new" active={false} icon="plus" title="New Job" />
           <div className="audit-nav-divider" />
           <p className="audit-nav-label">Audit sections</p>
           <NavigationLink href={workspaceHref(jobId)} active={route.page === 'dashboard'} icon="dashboard" title="Job Dashboard" />
@@ -168,9 +196,7 @@ export function AuditShell({ repository }: { repository: AuditRepository }) {
             <NavigationLink key={id} href={workspaceHref(jobId, id)}
               active={route.page === 'section' && route.section === id} icon={id} title={sectionTitle} />)}
         </nav>
-        <div className="audit-sidebar-note"><span className="audit-eyebrow">Local workspace</span>
-          <p>Jobs stay in this browser.<br />Audit sections are previews.</p></div>
-      </aside>
+      </aside>}
       <main className="audit-main" id="audit-content">
         {!hasWorkspace && <div className="audit-context"><span>Your local workspace</span><span className="audit-context-detail">No cloud sync</span></div>}
         <div className="audit-page-heading">
@@ -183,6 +209,7 @@ export function AuditShell({ repository }: { repository: AuditRepository }) {
                 : 'A dedicated space for the next part of your audit.'}</p>
           </div>
           {route.page === 'recent' && <a className="audit-button" href="#/new"><Icon name="plus" />New Job</a>}
+          {route.page === 'new' && <a className="audit-button audit-button-secondary" href="#/">Recent Jobs</a>}
           {route.page === 'section' && <a className="audit-button audit-button-secondary" href={workspaceHref(jobId)}>
             <Icon name="dashboard" />Dashboard</a>}
         </div>

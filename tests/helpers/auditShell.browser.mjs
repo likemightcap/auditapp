@@ -45,7 +45,8 @@ export async function runAuditShellChecks() {
     checkAuditViewport()
     assert(document.querySelector('h1')?.textContent === title, `Wrong heading: ${title}`)
     assert(document.title === `${title} | Home Audit`, `Wrong document title: ${title}`)
-    assert(document.querySelectorAll('[aria-current="page"]').length === activeLinks, `Wrong active navigation: ${title}`)
+    assert(document.querySelectorAll('[aria-current="page"]').length ===
+      (['Recent Jobs', 'New Job', 'Page not found'].includes(title) ? 0 : activeLinks), `Wrong active navigation: ${title}`)
     assert(document.documentElement.scrollWidth <= innerWidth, `Horizontal overflow: ${title}`)
     assert(document.documentElement.scrollHeight <= innerHeight, `Vertical document overflow: ${title}`)
     assert(document.body.scrollHeight <= innerHeight && scrollY === 0 && scrollX === 0, `Page scrolled: ${title}`)
@@ -65,6 +66,12 @@ export async function runAuditShellChecks() {
     results.push(title)
   }
   const navigate = async (href, title) => {
+    if (!document.querySelector('#audit-navigation')) {
+      location.hash = href
+      await settle(href, title)
+      checkPage(title)
+      return
+    }
     const menu = document.querySelector('.audit-menu-button')
     if (menu && visible(menu) && menu.getAttribute('aria-expanded') === 'false') menu.click()
     const link = [...document.querySelectorAll('#audit-navigation a')].find((link) => link.getAttribute('href') === href)
@@ -92,7 +99,7 @@ export async function runAuditShellChecks() {
     if (section === 'layout') {
       const mapLink = document.querySelector('a[href="./index.html"]')
       assert(mapLink?.target === '_blank' && mapLink.rel.includes('noopener'), 'Map must open separately')
-      assert(document.querySelector('.audit-map-note')?.textContent.includes('nothing transfers automatically'),
+      assert(document.querySelector('.audit-layout-limits')?.textContent.includes('Nothing transfers automatically'),
         'Map persistence boundary is missing')
       assert(!document.querySelector('iframe, svg.workspace'), 'Map must not be embedded')
     }

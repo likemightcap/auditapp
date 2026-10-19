@@ -1,5 +1,5 @@
 export type IconName = 'home' | 'recent' | 'plus' | 'dashboard' | 'job' | 'building'
-  | 'envelope' | 'hvac-dhw' | 'testing' | 'layout' | 'review' | 'arrow' | 'external' | 'menu'
+  | 'envelope' | 'hvac-dhw' | 'testing' | 'layout' | 'review' | 'arrow' | 'external' | 'menu' | 'collapse' | 'expand'
 
 const paths: Record<IconName, string> = {
   home: 'M3 10 12 3l9 7M5 9v12h14V9M9 21v-8h6v8',
@@ -16,6 +16,8 @@ const paths: Record<IconName, string> = {
   arrow: 'M4 12h16m-6-6 6 6-6 6',
   external: 'M14 3h7v7m0-7L10 14M10 3H3v18h18v-7',
   menu: 'M4 6h16M4 12h16M4 18h16',
+  collapse: 'M3 4h18v16H3zM9 4v16m7-12-4 4 4 4',
+  expand: 'M3 4h18v16H3zM9 4v16m4-12 4 4-4 4',
 }
 
 export function Icon({ name }: { name: IconName }) {

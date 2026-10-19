@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createAuditJob } from '../src/domain/audit/model.ts'
 import { workspaceHref } from '../src/audit-shell/routes.ts'
 
-let server, Dashboard, JobContext
+let server, Dashboard, JobContext, LayoutWorkspace
 test.before(async () => {
   server = await createServer({
     configFile: false, plugins: [react()], cacheDir: 'node_modules/.cache/audit-dashboard-tests',
@@ -16,6 +16,7 @@ test.before(async () => {
   })
   ;({ Dashboard } = await server.ssrLoadModule('/src/audit-shell/Dashboard.tsx'))
   ;({ JobContext } = await server.ssrLoadModule('/src/audit-shell/jobs/JobContext.tsx'))
+  ;({ LayoutWorkspace } = await server.ssrLoadModule('/src/audit-shell/LayoutWorkspace.tsx'))
 })
 test.after(async () => { await server?.close() })
 const render = (component, props) => renderToStaticMarkup(createElement(component, props))
@@ -56,4 +57,14 @@ test('loading, error, missing, and preview contexts never present a loaded job',
   const html = render(JobContext, { preview: true, state: { status: 'ready', data: createAuditJob() } })
   assert.doesNotMatch(html, /data-job-id|audit-record-summary/)
   assert.ok(html.includes('No job record is selected.'))
+})
+
+test('Layout opens only a separate, unassociated map document and explains manual return/save', () => {
+  const html = render(LayoutWorkspace, {})
+  assert.match(html, /href="\.\/index\.html" target="_blank" rel="noopener noreferrer"/)
+  assert.match(html, /Map data is not linked to this job/)
+  assert.match(html, /Nothing transfers automatically/)
+  assert.match(html, /Save before closing/)
+  assert.match(html, /Return to this audit tab/)
+  assert.doesNotMatch(html, /<iframe|jobId=|postMessage|window\.opener/)
 })

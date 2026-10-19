@@ -14,14 +14,19 @@ Run all map and audit tests with `npm test`, and the audit-only strict TypeScrip
 checks with `npm run test:audit:types`. IndexedDB tests use a development-only
 `fake-indexeddb` dependency and share contract cases with native browser tests.
 
-## Audit application preview (Phase 3)
+## Audit application preview (Phase 4)
 
 Run `npm run dev`, then open **`/audit.html`** on the displayed local URL.
 The original map stays at **`/`** (or `/index.html`).
 Recent Jobs and New Job now create, persist, and reopen local audit records.
 Opening a job displays six dashboard cards, a separate Review Audit action,
-and a persistent property/customer header. Completion remains **Not configured**;
-the audit modules and review workflow are still placeholders.
+and a persistent property/customer header. Recent Jobs and New Job use the full
+width without a sidebar. Inside a job, navigation collapses to a 68px icon rail
+and remembers explicit preferences across reloads.
+Layout provides protected access to the original map in a separate tab, with
+manual-save and return guidance. Completion remains **Not configured**; the
+other audit modules and review workflow are still placeholders.
+See [Phase 4 navigation and map isolation](./docs/phase-4-navigation.md).
 See [Phase 3 dashboard, job context, and verification](./docs/phase-3-dashboard.md).
 See [Phase 2 behavior, storage boundaries, and tests](./docs/phase-2-jobs.md).
 

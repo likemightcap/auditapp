@@ -16,11 +16,17 @@ to the protected standalone map.
   `.audit-scroll-region` for the active form, list, or content panel. If a module
   supplies a scrolling body and fixed action bar, disable scrolling on the
   surrounding workspace. Never stack competing nested scrollers.
-- Navigation can scroll independently only when its own available space requires
-  it. Portrait navigation replaces the content workspace while open, rather than
-  pushing it below the viewport or exposing hidden controls to keyboard focus.
+- Recent Jobs, New Job, and initial application load have no sidebar or empty
+  sidebar column. They occupy the full available application width.
+- Job routes provide expanded navigation or a 68px icon rail. The toggle remains
+  stationary; links can scroll independently only when their space requires it.
+  Rail destinations retain accessible labels and at least 44px touch targets,
+  including when a desktop scrollbar is present.
+- At phone widths (600px and below), temporary navigation replaces the content
+  workspace while open rather than pushing it below the viewport or exposing
+  hidden controls to keyboard focus. Escape closes it and restores menu focus.
 - The selected job's address/customer header stays outside that replaceable
-  workspace, including while portrait navigation is open. Exceptionally long
+  workspace, including while phone navigation is open. Exceptionally long
   identity text is readable in its own bounded, keyboard-focusable region; it
   must not expand the document or hide primary navigation/actions.
 - Modal content may scroll inside the modal. Its primary actions remain visible.
@@ -78,3 +84,16 @@ changes, reject mismatched record IDs, and suppress late responses. Missing or
 unreadable records must clear identity and expose the appropriate error/retry
 state, not a different job's data. Keep unsaved New Job drafts outside the
 active-record lifecycle. See the [Phase 3 implementation](./phase-3-dashboard.md).
+
+## Navigation preferences
+
+With no explicit preference, job navigation defaults to expanded above 900px
+and collapsed at tablet portrait widths. An explicit choice overrides those
+defaults across routes, orientation changes, and reloads. Phone drawer state is
+temporary and never overwrites the tablet preference; leaving phone width closes
+the drawer. Sidebar transitions are brief and honor reduced-motion preferences.
+
+The versioned `audit-app.audit-ui.sidebar.v1` localStorage key stores only this
+UI preference. It is not audit technical data and never uses map keys or audit
+IndexedDB records. Failed reads/writes must show a visible notice and log the
+failure; navigation remains usable in memory. See [Phase 4](./phase-4-navigation.md).

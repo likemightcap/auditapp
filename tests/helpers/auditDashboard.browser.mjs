@@ -70,7 +70,7 @@ export async function runAuditDashboardChecks() {
       const map = document.querySelector('.audit-map-note a')
       assert(map.getAttribute('href') === './index.html' && map.target === '_blank' &&
         map.rel.includes('noopener') && map.rel.includes('noreferrer'), 'Map boundary changed')
-      assert(document.querySelector('.audit-map-note').textContent.includes('not linked to this job'), 'False map association')
+      assert(document.querySelector('.audit-layout-limits').textContent.includes('not linked to this job'), 'False map association')
     }
     document.querySelector('.audit-page-heading a').click()
     await wait(() => loadedId() === first && !!document.querySelector('.audit-dashboard'), 'return to dashboard')

@@ -1,5 +1,9 @@
 # Phase 3: Job Dashboard
 
+Historical phase guide: Phase 3 was subsequently checkpointed in `383b076`.
+[Phase 4](./phase-4-navigation.md) refines navigation and replaces the Layout
+placeholder with a protected map-access screen.
+
 Phase 2 was reviewed, tested, built, and checkpointed as `ec94e01` before this
 work began. Phase 3 adds job navigation and persistent identity only. Audit
 fields, submission workflows, integrations, and map association are not added.
@@ -113,4 +117,5 @@ call `runAuditDashboardChecks()`. For synthetic screenshot data only, append
 `?dashboard-fixture`. Fixtures use a separate test database and are excluded from
 production; never populate the user's review origin with them.
 
-Phase 3 remains uncommitted for review. No Phase 4 work has begun.
+Phase 3 was verified and checkpointed before beginning the separately approved
+Phase 4 work.
