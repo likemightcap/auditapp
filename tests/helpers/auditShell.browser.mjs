@@ -1,3 +1,31 @@
+export function checkAuditViewport() {
+  const assert = (condition, message) => { if (!condition) throw new Error(message) }
+  const root = document.documentElement
+  assert(root.scrollWidth <= root.clientWidth && root.scrollHeight <= root.clientHeight, 'Document overflow')
+  assert(document.body.scrollWidth <= root.clientWidth && document.body.scrollHeight <= root.clientHeight, 'Body overflow')
+  assert(scrollX === 0 && scrollY === 0, 'Document moved')
+  const shell = document.querySelector('.audit-shell').getBoundingClientRect()
+  if (!visualViewport || visualViewport.scale === 1) {
+    assert(Math.abs(shell.height - (visualViewport?.height ?? innerHeight)) <= 1, 'Shell does not match available viewport height')
+    assert(Math.abs(shell.width - (visualViewport?.width ?? innerWidth)) <= 1, 'Shell does not match available viewport width')
+  }
+  if (innerWidth >= 768 && innerHeight >= 768 && document.querySelector('.audit-section-grid')) {
+    const workspace = document.querySelector('.audit-workspace')
+    assert(workspace.scrollHeight <= workspace.clientHeight, 'Tablet dashboard content requires scrolling')
+  }
+  for (const element of document.querySelectorAll('.audit-page-heading .audit-button, .audit-form-actions button, .audit-menu-button')) {
+    if (!element.getClientRects().length) continue
+    const rect = element.getBoundingClientRect()
+    assert(rect.width >= 44 && rect.height >= 44, `Small primary control: ${element.textContent}`)
+    assert(rect.top >= shell.top && rect.bottom <= shell.bottom + 1 && rect.left >= shell.left && rect.right <= shell.right + 1,
+      `Primary control clipped: ${element.textContent}`)
+  }
+  for (const input of document.querySelectorAll('input')) {
+    if (input.getClientRects().length) assert(parseFloat(getComputedStyle(input).fontSize) >= 16, 'Input text is too small')
+  }
+  return { width: innerWidth, height: innerHeight, shellHeight: shell.height, documentScroll: [scrollX, scrollY] }
+}
+
 // Run in a browser on the Vite development origin; no browser-test dependency is required.
 export async function runAuditShellChecks() {
   const results = []
@@ -11,9 +39,10 @@ export async function runAuditShellChecks() {
       if (performance.now() > deadline) throw new Error(`Navigation did not settle: ${hash}`)
       await new Promise((resolve) => setTimeout(resolve, 20))
     }
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    await new Promise((resolve) => setTimeout(resolve, 30))
   }
   const checkPage = (title, activeLinks = 1) => {
+    checkAuditViewport()
     assert(document.querySelector('h1')?.textContent === title, `Wrong heading: ${title}`)
     assert(document.title === `${title} | Home Audit`, `Wrong document title: ${title}`)
     assert(document.querySelectorAll('[aria-current="page"]').length === activeLinks, `Wrong active navigation: ${title}`)
@@ -24,7 +53,10 @@ export async function runAuditShellChecks() {
     if (innerWidth >= 768 && innerHeight >= 768 && ['Recent Jobs', 'Job Dashboard'].includes(title)) {
       assert(workspace.scrollHeight <= workspace.clientHeight, `Tablet overview needs scrolling: ${title}`)
     }
-    assert(!document.querySelector('form, input, textarea, select, progress'), `Unexpected form or progress UI: ${title}`)
+    assert(!document.querySelector('progress'), `Unexpected completion calculation: ${title}`)
+    if (title !== 'New Job') {
+      assert([...document.querySelectorAll('input, textarea, select')].every((field) => !visible(field)), `Unexpected audit fields: ${title}`)
+    }
     for (const element of document.querySelectorAll('a, button')) {
       if (!visible(element) || element.classList.contains('audit-skip-link')) continue
       const bounds = element.getBoundingClientRect()
@@ -67,7 +99,7 @@ export async function runAuditShellChecks() {
   location.hash = '#/jobs/custom%2Fidentifier/building'
   await settle('#/jobs/custom%2Fidentifier/building', 'Building')
   checkPage('Building')
-  assert(document.querySelector('.audit-context')?.textContent.includes('Unloaded job'), 'Must not imply a loaded job')
+  assert(document.querySelector('.audit-context')?.textContent.includes('Local job'), 'Missing local job context')
   assert(document.querySelector('#audit-navigation a[aria-current]')?.getAttribute('href') === '#/jobs/custom%2Fidentifier/building',
     'Navigation lost the opaque job ID')
 

@@ -115,13 +115,13 @@
 .audit-section-heading h2 { font-size: 17px; margin: 0; }
 .audit-section-heading > span { font-size: 12px; color: #5b718f; }
 .audit-section-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.audit-section-card { background: #fff; border: 1px solid #d5dfed; border-radius: 13px; padding: 14px; display: flex; flex-direction: column; }
+.audit-section-card { background: #fff; border: 1px solid #d5dfed; border-radius: 13px; padding: 12px; display: flex; flex-direction: column; }
 .audit-section-card:last-child { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; }
 .audit-section-card:last-child p { display: none; }
 .audit-section-card:last-child .audit-card-top { margin: 0; }
 .audit-section-card:last-child .audit-card-action { margin: 0; }
 .audit-section-card:hover { border-color: #91b2dd; box-shadow: 0 4px 16px #20385e0b; }
-.audit-card-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.audit-card-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .audit-icon-tile { display: inline-grid; place-items: center; background: #eaf1fc; color: #24539c; border-radius: 11px; width: 44px; height: 44px; }
 .audit-icon-tile-large { width: 62px; height: 62px; margin-bottom: 24px; }
 .audit-icon-tile-large svg { width: 30px; height: 30px; }

@@ -10,8 +10,8 @@ export function useAuditViewport(shell: RefObject<HTMLDivElement | null>) {
       // Follow keyboard/browser-chrome changes, without reflowing native pinch zoom.
       if (viewport && viewport.scale !== 1) return
       const height = viewport?.height ?? window.innerHeight
-      element.style.setProperty('--audit-viewport-height', `${height}px`)
-      element.style.setProperty('--audit-viewport-width', `${viewport?.width ?? window.innerWidth}px`)
+      element.style.setProperty('--audit-viewport-height', height < window.innerHeight - 1 ? `${height}px` : '100dvh')
+      element.style.setProperty('--audit-viewport-width', viewport && viewport.width < window.innerWidth - 1 ? `${viewport.width}px` : '100%')
       element.style.setProperty('--audit-viewport-top', `${viewport?.offsetTop ?? 0}px`)
       element.style.setProperty('--audit-viewport-left', `${viewport?.offsetLeft ?? 0}px`)
       element.dataset.compactHeight = String(height < 560)

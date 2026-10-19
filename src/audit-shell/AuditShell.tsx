@@ -4,6 +4,12 @@ import type { IconName } from './Icon'
 import { auditSections, parseAuditRoute, routeTitle, workspaceHref } from './routes'
 import type { AuditRoute, SectionId } from './routes'
 import { useAuditViewport } from './useAuditViewport'
+import type { AuditJob } from '../domain/audit/model'
+import type { AuditRepository } from '../repositories/AuditRepository'
+import { RecentJobs } from './jobs/RecentJobs'
+import { NewJob } from './jobs/NewJob'
+import { JobRecord } from './jobs/JobRecord'
+import { fieldText, jobAddress, jobCustomer, jobStatus } from './jobs/jobDetails'
 
 function subscribeToHash(onChange: () => void) {
   window.addEventListener('hashchange', onChange)
@@ -24,31 +30,13 @@ function PreviewNote({ children }: { children: React.ReactNode }) {
   return <div className="audit-preview-note"><span className="audit-preview-label">Preview</span><p>{children}</p></div>
 }
 
-function RecentJobs() {
+function Dashboard({ jobId, job }: { jobId: string; job?: AuditJob }) {
   return <>
-    <div className="audit-empty-state">
-      <div className="audit-empty-art"><Icon name="recent" /></div>
-      <span className="audit-eyebrow">A home for your fieldwork</span>
-      <h2>Your jobs will appear here</h2>
-      <p>This space is reserved for recent audits. Saved records are not connected in this shell preview.</p>
-      <a className="audit-button" href={workspaceHref('preview')}>Explore workspace <Icon name="arrow" /></a>
-    </div>
-    <div className="audit-info-grid">
-      <article className="audit-info-card"><Icon name="dashboard" /><div>
-        <h2>One organized workspace</h2>
-        <p>Explore the planned sections, from job details through audit review.</p>
-      </div></article>
-      <article className="audit-info-card"><Icon name="layout" /><div>
-        <h2>A familiar foundation</h2>
-        <p>The existing home layout map remains a separate, unchanged application.</p>
-      </div></article>
-    </div>
-  </>
-}
-
-function Dashboard({ jobId }: { jobId: string }) {
-  return <>
-    <PreviewNote>Navigation only. No job records, completion scores, or save states are loaded.</PreviewNote>
+    {job ? <div className="audit-record-summary" data-job-id={job.id}>
+      <strong>{jobAddress(job)}</strong>
+      <p>{jobCustomer(job)} <span className="audit-job-status">{jobStatus(job)}</span></p>
+      <p>Audit date: {fieldText(job.auditMetadata.auditDate)} · Loaded from this browser. Sections remain previews.</p>
+    </div> : <PreviewNote>Navigation preview only. No job record is selected.</PreviewNote>}
     <div className="audit-section-heading"><h2>Audit workspace</h2><span>Explore each section</span></div>
     <div className="audit-section-grid">
       {auditSections.map((section) => <a key={section.id} className="audit-section-card"
@@ -105,21 +93,19 @@ function SectionPlaceholder({ sectionId, jobId }: { sectionId: SectionId; jobId:
   </>
 }
 
-function RouteContent({ route }: { route: AuditRoute }) {
+function RouteContent({ route, repository }: { route: AuditRoute; repository: AuditRepository }) {
+  if ((route.page === 'dashboard' || route.page === 'section') && route.jobId !== 'preview') {
+    return <JobRecord key={route.jobId} id={route.jobId} repository={repository}>
+      {(job) => route.page === 'dashboard'
+        ? <Dashboard jobId={job.id} job={job} />
+        : <SectionPlaceholder jobId={job.id} sectionId={route.section} />}
+    </JobRecord>
+  }
   switch (route.page) {
-    case 'recent': return <RecentJobs />
+    case 'recent': return <RecentJobs repository={repository} />
     case 'dashboard': return <Dashboard jobId={route.jobId} />
     case 'section': return <SectionPlaceholder jobId={route.jobId} sectionId={route.section} />
-    case 'new': return <>
-      <PreviewNote>Job creation is not available in this phase. No data will be collected or saved.</PreviewNote>
-      <section className="audit-placeholder">
-        <span className="audit-icon-tile audit-icon-tile-large"><Icon name="plus" /></span>
-        <span className="audit-eyebrow">A future starting point</span>
-        <h2>A new audit starts here</h2>
-        <p>The new-job workflow will be added in a later approved phase. For now, explore the workspace without creating a record.</p>
-        <a className="audit-button" href={workspaceHref('preview')}>Explore workspace <Icon name="arrow" /></a>
-      </section>
-    </>
+    case 'new': return null
     case 'not-found': return <section className="audit-placeholder">
       <h2>This audit page does not exist</h2>
       <p>The address is invalid or refers to a section that is not available.</p>
@@ -128,25 +114,28 @@ function RouteContent({ route }: { route: AuditRoute }) {
   }
 }
 
-export function AuditShell() {
+export function AuditShell({ repository }: { repository: AuditRepository }) {
   const hash = useSyncExternalStore(subscribeToHash, getHash)
   const route = parseAuditRoute(hash)
   const title = routeTitle(route)
   const [navigationOpen, setNavigationOpen] = useState(false)
+  const [createdVersion, setCreatedVersion] = useState(0)
+  const [creationState, setCreationState] = useState<'idle' | 'saving' | 'error' | 'saved'>('idle')
   const heading = useRef<HTMLHeadingElement>(null)
   const shell = useRef<HTMLDivElement>(null)
   const workspace = useRef<HTMLDivElement>(null)
   useAuditViewport(shell)
   const hasWorkspace = route.page === 'dashboard' || route.page === 'section'
   const jobId = hasWorkspace ? route.jobId : 'preview'
-  const context = hasWorkspace ? (jobId === 'preview' ? 'Workspace preview' : 'Unloaded job workspace') : 'No job selected'
+  const context = hasWorkspace ? (jobId === 'preview' ? 'Workspace preview' : 'Local job workspace') : 'Your local workspace'
 
   useEffect(() => {
     document.title = `${title} | Home Audit`
     setNavigationOpen(false)
+    if (route.page === 'new') setCreationState((state) => state === 'saved' ? 'idle' : state)
     heading.current?.focus({ preventScroll: true })
     workspace.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' })
-  }, [hash, title])
+  }, [hash, title, route.page])
 
   return <div className="audit-shell" ref={shell}>
     <a className="audit-skip-link" href="#audit-content" onClick={(event) => {
@@ -158,7 +147,7 @@ export function AuditShell() {
         <span className="audit-brand-mark"><Icon name="home" /></span>
         <span><strong>HOME AUDIT</strong><span className="audit-brand-subtitle">Field workspace</span></span>
       </a>
-      <span className="audit-shell-badge">Phase 1B <span aria-hidden="true">/</span> Interface preview</span>
+      <span className="audit-shell-badge">Local audit workspace</span>
       <button className="audit-menu-button" type="button" aria-controls="audit-navigation"
         aria-label={navigationOpen ? 'Close navigation' : 'Navigation'}
         aria-expanded={navigationOpen} onClick={() => setNavigationOpen(!navigationOpen)}>
@@ -183,11 +172,11 @@ export function AuditShell() {
             <NavigationLink key={id} href={workspaceHref(jobId, id)}
               active={route.page === 'section' && route.section === id} icon={id} title={sectionTitle} />)}
         </nav>
-        <div className="audit-sidebar-note"><span className="audit-eyebrow">Shell preview</span>
-          <p>Explore the structure.<br />No job data is loaded or saved.</p></div>
+        <div className="audit-sidebar-note"><span className="audit-eyebrow">Local workspace</span>
+          <p>Jobs stay in this browser.<br />Audit sections are previews.</p></div>
       </aside>
       <main className="audit-main" id="audit-content">
-        <div className="audit-context"><span>{context}</span><span className="audit-context-detail">Navigation only</span></div>
+        <div className="audit-context"><span>{context}</span><span className="audit-context-detail">No cloud sync</span></div>
         <div className="audit-page-heading">
           <div><p className="audit-eyebrow">{hasWorkspace ? 'Audit workspace' : 'Your workspace'}</p>
             <h1 ref={heading} tabIndex={-1}>{title}</h1>
@@ -201,10 +190,15 @@ export function AuditShell() {
           {route.page === 'section' && <a className="audit-button audit-button-secondary" href={workspaceHref(jobId)}>
             <Icon name="dashboard" />Dashboard</a>}
         </div>
-        <div ref={workspace} className="audit-workspace audit-scroll-region" role="region" aria-label={`${title} content`} tabIndex={0}>
-          <RouteContent route={route} />
+        <div ref={workspace} className={`audit-workspace ${route.page === 'new' || route.page === 'recent' ? 'audit-workspace-panel' : 'audit-scroll-region'}`}
+          role="region" aria-label={`${title} content`} tabIndex={0}>
+          <NewJob repository={repository} hidden={route.page !== 'new'} onCreated={() => setCreatedVersion((value) => value + 1)}
+            onSaveState={setCreationState} />
+          <RouteContent key={createdVersion} route={route} repository={repository} />
         </div>
-        <footer className="audit-footer"><span>HOME AUDIT</span><span>Interface preview. No audit data is saved.</span></footer>
+        <footer className="audit-footer" data-save-state={creationState}><span>HOME AUDIT</span><span role="status">{creationState === 'saving'
+          ? 'Saving new job locally...' : creationState === 'error' ? 'New Job was not saved. Return to New Job to retry.'
+            : creationState === 'saved' ? 'New job saved locally. No map data was changed.' : 'Local jobs only. The map remains separate.'}</span></footer>
       </main>
     </div>
   </div>

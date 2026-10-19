@@ -1,5 +1,9 @@
 # Phase 1B: isolated audit shell
 
+This documents the Phase 1B checkpoint (`a02cfb3`). The later
+[Phase 2 job workflow](./phase-2-jobs.md) replaces the Recent Jobs/New Job
+placeholders while retaining the protected document/build boundary.
+
 ## Scope
 
 Phase 1A is checkpointed in commit `9cdce5d`. This phase adds a tablet-first shell
