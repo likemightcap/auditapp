@@ -19,6 +19,10 @@ to the protected standalone map.
 - Navigation can scroll independently only when its own available space requires
   it. Portrait navigation replaces the content workspace while open, rather than
   pushing it below the viewport or exposing hidden controls to keyboard focus.
+- The selected job's address/customer header stays outside that replaceable
+  workspace, including while portrait navigation is open. Exceptionally long
+  identity text is readable in its own bounded, keyboard-focusable region; it
+  must not expand the document or hide primary navigation/actions.
 - Modal content may scroll inside the modal. Its primary actions remain visible.
 - Route changes reset the content panel, not the browser document. Keep title
   updates, heading focus, keyboard navigation, and selected-state indicators.
@@ -65,3 +69,12 @@ desktop viewport emulation alone does not prove device behavior.
 Apply this contract to Recent Jobs, New Job, Job Dashboard, Job, Building,
 Envelope, HVAC + DHW, Testing, Layout placeholders, Review Audit, and all later
 forms/workflows. No feature phase can relax it silently.
+
+## Shared job context
+
+Use one repository-backed active-job read for the persistent header and module
+content. Invalidate previous results synchronously when the selected route
+changes, reject mismatched record IDs, and suppress late responses. Missing or
+unreadable records must clear identity and expose the appropriate error/retry
+state, not a different job's data. Keep unsaved New Job drafts outside the
+active-record lifecycle. See the [Phase 3 implementation](./phase-3-dashboard.md).

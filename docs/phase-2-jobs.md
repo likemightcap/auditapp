@@ -1,5 +1,10 @@
 # Phase 2: Recent Jobs and New Job
 
+This guide records Phase 2, checkpointed in `ec94e01` after tests, strict types,
+and protected production builds passed. The subsequent
+[Phase 3 dashboard](./phase-3-dashboard.md) replaces its dashboard preview and
+moves the loaded job identity into a persistent shell header.
+
 Phase 1B, including its fixed-viewport refinement and permanent design contract,
 was reviewed and checkpointed in `a02cfb3` before this work began.
 Phase 2 is limited to creating, listing, persisting, and opening local jobs.

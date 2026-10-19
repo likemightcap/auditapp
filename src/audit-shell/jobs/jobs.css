@@ -36,10 +36,13 @@
 .audit-storage-notice h2 { font-size: 17px; margin-bottom: 8px; }
 .audit-storage-notice p, .audit-save-error p { font-size: 14px; margin: 6px 0 0; }
 .audit-loading { padding: 24px; color: #526986; }
-.audit-record-summary { padding: 12px 14px; background: #e7eef9; border: 1px solid #d1dff1; border-radius: 10px; margin-bottom: 12px; overflow-wrap: anywhere; }
-.audit-record-summary strong { display: block; font-size: 15px; }
-.audit-record-summary p { margin: 4px 0 0; font-size: 12px; color: #496384; }
-.audit-record-summary .audit-job-status { margin-left: 8px; padding: 2px 8px; }
+.audit-job-context { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0; min-height: 90px; padding: 12px 20px; background: #e7eef9; border-bottom: 1px solid #d1dff1; }
+.audit-job-context-text { min-width: 0; max-height: 100px; overflow: auto; overflow-wrap: anywhere; overscroll-behavior: contain; }
+.audit-job-context strong { display: block; font-size: 21px; line-height: 1.3; }
+.audit-job-context p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 4px 0 0; font-size: 13px; color: #496384; }
+.audit-job-context .audit-job-status { padding: 2px 8px; }
+.audit-shell[data-compact-height="true"] .audit-job-context { min-height: 0; padding-block: 8px; }
+.audit-shell[data-compact-height="true"] .audit-job-context-text { max-height: 52px; }
 .audit-footer[data-save-state="error"] { color: #942d2d; }
 .audit-shell[data-compact-height="true"] .audit-footer[data-save-state="error"],
 .audit-shell[data-compact-height="true"] .audit-footer[data-save-state="saving"] { display: flex; }
@@ -48,6 +51,10 @@
   .audit-job-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 600px) {
+  .audit-job-context { padding-inline: 12px; gap: 10px; }
+  .audit-job-context strong { font-size: 18px; }
+  .audit-job-context .audit-button { padding: 12px; }
+  .audit-change-job-label { display: none; }
   .audit-new-fields { grid-template-columns: minmax(0, 1fr); }
   .audit-form-body { padding: 16px; }
   .audit-form-actions { justify-content: flex-end; gap: 10px; }

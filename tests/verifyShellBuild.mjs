@@ -27,7 +27,7 @@ const shellAssets = await readdir(new URL('audit-assets/', dist))
 for (const file of shellAssets.filter((file) => file.endsWith('.js'))) {
   const script = await readFile(new URL(`audit-assets/${file}`, dist), 'utf8')
   assert.doesNotMatch(script, /energy-audit-floorplan-project|serviceWorker\.register/)
-  assert.doesNotMatch(script, /audit-app-audit-records-test-phase2-browser|Isolated test failure/)
+  assert.doesNotMatch(script, /audit-app-audit-records-test-phase2-browser|Isolated test failure|dashboard-fixture-a|unapproved-profile-metadata/)
 }
 for (const file of ['sw.js', 'manifest.webmanifest']) {
   assert.deepEqual(await readFile(new URL(file, dist)), await readFile(new URL(`../public/${file}`, import.meta.url)),

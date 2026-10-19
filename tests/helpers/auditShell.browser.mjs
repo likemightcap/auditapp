@@ -13,7 +13,7 @@ export function checkAuditViewport() {
     const workspace = document.querySelector('.audit-workspace')
     assert(workspace.scrollHeight <= workspace.clientHeight, 'Tablet dashboard content requires scrolling')
   }
-  for (const element of document.querySelectorAll('.audit-page-heading .audit-button, .audit-form-actions button, .audit-menu-button')) {
+  for (const element of document.querySelectorAll('.audit-page-heading .audit-button, .audit-job-context .audit-button, .audit-form-actions button, .audit-menu-button')) {
     if (!element.getClientRects().length) continue
     const rect = element.getBoundingClientRect()
     assert(rect.width >= 44 && rect.height >= 44, `Small primary control: ${element.textContent}`)
@@ -82,7 +82,8 @@ export async function runAuditShellChecks() {
   await navigate('#/', 'Recent Jobs')
   await navigate('#/new', 'New Job')
   await navigate('#/jobs/preview', 'Job Dashboard')
-  assert(document.querySelectorAll('.audit-section-card').length === 7, 'Dashboard needs seven section links')
+  assert(document.querySelectorAll('.audit-section-card').length === 6, 'Dashboard needs six section cards')
+  assert(document.querySelector('.audit-review-action')?.getAttribute('href') === '#/jobs/preview/review', 'Missing separate Review Audit action')
   for (const [section, title] of [
     ['job', 'Job'], ['building', 'Building'], ['envelope', 'Envelope'], ['hvac-dhw', 'HVAC + DHW'],
     ['testing', 'Testing'], ['layout', 'Layout'], ['review', 'Review Audit'],
@@ -99,7 +100,7 @@ export async function runAuditShellChecks() {
   location.hash = '#/jobs/custom%2Fidentifier/building'
   await settle('#/jobs/custom%2Fidentifier/building', 'Building')
   checkPage('Building')
-  assert(document.querySelector('.audit-context')?.textContent.includes('Local job'), 'Missing local job context')
+  assert(document.querySelector('.audit-job-context'), 'Missing persistent job context')
   assert(document.querySelector('#audit-navigation a[aria-current]')?.getAttribute('href') === '#/jobs/custom%2Fidentifier/building',
     'Navigation lost the opaque job ID')
 

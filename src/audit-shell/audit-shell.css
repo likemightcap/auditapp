@@ -115,21 +115,34 @@
 .audit-section-heading h2 { font-size: 17px; margin: 0; }
 .audit-section-heading > span { font-size: 12px; color: #5b718f; }
 .audit-section-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.audit-dashboard { display: flex; flex-direction: column; min-height: 100%; gap: 12px; }
+.audit-dashboard .audit-section-heading { margin: 0; }
+.audit-dashboard .audit-section-grid { flex: 1; grid-auto-rows: minmax(158px, 1fr); }
 .audit-section-card { background: #fff; border: 1px solid #d5dfed; border-radius: 13px; padding: 12px; display: flex; flex-direction: column; }
-.audit-section-card:last-child { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; }
-.audit-section-card:last-child p { display: none; }
-.audit-section-card:last-child .audit-card-top { margin: 0; }
-.audit-section-card:last-child .audit-card-action { margin: 0; }
 .audit-section-card:hover { border-color: #91b2dd; box-shadow: 0 4px 16px #20385e0b; }
 .audit-card-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .audit-icon-tile { display: inline-grid; place-items: center; background: #eaf1fc; color: #24539c; border-radius: 11px; width: 44px; height: 44px; }
 .audit-icon-tile-large { width: 62px; height: 62px; margin-bottom: 24px; }
 .audit-icon-tile-large svg { width: 30px; height: 30px; }
 .audit-section-card .audit-icon-tile { width: 36px; height: 36px; flex-shrink: 0; }
-.audit-section-card h3 { font-size: 16px; margin: 0; }
+.audit-section-card h3 { font-size: 15px; margin: 0; text-transform: uppercase; letter-spacing: .025em; }
 .audit-section-card p { color: #5b718f; font-size: 13px; margin-bottom: 12px; }
 .audit-card-action { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #24539c; font-size: 12px; font-weight: 700; margin-top: auto; }
 .audit-card-action svg { width: 18px; height: 18px; }
+.audit-card-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.audit-card-footer .audit-card-action { margin: 0; }
+.audit-completion-state { font-size: 12px; color: #526986; background: #eef2f8; border: 1px solid #dce5f1; border-radius: 20px; padding: 4px 8px; }
+.audit-review-action { display: flex; align-items: center; gap: 12px; min-height: 56px; flex-shrink: 0; padding: 12px 16px; border-radius: 11px; color: #fff !important; background: linear-gradient(105deg, #245ba4, #19498f); }
+.audit-review-action:hover { background: #19498f; }
+.audit-review-action strong { font-size: 16px; }
+.audit-review-action > span { margin-left: auto; font-size: 13px; }
+.audit-review-action > svg:last-child { margin-left: auto; }
+.audit-completion-note { margin: 0; font-size: 12px; color: #526986; }
+.audit-shell[data-job-workspace="true"] .audit-page-heading .audit-eyebrow,
+.audit-shell[data-job-workspace="true"] .audit-page-description,
+.audit-shell[data-job-workspace="true"] .audit-sidebar-note { display: none; }
+.audit-shell[data-job-workspace="true"] .audit-page-heading { min-height: 48px; margin-bottom: 10px; }
+.audit-shell[data-job-workspace="true"] .audit-page-heading h1 { margin: 0; }
 .audit-topic-list { display: flex; justify-content: center; flex-wrap: wrap; list-style: none; gap: 10px; margin: 0; padding: 0; }
 .audit-topic-list li { padding: 10px 14px; border: 1px dashed #c6d6ec; border-radius: 7px; font-size: 12px; color: #526986; background: #f8fbff; }
 .audit-map-note { display: flex; align-items: center; gap: 24px; background: #f8fbff; border: 1px solid #d5dfed; border-radius: 12px; padding: 24px; margin-top: 22px; }
@@ -173,6 +186,7 @@
   .audit-page-heading .audit-button { padding-inline: 10px; }
   .audit-page-heading .audit-button svg, .audit-page-description, .audit-page-heading .audit-eyebrow { display: none; }
   .audit-section-grid, .audit-info-grid { grid-template-columns: 1fr; }
+  .audit-review-action > span { display: none; }
   .audit-empty-state, .audit-placeholder { padding: 22px; }
   .audit-empty-state h2, .audit-placeholder h2 { font-size: 22px; }
   .audit-preview-note { align-items: flex-start; flex-direction: column; gap: 6px; }
