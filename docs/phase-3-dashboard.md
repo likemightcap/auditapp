@@ -3,6 +3,9 @@
 Historical phase guide: Phase 3 was subsequently checkpointed in `383b076`.
 [Phase 4](./phase-4-navigation.md) refines navigation and replaces the Layout
 placeholder with a protected map-access screen.
+[Phase 5](./phase-5-job-information.md) replaces the read-only active-job
+lifecycle described below with shared editable sessions, preserving drafts and
+focused controls through refresh and autosave.
 
 Phase 2 was reviewed, tested, built, and checkpointed as `ec94e01` before this
 work began. Phase 3 adds job navigation and persistent identity only. Audit

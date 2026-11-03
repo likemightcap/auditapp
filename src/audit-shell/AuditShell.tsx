@@ -6,16 +6,16 @@ import type { AuditRoute, SectionId } from './routes'
 import { useAuditViewport } from './useAuditViewport'
 import type { AuditJob } from '../domain/audit/model'
 import type { AuditRepository } from '../repositories/AuditRepository'
-import { AuditRepositoryError } from '../repositories/AuditRepository'
 import { RecentJobs } from './jobs/RecentJobs'
 import { NewJob } from './jobs/NewJob'
 import { JobRecord } from './jobs/JobRecord'
 import { JobContext } from './jobs/JobContext'
-import { useAuditRead } from './jobs/useAuditRead'
 import type { ReadState } from './jobs/useAuditRead'
 import { Dashboard } from './Dashboard'
 import { LayoutWorkspace } from './LayoutWorkspace'
 import { useSidebarPreference } from './useSidebarPreference'
+import { useJobSession } from './job-info/useJobSession'
+import { JobInformation } from './job-info/JobInformation'
 
 function subscribeToHash(onChange: () => void) {
   window.addEventListener('hashchange', onChange)
@@ -73,8 +73,8 @@ function SectionPlaceholder({ sectionId, jobId }: { sectionId: SectionId; jobId:
   </>
 }
 
-function RouteContent({ route, repository, jobState, onRetry }: {
-  route: AuditRoute; repository: AuditRepository; jobState: ReadState<AuditJob | null>; onRetry: () => void
+function RouteContent({ route, repository, jobState, onRetry, recordsVersion }: {
+  route: AuditRoute; repository: AuditRepository; jobState: ReadState<AuditJob | null>; onRetry: () => void; recordsVersion: number
 }) {
   if ((route.page === 'dashboard' || route.page === 'section') && route.jobId !== 'preview') {
     return <JobRecord state={jobState} onRetry={onRetry}>
@@ -84,7 +84,7 @@ function RouteContent({ route, repository, jobState, onRetry }: {
     </JobRecord>
   }
   switch (route.page) {
-    case 'recent': return <RecentJobs repository={repository} />
+    case 'recent': return <RecentJobs key={recordsVersion} repository={repository} />
     case 'dashboard': return <Dashboard jobId={route.jobId} />
     case 'section': return <SectionPlaceholder jobId={route.jobId} sectionId={route.section} />
     case 'new': return null
@@ -112,15 +112,12 @@ export function AuditShell({ repository }: { repository: AuditRepository }) {
   const hasWorkspace = route.page === 'dashboard' || route.page === 'section'
   const jobId = hasWorkspace ? route.jobId : 'preview'
   const activeJobId = hasWorkspace && jobId !== 'preview' ? jobId : null
-  const readJob = useCallback(async () => {
-    if (activeJobId === null) return null
-    const job = await repository.get(activeJobId)
-    if (job !== null && job.id !== activeJobId) {
-      throw new AuditRepositoryError('invalid_data', 'The loaded record does not match the selected job.')
-    }
-    return job
-  }, [repository, activeJobId])
-  const { state: jobState, refresh: refreshJob } = useAuditRead(readJob, hash)
+  const onJobSaved = useCallback(() => setCreatedVersion((value) => value + 1), [])
+  const { session, snapshot, refresh: refreshJob, unsaved } = useJobSession(repository, activeJobId, hash, onJobSaved)
+  const jobState = snapshot.read
+  const editingJob = route.page === 'section' && route.section === 'job' && session !== null && snapshot.base !== null &&
+    !(jobState.status === 'ready' && jobState.data === null && snapshot.dirty.length === 0)
+  const attention = unsaved.find((value) => value !== session || !editingJob)
 
   useEffect(() => {
     const query = window.matchMedia('(min-width: 601px)')
@@ -137,7 +134,7 @@ export function AuditShell({ repository }: { repository: AuditRepository }) {
   useEffect(() => {
     document.title = `${title} | Home Audit`
     setNavigationOpen(false)
-    if (route.page === 'new') setCreationState((state) => state === 'saved' ? 'idle' : state)
+    if (route.page === 'new' || route.page === 'section') setCreationState((state) => state === 'saved' ? 'idle' : state)
     heading.current?.focus({ preventScroll: true })
     workspace.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [hash, title, route.page])
@@ -170,6 +167,10 @@ export function AuditShell({ repository }: { repository: AuditRepository }) {
       <span>{sidebar.error}</span><button className="audit-button audit-button-secondary" type="button" onClick={sidebar.dismissError}>Dismiss</button>
     </div>}
     {hasWorkspace && <JobContext preview={jobId === 'preview'} state={jobState} />}
+    {attention && <div className="audit-draft-notice" role="status">
+      <span>Job changes remain unsaved in this tab.</span>
+      <a className="audit-button audit-button-secondary" href={workspaceHref(attention.id, 'job')}>Return to unsaved Job</a>
+    </div>}
     <div className="audit-shell-body">
       {hasWorkspace && <aside id="audit-navigation" className={`audit-sidebar${navigationOpen ? ' audit-sidebar-open' : ''}`}>
         <div className="audit-sidebar-toolbar">
@@ -213,11 +214,12 @@ export function AuditShell({ repository }: { repository: AuditRepository }) {
           {route.page === 'section' && <a className="audit-button audit-button-secondary" href={workspaceHref(jobId)}>
             <Icon name="dashboard" />Dashboard</a>}
         </div>
-        <div ref={workspace} className={`audit-workspace ${route.page === 'new' || route.page === 'recent' ? 'audit-workspace-panel' : 'audit-scroll-region'}`}
+        <div ref={workspace} className={`audit-workspace ${route.page === 'new' || route.page === 'recent' || editingJob ? 'audit-workspace-panel' : 'audit-scroll-region'}`}
           role="region" aria-label={`${title} content`} tabIndex={0}>
           <NewJob repository={repository} hidden={route.page !== 'new'} onCreated={() => setCreatedVersion((value) => value + 1)}
             onSaveState={setCreationState} />
-          <RouteContent key={createdVersion} route={route} repository={repository} jobState={jobState} onRetry={refreshJob} />
+          {editingJob && session ? <JobInformation key={session.id} session={session} snapshot={snapshot} /> :
+            <RouteContent recordsVersion={createdVersion} route={route} repository={repository} jobState={jobState} onRetry={refreshJob} />}
         </div>
         <footer className="audit-footer" data-save-state={creationState}><span>HOME AUDIT</span><span role="status">{creationState === 'saving'
           ? 'Saving new job locally...' : creationState === 'error' ? 'New Job was not saved. Return to New Job to retry.'

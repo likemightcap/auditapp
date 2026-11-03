@@ -1,0 +1,163 @@
+import { parseAuditJob, type AuditJob } from '../../domain/audit/model.ts'
+import * as f from '../../domain/audit/fields.ts'
+import * as s from '../../domain/audit/schema.ts'
+import { catalogs, catalogSchema, type Option } from '../../domain/options/catalogs.ts'
+import { validateAudit } from '../../domain/validation/validateAudit.ts'
+
+type Value = string | number | boolean | string[]
+export type Cell = { state: f.Field<Value>['state']; input: string | string[]; reason: string }
+type Context = { id: (slot: string) => string; provenance: f.Provenance }
+export type Section = 'customer' | 'property' | 'audit' | 'program' | 'bills' | 'household' | 'concerns' | 'notes'
+export const sections: readonly { id: Section; label: string }[] = [
+  { id: 'customer', label: 'Customer information' }, { id: 'property', label: 'Property information' },
+  { id: 'audit', label: 'Audit details' }, { id: 'program', label: 'Program information' },
+  { id: 'bills', label: 'Utility bill access' }, { id: 'household', label: 'Household' },
+  { id: 'concerns', label: 'Customer concerns' }, { id: 'notes', label: 'Optional notes' },
+]
+export interface JobField {
+  id: string
+  label: string
+  section: Section
+  kind: 'text' | 'email' | 'tel' | 'date' | 'number' | 'boolean' | 'option' | 'chips' | 'notes'
+  options?: readonly Option[]
+  get: (job: AuditJob) => f.Field<Value>
+  set: (job: AuditJob, value: unknown, context: Context) => void
+}
+
+function binding<T extends Value>(
+  id: string, label: string, section: Section, kind: JobField['kind'], schema: s.Schema<f.Field<T>>,
+  get: (job: AuditJob) => f.Field<T>, set: (job: AuditJob, value: f.Field<T>, context: Context) => void,
+  options?: readonly Option[],
+): JobField {
+  return { id, label, section, kind, get, set: (job, value, context) => set(job, schema.parse(value), context), options }
+}
+const unanswered = (): f.Field<string> => ({ state: 'unanswered' })
+function owner(index: number, label: string): JobField {
+  return binding(`owner-${index}`, label, 'customer', 'text', f.textField,
+    (job) => job.customer.owners[index]?.name ?? unanswered(), (job, value, context) => {
+      while (job.customer.owners.length <= index) {
+        const slot = `owner-${job.customer.owners.length}`
+        job.customer.owners.push({ id: context.id(slot), name: unanswered() })
+      }
+      job.customer.owners[index].name = value
+    })
+}
+export function contactFor(job: AuditJob, kind: 'phone' | 'email', primary: boolean) {
+  return job.customer.contacts.find((contact) => f.valueOf(contact.kind) === kind && f.valueOf(contact.primary) === primary)
+}
+export function namedContact(job: AuditJob) {
+  return job.customer.contacts.find((contact) => contact.kind.state === 'unanswered' &&
+    contact.value.state === 'unanswered' && f.valueOf(contact.primary) === false)
+}
+function contact(kind: 'phone' | 'email', primary: boolean, label: string): JobField {
+  const slot = `${kind}-${primary ? 'primary' : 'alternate'}`
+  return binding(slot, label, 'customer', kind === 'phone' ? 'tel' : 'email', f.textField,
+    (job) => contactFor(job, kind, primary)?.value ?? unanswered(), (job, value, context) => {
+      const existing = contactFor(job, kind, primary)
+      if (existing) existing.value = value
+      else job.customer.contacts.push({
+        id: context.id(slot), kind: f.answered(kind, context.provenance),
+        primary: f.answered(primary, context.provenance), value, name: unanswered(),
+      })
+    })
+}
+
+export const jobFields: readonly JobField[] = [
+  owner(0, 'Legal owner / primary customer name'),
+  owner(1, 'Secondary legal owner'),
+  binding('additional-contact', 'Additional contact name (not a legal owner)', 'customer', 'text', f.textField,
+    (job) => namedContact(job)?.name ?? unanswered(), (job, value, context) => {
+      const existing = namedContact(job)
+      if (existing) existing.name = value
+      else job.customer.contacts.push({
+        id: context.id('additional-contact'), kind: { state: 'unanswered' }, value: unanswered(),
+        primary: f.answered(false, context.provenance), name: value,
+      })
+    }),
+  contact('phone', true, 'Primary phone'), contact('phone', false, 'Alternate phone'),
+  contact('email', true, 'Primary email'), contact('email', false, 'Alternate email'),
+  ...(['addressLine1', 'addressLine2', 'city', 'state', 'postalCode'] as const).map((key, index) =>
+    binding(`/property/${key}`, ['Street address', 'Address line 2', 'City', 'State', 'ZIP / postal code'][index],
+      'property', 'text', f.textField, (job) => job.property[key], (job, value) => { job.property[key] = value })),
+  binding('/auditMetadata/auditor', 'Auditor', 'audit', 'text', f.textField,
+    (job) => job.auditMetadata.auditor, (job, value) => { job.auditMetadata.auditor = value }),
+  ...(['auditDate', 'resultsDate'] as const).map((key) => binding(`/auditMetadata/${key}`,
+    key === 'auditDate' ? 'Audit date' : 'Results date', 'audit', 'date', f.field(s.date),
+    (job) => job.auditMetadata[key], (job, value) => { job.auditMetadata[key] = value })),
+  binding('/auditMetadata/jobType', 'Job type', 'audit', 'option', f.field(catalogSchema(catalogs.jobTypes)),
+    (job) => job.auditMetadata.jobType, (job, value) => { job.auditMetadata.jobType = value }, catalogs.jobTypes),
+  binding('/auditMetadata/stage', 'Audit stage', 'audit', 'option', f.field(catalogSchema(catalogs.auditStages)),
+    (job) => job.auditMetadata.stage, (job, value) => { job.auditMetadata.stage = value }, catalogs.auditStages),
+  binding('/program/code', 'Funding program', 'program', 'option', f.field(catalogSchema(catalogs.programs)),
+    (job) => job.program.code, (job, value) => { job.program.code = value }, catalogs.programs),
+  binding('/program/otherDescription', 'Other program description', 'program', 'text', f.textField,
+    (job) => job.program.otherDescription, (job, value) => { job.program.otherDescription = value }),
+  binding('/billAccess/availability', 'Bills available', 'bills', 'option', f.field(catalogSchema(catalogs.billAvailability)),
+    (job) => job.billAccess.availability, (job, value) => { job.billAccess.availability = value }, catalogs.billAvailability),
+  binding('/billAccess/retrievalMethod', 'Retrieval method', 'bills', 'option', f.field(catalogSchema(catalogs.retrievalMethods)),
+    (job) => job.billAccess.retrievalMethod, (job, value) => { job.billAccess.retrievalMethod = value }, catalogs.retrievalMethods),
+  ...(['yearsOwned', 'occupants', 'bedrooms', 'bathrooms'] as const).map((key, index) =>
+    binding(`/household/${key}`, ['Years owned', 'Number of occupants', 'Bedrooms', 'Bathrooms'][index],
+      'household', 'number', f.numberField, (job) => job.household[key], (job, value) => { job.household[key] = value })),
+  binding('/household/hoa', 'HOA membership', 'household', 'boolean', f.booleanField,
+    (job) => job.household.hoa, (job, value) => { job.household.hoa = value }),
+  binding('/concerns', 'Customer concerns', 'concerns', 'chips', f.field(s.array(catalogSchema(catalogs.concerns))),
+    (job) => job.concerns, (job, value) => { job.concerns = value }, catalogs.concerns),
+  ...(['general', 'mechanical', 'weatherization'] as const).map((key, index) =>
+    binding(`/notes/${key}`, ['General customer notes', 'Mechanical notes', 'Weatherization notes'][index],
+      'notes', 'notes', f.textField, (job) => job.notes[key], (job, value) => { job.notes[key] = value })),
+]
+
+export function cellFrom(field: f.Field<Value>): Cell {
+  return {
+    state: field.state,
+    input: field.state === 'answered' ? Array.isArray(field.value) ? [...field.value] : String(field.value) : '',
+    reason: 'reason' in field ? field.reason : '',
+  }
+}
+export function describeCell(cell: Cell): string {
+  if (cell.state !== 'answered') return `${cell.state.replaceAll('_', ' ')}${cell.reason ? `: ${cell.reason}` : ''}`
+  return Array.isArray(cell.input) ? cell.input.join(', ') || 'None selected' : cell.input || 'Empty value'
+}
+export function fieldById(id: string): JobField {
+  const field = jobFields.find((item) => item.id === id)
+  if (!field) throw new Error(`Unknown Job field: ${id}`)
+  return field
+}
+export function applyEdits(base: AuditJob, cells: Readonly<Record<string, Cell>>, id: Context['id']) {
+  const job = parseAuditJob(base)
+  const errors: Record<string, string> = {}
+  const provenance: f.Provenance = { source: 'manual', recordedAt: new Date().toISOString(), reference: null }
+  for (const [key, cell] of Object.entries(cells)) {
+    const field = fieldById(key)
+    try {
+      let value: f.Field<Value>
+      if (cell.state === 'unanswered') value = { state: 'unanswered' }
+      else if (cell.state !== 'answered') value = { state: cell.state, reason: cell.reason }
+      else {
+        const input = typeof cell.input === 'string' ? cell.input.trim() : cell.input
+        if (input === '') value = { state: 'unanswered' }
+        else {
+          if (field.kind === 'number' && (typeof input !== 'string' || !/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(input))) {
+            throw new s.AuditDataError(key, 'Enter a finite number.')
+          }
+          if (field.kind === 'email' && (typeof input !== 'string' || !/^[^\s@]+@[^\s@]+$/.test(input))) {
+            throw new s.AuditDataError(key, 'Enter an email address with a name and domain.')
+          }
+          if (field.kind === 'boolean' && input !== 'true' && input !== 'false') {
+            throw new s.AuditDataError(key, 'Choose Yes or No.')
+          }
+          value = f.answered(field.kind === 'number' ? Number(input) : field.kind === 'boolean' ? input === 'true' : input, provenance)
+        }
+      }
+      field.set(job, value, { id, provenance })
+    } catch (error) {
+      if (!(error instanceof s.AuditDataError)) throw error
+      errors[key] = field.kind === 'date' ? 'Enter a valid calendar date (YYYY-MM-DD).' : error.message
+    }
+  }
+  for (const issue of validateAudit(job)) {
+    if (issue.module === 'job' && issue.severity === 'error' && jobFields.some((field) => field.id === issue.path)) errors[issue.path] = issue.message
+  }
+  return { job, errors }
+}

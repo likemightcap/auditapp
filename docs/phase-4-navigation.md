@@ -135,5 +135,6 @@ Fixture data and screenshot profiles must never populate the user's review
 origin. Physical iPad/Android keyboard and browser-chrome checks remain necessary
 before field deployment.
 
-Phase 4 is left uncommitted for review. No Phase 5 forms or later-phase work is
-implemented.
+Phase 4 was subsequently reviewed, revalidated, and checkpointed in `c4374b5`
+before [Phase 5 Job Information](./phase-5-job-information.md) began. This guide
+records the Phase 4 implementation and verification.

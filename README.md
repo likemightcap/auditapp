@@ -6,15 +6,15 @@ This template provides a minimal setup to get React working in Vite with HMR and
 
 The new audit domain, conditional validation/completion, and isolated IndexedDB
 repository are available as standalone modules. They are not connected to the
-mapping application. Phase 2 uses them for the separate audit application's
-local job workflow.
+mapping application. The separate audit application uses them for local job
+creation and Job Information editing.
 See the [Phase 1A architecture, storage contract, tests, and open decisions](./docs/phase-1a-foundation.md).
 
 Run all map and audit tests with `npm test`, and the audit-only strict TypeScript
 checks with `npm run test:audit:types`. IndexedDB tests use a development-only
 `fake-indexeddb` dependency and share contract cases with native browser tests.
 
-## Audit application preview (Phase 4)
+## Audit application preview (Phase 5)
 
 Run `npm run dev`, then open **`/audit.html`** on the displayed local URL.
 The original map stays at **`/`** (or `/index.html`).
@@ -23,9 +23,15 @@ Opening a job displays six dashboard cards, a separate Review Audit action,
 and a persistent property/customer header. Recent Jobs and New Job use the full
 width without a sidebar. Inside a job, navigation collapses to a 68px icon rail
 and remembers explicit preferences across reloads.
+JOB now opens an editable customer/property workspace with eight compact
+subsections, explicit answer states, local autosave, validation, and reviewed
+revision-conflict recovery. Successfully saved edits update the same canonical
+record used by the header and Recent Jobs. Unsaved drafts remain in the current
+tab only; wait for **Saved locally** before closing or reloading.
 Layout provides protected access to the original map in a separate tab, with
 manual-save and return guidance. Completion remains **Not configured**; the
 other audit modules and review workflow are still placeholders.
+See [Phase 5 fields, autosave, recovery, and verification](./docs/phase-5-job-information.md).
 See [Phase 4 navigation and map isolation](./docs/phase-4-navigation.md).
 See [Phase 3 dashboard, job context, and verification](./docs/phase-3-dashboard.md).
 See [Phase 2 behavior, storage boundaries, and tests](./docs/phase-2-jobs.md).

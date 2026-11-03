@@ -9,6 +9,10 @@ export const controls: {
   createError: RepositoryErrorCode | null
   listError: RepositoryErrorCode | null
   getError: RepositoryErrorCode | null
+  saveError: RepositoryErrorCode | null
+  holdSave: boolean
+  releaseSave: (() => void) | null
+  saves: number
   getReplacementId: string | null
   gets: string[]
   holdCreate: boolean
@@ -17,7 +21,7 @@ export const controls: {
   releaseGet: (() => void) | null
   creates: number
   attemptIds: string[]
-} = { createError: null, listError: null, getError: null, getReplacementId: null, gets: [], holdCreate: false, releaseCreate: null, holdGetId: null, releaseGet: null, creates: 0, attemptIds: [] }
+} = { createError: null, listError: null, getError: null, saveError: null, holdSave: false, releaseSave: null, saves: 0, getReplacementId: null, gets: [], holdCreate: false, releaseCreate: null, holdGetId: null, releaseGet: null, creates: 0, attemptIds: [] }
 
 export const testRepository: AuditRepository = {
   async create(job: AuditJob) {
@@ -37,7 +41,12 @@ export const testRepository: AuditRepository = {
     if (controls.getError) throw new AuditRepositoryError(controls.getError, 'Isolated test failure')
     return repository.get(controls.getReplacementId ?? id)
   },
-  save: (job) => repository.save(job),
+  async save(job) {
+    controls.saves++
+    if (controls.holdSave) await new Promise<void>((resolve) => { controls.releaseSave = resolve })
+    if (controls.saveError) throw new AuditRepositoryError(controls.saveError, 'Isolated save failure')
+    return repository.save(job)
+  },
   delete: (id, revision) => repository.delete(id, revision),
   close: () => repository.close(),
 }
