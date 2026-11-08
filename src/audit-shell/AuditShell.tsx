@@ -16,6 +16,7 @@ import { LayoutWorkspace } from './LayoutWorkspace'
 import { useSidebarPreference } from './useSidebarPreference'
 import { useJobSession } from './job-info/useJobSession'
 import { JobInformation } from './job-info/JobInformation'
+import type { FieldOwnershipResolver } from '../domain/audit/fieldOwnership'
 
 function subscribeToHash(onChange: () => void) {
   window.addEventListener('hashchange', onChange)
@@ -96,7 +97,7 @@ function RouteContent({ route, repository, jobState, onRetry, recordsVersion }: 
   }
 }
 
-export function AuditShell({ repository }: { repository: AuditRepository }) {
+export function AuditShell({ repository, resolveOwnership }: { repository: AuditRepository; resolveOwnership?: FieldOwnershipResolver }) {
   const hash = useSyncExternalStore(subscribeToHash, getHash)
   const route = parseAuditRoute(hash)
   const title = routeTitle(route)
@@ -113,7 +114,7 @@ export function AuditShell({ repository }: { repository: AuditRepository }) {
   const jobId = hasWorkspace ? route.jobId : 'preview'
   const activeJobId = hasWorkspace && jobId !== 'preview' ? jobId : null
   const onJobSaved = useCallback(() => setCreatedVersion((value) => value + 1), [])
-  const { session, snapshot, refresh: refreshJob, unsaved } = useJobSession(repository, activeJobId, hash, onJobSaved)
+  const { session, snapshot, refresh: refreshJob, unsaved } = useJobSession(repository, activeJobId, hash, onJobSaved, resolveOwnership)
   const jobState = snapshot.read
   const editingJob = route.page === 'section' && route.section === 'job' && session !== null && snapshot.base !== null &&
     !(jobState.status === 'ready' && jobState.data === null && snapshot.dirty.length === 0)

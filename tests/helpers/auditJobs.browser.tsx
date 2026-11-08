@@ -6,6 +6,7 @@ import { dashboardFixtureIds, seedDashboardFixtures } from './auditDashboard.fix
 import { workspaceHref } from '../../src/audit-shell/routes'
 import '../../src/audit-shell/audit-shell.css'
 import '../../src/audit-shell/jobs/jobs.css'
+import { simulatedServiceTitanOwnership } from './fieldOwnership.fixture'
 
 const root = document.getElementById('audit-root')
 if (!root) throw new Error('Missing isolated test root.')
@@ -13,4 +14,6 @@ if (new URLSearchParams(location.search).has('dashboard-fixture')) {
   await seedDashboardFixtures(repository)
   if (!location.hash) location.hash = workspaceHref(dashboardFixtureIds[0])
 }
-createRoot(root).render(<StrictMode><AuditShell repository={testRepository} /></StrictMode>)
+const simulated = new URLSearchParams(location.search).has('ownership-fixture')
+createRoot(root).render(<StrictMode><AuditShell repository={testRepository}
+  resolveOwnership={simulated ? simulatedServiceTitanOwnership : undefined} /></StrictMode>)

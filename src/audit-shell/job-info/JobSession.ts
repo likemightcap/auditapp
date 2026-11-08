@@ -2,7 +2,8 @@ import type { AuditJob } from '../../domain/audit/model.ts'
 import { identifier } from '../../domain/audit/schema.ts'
 import { AuditRepositoryError, type AuditRepository } from '../../repositories/AuditRepository.ts'
 import type { ReadState } from '../jobs/useAuditRead.ts'
-import { applyEdits, cellFrom, fieldById, type Cell, type Section } from './fields.ts'
+import { applyEdits, cellFrom, fieldById, jobFieldPresentation, type Cell, type Section } from './fields.ts'
+import { parseFieldOwnership, type FieldOwnershipContext, type FieldOwnershipResolver } from '../../domain/audit/fieldOwnership.ts'
 
 export interface JobSnapshot {
   base: AuditJob | null
@@ -16,12 +17,14 @@ export interface JobSnapshot {
   reviewing: boolean
   saved: boolean
   section: Section
+  ownership: FieldOwnershipContext | null
+  customFields: readonly string[]
 }
 
 export class JobSession {
   private snapshot: JobSnapshot = {
     base: null, read: { status: 'loading' }, cells: {}, dirty: [], errors: {},
-    saving: false, error: null, review: null, reviewing: false, saved: false, section: 'customer',
+    saving: false, error: null, review: null, reviewing: false, saved: false, section: 'customer', ownership: null, customFields: [],
   }
   private listeners = new Set<() => void>()
   private generations = new Map<string, number>()
@@ -35,11 +38,13 @@ export class JobSession {
   private repository: AuditRepository
   private onSaved: () => void
   private onChanged: () => void
-  constructor(id: string, repository: AuditRepository, onSaved: () => void, onChanged: () => void = () => {}) {
+  private resolveOwnership: FieldOwnershipResolver
+  constructor(id: string, repository: AuditRepository, onSaved: () => void, onChanged: () => void = () => {}, resolveOwnership: FieldOwnershipResolver = () => null) {
     this.id = id
     this.repository = repository
     this.onSaved = onSaved
     this.onChanged = onChanged
+    this.resolveOwnership = resolveOwnership
   }
   getSnapshot = () => this.snapshot
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
@@ -62,13 +67,14 @@ export class JobSession {
       const job = await this.repository.get(this.id)
       if (epoch !== this.readEpoch || !this.alive) return
       if (job && job.id !== this.id) throw new AuditRepositoryError('invalid_data', 'Loaded job identity does not match.')
+      const ownership = job ? parseFieldOwnership(this.resolveOwnership(job), job) : null
       if (job && this.snapshot.base && job.revision !== this.snapshot.base.revision &&
         (this.snapshot.dirty.length || this.snapshot.saving)) {
         this.publish({ read: { status: 'ready', data: job }, error: new AuditRepositoryError('conflict', 'Job changed elsewhere.') })
       } else {
         const changed = job?.revision !== this.snapshot.base?.revision
         this.publish({
-          read: { status: 'ready', data: job },
+          read: { status: 'ready', data: job }, ownership,
           ...(job ? { base: job, ...(changed && !this.snapshot.dirty.length ? { cells: {} } : {}) } : {}),
           ...(!job && !this.snapshot.dirty.length && !this.snapshot.saving ? { base: null, cells: {}, saved: false } : {}),
           ...(!job && this.snapshot.dirty.length ? { error: new AuditRepositoryError('not_found', 'Job was deleted.') } : {}),
@@ -83,17 +89,42 @@ export class JobSession {
     return this.snapshot.cells[id] ?? cellFrom(fieldById(id).get(this.snapshot.base))
   }
   edit(id: string, cell: Cell) {
-    fieldById(id)
+    const field = fieldById(id)
     if (!this.snapshot.base) throw new Error('Cannot edit an unloaded job.')
+    const access = jobFieldPresentation(this.snapshot.base, field, this.snapshot.ownership)
+    if (!access.editable) {
+      this.publish({ errors: { ...this.snapshot.errors, [id]: `${field.label} is read-only. ${access.caption}` } })
+      return
+    }
     this.generations.set(id, (this.generations.get(id) ?? 0) + 1)
     const dirty = new Set(this.snapshot.dirty)
     dirty.add(id)
     this.publish({ cells: { ...this.snapshot.cells, [id]: cell }, dirty: [...dirty], saved: false })
   }
   focus(id: string) { this.activeField = id }
+  acceptManagedValue(id: string) {
+    if (!this.snapshot.base || this.snapshot.saving) throw new Error('Wait for the active save before resolving a managed field.')
+    if (jobFieldPresentation(this.snapshot.base, fieldById(id), this.snapshot.ownership).editable) {
+      throw new Error('Only a read-only field can accept a managed value.')
+    }
+    const cells = { ...this.snapshot.cells }
+    const errors = { ...this.snapshot.errors }
+    delete cells[id]
+    delete errors[id]
+    this.generations.set(id, (this.generations.get(id) ?? 0) + 1)
+    this.publish({ cells, errors, dirty: this.snapshot.dirty.filter((key) => key !== id) })
+    this.queue()
+  }
   blur(id: string) { if (this.activeField === id) this.activeField = null; this.queue() }
   leave() { this.activeField = null; this.queue() }
   selectSection(section: Section) { this.leave(); this.publish({ section }) }
+  setCustomEntry(id: string, custom: boolean) {
+    if (!fieldById(id).presets) throw new Error('This field does not support preset entry.')
+    const fields = new Set(this.snapshot.customFields)
+    if (custom) fields.add(id)
+    else fields.delete(id)
+    this.publish({ customFields: [...fields] })
+  }
   queue() {
     clearTimeout(this.timer)
     if (this.alive && !this.snapshot.error) this.timer = setTimeout(() => { void this.save() }, 350)
@@ -111,8 +142,9 @@ export class JobSession {
     const versions = new Map(keys.map((id) => [id, this.generations.get(id)]))
     const cells = Object.fromEntries(keys.map((id) => [id, this.cell(id)]))
     try {
-      const { job, errors } = applyEdits(this.snapshot.base, cells, this.entityId)
-      this.publish({ errors })
+      const ownership = parseFieldOwnership(this.resolveOwnership(this.snapshot.base), this.snapshot.base)
+      const { job, errors } = applyEdits(this.snapshot.base, cells, this.entityId, ownership)
+      this.publish({ errors, ownership })
       if (Object.keys(errors).length) return
       this.publish({ saving: true })
       const committed = await this.repository.save(job)
@@ -125,7 +157,11 @@ export class JobSession {
           acknowledged[id] = { ...cellFrom(fieldById(id).get(committed)), input: this.snapshot.cells[id].input }
         }
       }
-      this.publish({ base: committed, read: { status: 'ready', data: committed }, cells: acknowledged, dirty, saving: false, saved: dirty.length === 0, error: null })
+      this.publish({
+        base: committed, read: { status: 'ready', data: committed }, cells: acknowledged, dirty,
+        ownership: ownership ? { ...ownership, revision: committed.revision } : null,
+        saving: false, saved: dirty.length === 0, error: null,
+      })
       if (this.alive) this.onSaved()
       if (dirty.some((id) => id !== this.activeField)) this.queue()
     } catch (error) {
@@ -146,7 +182,13 @@ export class JobSession {
     const latest = this.snapshot.review
     if (!latest) throw new Error('Review the latest job before applying edits.')
     const cells = Object.fromEntries(this.snapshot.dirty.map((id) => [id, this.cell(id)]))
-    this.publish({ base: latest, read: { status: 'ready', data: latest }, cells, review: null, error: null })
+    try {
+      const ownership = parseFieldOwnership(this.resolveOwnership(latest), latest)
+      this.publish({ base: latest, read: { status: 'ready', data: latest }, cells, ownership, review: null, error: null })
+    } catch (error) {
+      this.publish({ error })
+      return Promise.resolve()
+    }
     this.activeField = null
     return this.save()
   }

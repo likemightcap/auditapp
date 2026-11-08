@@ -76,6 +76,113 @@ Apply this contract to Recent Jobs, New Job, Job Dashboard, Job, Building,
 Envelope, HVAC + DHW, Testing, Layout placeholders, Review Audit, and all later
 forms/workflows. No feature phase can relax it silently.
 
+## Permanent subsection navigation and field-entry standards
+
+These are shared standards, not authorization to implement later modules.
+
+### Subsection navigation
+
+Use compact **icon + short label** buttons instead of a subsection dropdown.
+Reuse the audit-only [SVG icon set](../src/audit-shell/Icon.tsx) and
+[SubsectionNavigation](../src/audit-shell/SubsectionNavigation.tsx). Do not add a
+competing icon library, emoji, or dependencies just for cosmetic consistency.
+Never change or borrow implementation from the protected map.
+
+All subsection destinations must remain visible in a stationary, wrapping grid.
+Do not introduce a horizontally scrolling strip or Previous/Next buttons.
+Use compact icons above short labels and adapt the column count at narrower
+widths. Neither the tab grid nor the document may scroll sideways.
+
+Every destination retains its icon, readable label and 44px touch target.
+Use real tab/panel relationships, one selected tabstop, ArrowLeft/Right,
+Home/End and visible focus.
+Keep that state and pending drafts in the job's transient editing session.
+Small keyboard-height layouts reduce spacing, not access to subsections.
+
+### Control selection
+
+| Field shape | Preferred control |
+| --- | --- |
+| 2-4 exclusive choices, including Yes / No / Unknown | Segmented buttons or selectable tiles |
+| 5-8 exclusive choices | Compact group or native select, according to available space |
+| Longer lists | Select; introduce search only when demonstrated necessary |
+| Multiple selections | Selectable chips with explicit selected states |
+| Dates | Native date/calendar control, unless device testing proves it inadequate |
+| Telephone / email | Appropriate telephone / email input and keyboard hints |
+| Whole counts / decimal measurements | Text-backed numeric input with numeric / decimal input mode |
+| Common numeric values plus exact values | Preset + Other / Exact control |
+| Optional long notes | Secondary/collapsed textarea |
+
+Use [AuditFieldInput](../src/audit-shell/fields/AuditFieldInput.tsx) and its small
+[shared controls](../src/audit-shell/fields/InputControls.tsx), not a second
+form engine. Keep editable input text at least 16px. Labels and applicable
+units remain visible; errors are announced at save/blur boundaries, not on
+every keystroke. Units must be explicit for future measurements and must not
+silently change an entered value.
+
+### Dates, telephone strings and numbers
+
+- Native date values are ISO `YYYY-MM-DD` strings. Never convert a calendar
+  date through UTC/local timestamps. Support clearing to unanswered and
+  validate actual calendar dates. Browser `badInput` is a transient error,
+  not permission to erase a saved date. Incomplete native segments remain in
+  the active control; after leaving the subsection the incomplete-date error
+  remains, but browser-internal segment text cannot be restored. Complete or
+  clear the date before saving.
+- Phones use `type="tel"`, `inputMode="tel"` and `autoComplete="tel"`.
+  Preserve the exact entered string, international prefixes and extensions.
+  Offer conservative familiar-number formatting as a secondary preview,
+  never a mask or a focus-time rewrite that changes cursor/selection.
+  Unrecognized formats remain editable without speculative validation.
+  Email uses its native type, email input mode and autocomplete.
+- Whole counts use `inputMode="numeric"`; fractional measurements use
+  `inputMode="decimal"`. Keep the raw draft as text while editing so decimal
+  points and temporary invalid input are not discarded. Parse and validate
+  the final value at the existing save boundary.
+- Telephone numbers, ZIP/postal codes, identifiers, model numbers and serial
+  numbers stay **strings** even if they contain only digits. Preserve leading
+  zeros. Do not use native numeric fields for these identifiers.
+
+### Preset + Other / Exact behavior
+
+Approved shortcuts live in the
+[central UI preset catalog](../src/domain/options/inputPresets.ts). They are
+not persisted enums, required values, defaults, or integration mappings.
+The control writes the actual canonical number. Existing exact values outside
+the shortcuts automatically reveal exact entry and must round-trip unchanged.
+
+Selecting **Other / Exact** opens/focuses the numeric field without inventing
+an answer. Mode and raw draft survive subsection navigation in the current
+tab. Selecting a preset replaces the effective answer and hides exact entry;
+an earlier hidden custom value must never override it. Clearing exact entry
+means unanswered, not zero. Zero and fractions remain valid when supported by
+the particular field's verified validation rules.
+
+Only occupants, bedrooms and bathrooms currently have approved preset sets.
+Years owned remains a decimal input. Later wall heights, floors, HVAC sizes,
+testing measurements and similar fields can reuse this pattern **after**
+their units, increments and choices are verified. Do not invent heating
+capacity defaults, technical assumptions or Snugg Pro mappings.
+
+### Field meaning, ownership and persistence
+
+Ordinary fields do not need a separate state dropdown. Preserve unanswered,
+unknown, not observed, not applicable, zero and false distinctly. Keep existing
+special states/reasons visible until explicitly replaced/reset. Technical
+observation choices may live in collapsed contextual details. Re-selecting an
+active segmented answer clears it; unselected choices mean unanswered, not No.
+
+Keep ownership/source presentation outside individual control implementations.
+A managed/read-only value must expose **no** date picker, preset selector,
+exact-entry override or editable segment. The patch/session ownership guards
+still enforce this boundary, including conflict reapplication. Source labels
+do not imply real synchronization or backend authorization.
+
+Store only the existing canonical field values through the existing repository.
+Control mode and incomplete-input metadata are transient, never added to the
+AuditJob aggregate. Preserve serialized autosave, raw drafts, revisions,
+error recovery, job isolation and existing compatibility tests.
+
 ## Shared job context
 
 Use one repository-backed active-job read for the persistent header and module

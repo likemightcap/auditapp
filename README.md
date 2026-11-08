@@ -24,7 +24,7 @@ and a persistent property/customer header. Recent Jobs and New Job use the full
 width without a sidebar. Inside a job, navigation collapses to a 68px icon rail
 and remembers explicit preferences across reloads.
 JOB now opens an editable customer/property workspace with eight compact
-subsections, explicit answer states, local autosave, validation, and reviewed
+subsections, normal text inputs, inline Unknown choices, local autosave, validation, and reviewed
 revision-conflict recovery. Successfully saved edits update the same canonical
 record used by the header and Recent Jobs. Unsaved drafts remain in the current
 tab only; wait for **Saved locally** before closing or reloading.
@@ -32,6 +32,10 @@ Layout provides protected access to the original map in a separate tab, with
 manual-save and return guidance. Completion remains **Not configured**; the
 other audit modules and review workflow are still placeholders.
 See [Phase 5 fields, autosave, recovery, and verification](./docs/phase-5-job-information.md).
+See [company administration, multi-tenancy, source ownership, and migration design](./docs/company-administration-architecture.md).
+External-source read-only behavior currently exists only as tested presentation
+scaffolding; there is no authentication, live synchronization, Admin UI, or
+secure multi-company storage in this local application.
 See [Phase 4 navigation and map isolation](./docs/phase-4-navigation.md).
 See [Phase 3 dashboard, job context, and verification](./docs/phase-3-dashboard.md).
 See [Phase 2 behavior, storage boundaries, and tests](./docs/phase-2-jobs.md).

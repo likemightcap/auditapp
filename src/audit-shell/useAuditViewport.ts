@@ -21,8 +21,9 @@ export function useAuditViewport(shell: RefObject<HTMLDivElement | null>) {
         if (panel) {
           const field = active.getBoundingClientRect()
           const bounds = panel.getBoundingClientRect()
-          if (field.bottom > bounds.bottom) panel.scrollTop += field.bottom - bounds.bottom + 12
-          else if (field.top < bounds.top) panel.scrollTop -= bounds.top - field.top + 12
+          const padding = Math.min(12, Math.max(0, (bounds.height - field.height) / 2))
+          if (field.bottom > bounds.bottom) panel.scrollTop += field.bottom - bounds.bottom + padding
+          else if (field.top < bounds.top) panel.scrollTop -= bounds.top - field.top + padding
         }
       }
     }

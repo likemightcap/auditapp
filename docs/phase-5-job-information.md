@@ -2,14 +2,17 @@
 
 Phase 4's intended changes were reviewed, all 77 tests and strict TypeScript
 checks passed, both documents built, and the protected map asset checks passed.
-The Phase 4 checkpoint is `c4374b5`. Phase 5 remains uncommitted for review.
+The Phase 4 checkpoint is `c4374b5`. Baseline Phase 5 was subsequently
+checkpointed in `c542ae0`. The [Phase 5 refinement and company architecture](./company-administration-architecture.md)
+simplifies the field controls and adds non-persisted source/editability contracts.
+The refinement is included in the Phase 5 controls checkpoint preceding Phase 5B.
 
 ## Workspace
 
 Open a real job, then choose **JOB**. Eight subsections organize Customer,
 Property, Audit Details, Program, Utility Bill Access, Household, Customer
-Concerns, and optional Notes. The subsection selector and save feedback stay
-fixed around one internal scroller. Previous/Next changes subsections; module
+Concerns, and optional Notes. An icon-and-label tab grid and save feedback stay
+fixed around one internal scroller. All eight destinations remain visible without step arrows; module
 navigation remains in the sidebar and the fixed Dashboard action.
 
 The existing navy/blue appearance, full-width Recent/New Job screens, expanded
@@ -19,15 +22,18 @@ Optional note cards are collapsed; selecting Other as a concern exposes the
 general notes entry point. Program Other reveals its description; changing the
 program retains that description rather than erasing data.
 
-Under compact visual-viewport heights, the redundant Previous/Next buttons
-hide, but every subsection remains available through the selector. Smaller
-spacing preserves a usable field scroller and the fixed Save action. The
-existing audit-only visual-viewport handler keeps focused inputs visible.
+The tab grid never scrolls horizontally: it uses four columns normally, three
+at viewport widths of 560px or less, and two at 430px or less.
+Arrow keys and Home/End support roving focus. The existing audit-only
+visual-viewport handler keeps focused inputs visible. The final always-grid
+revision still needs a repeat of the short keyboard-height browser matrix;
+the earlier keyboard results below predate that revision.
 
 ## Canonical mapping
 
-No schema migration, catalog change, repository change, dependency, or second
-persistent store is introduced.
+No schema migration, canonical option-enumeration change, repository change,
+dependency, or second persistent store is introduced. A central UI preset catalog
+provides numeric entry shortcuts without limiting the stored numeric values.
 
 | UI information | Existing canonical location |
 | --- | --- |
@@ -96,15 +102,25 @@ browser-profile/origin-specific, with no cloud backup or new offline guarantee.
 
 The editor preserves Unanswered, Unknown, Not observed, Not applicable, zero,
 false, and answered-empty concern selections as distinct states. Reason text
-can accompany explicit observation states. **No concerns** writes an answered
+can accompany explicit observation states. Ordinary inputs now derive states
+automatically, without a separate state dropdown. Household, bills and concerns
+offer inline Unknown choices instead of advanced observation menus; existing special states on ordinary
+fields remain visible and preserved until deliberately replaced or reset.
+**No concerns** writes an answered
 empty array; **Unknown** bill availability is a field state, not a new catalog
-code. Clearing/blanking text saves an unanswered observation.
+code. Clearing normal text saves an unanswered observation; blank input on an
+existing explicit special state retains that observation and its reason.
 
-Calendar dates use editable ISO text (`YYYY-MM-DD`) so partially entered or
-invalid dates are retained for correction instead of being silently cleared by
-a native date control. Canonical parsing validates actual calendar dates.
-Email validation is deliberately lightweight; phones allow international
-formatting and extensions. Existing applicable Job validation enforces
+Calendar dates use native date/calendar controls with ISO date-only
+(`YYYY-MM-DD`) storage and no timezone conversion. Clearing saves unanswered.
+An incomplete native date is explicitly blocked from saving; it cannot erase
+the previous saved date. Browser-internal partial segment text survives while
+the control remains mounted, not a subsection switch; the validation issue
+remains until the date is completed or cleared.
+Email validation is deliberately lightweight. Phones use telephone keyboard
+and autocomplete hints, preserve the raw string and show a conservative
+formatted preview without rewriting the input/cursor. International numbers
+and extensions remain supported. Existing applicable Job validation enforces
 nonnegative numbers, whole occupants/bedrooms, and half-bath increments.
 Unrelated modules' validation does not block Job saves.
 
@@ -113,6 +129,55 @@ editable; a summary links to affected subsections. Explicit unknown states do
 not force auditors to invent answers. No program-specific required fields or
 completion policy is inferred. JOB and all other dashboard cards remain
 **Not configured**, without invented percentages.
+
+## Final Phase 5 entry refinement
+
+- Occupants offer 1-6; bedrooms offer 0-6; bathrooms offer 1, 1.5, 2, 2.5,
+  3, 3.5 and 4. Each also offers **Other / Exact**, with conditional focused
+  entry. No value is selected by default. Existing numbers outside the presets
+  remain exact numeric answers, including zero where allowed.
+- Exact-entry mode survives navigation in the current tab without schema
+  changes. Preset selection replaces the effective answer rather than retaining
+  a hidden competing value. Clearing saves unanswered. Saved exact values are
+  recognized on reload; UI-only selection mode is not persisted.
+- Whole occupants/bedrooms use the numeric keyboard hint; bathrooms and years
+  owned use decimal. No native number spinner or numeric coercion while typing.
+- HOA and Bills Available use segmented choices, including explicit Unknown.
+  Re-selecting the active choice clears it. Longer job/program/retrieval
+  catalogs remain selects; concerns remain chips and notes remain secondary.
+- Source-managed values retain the same neutral read-only presentation, with
+  no editable picker, segmented answer or exact-entry override.
+- Shared [permanent field-entry standards](./tablet-application-architecture.md#permanent-subsection-navigation-and-field-entry-standards)
+  apply to future modules without authorizing their implementation.
+
+New reusable files:
+[SubsectionNavigation.tsx](../src/audit-shell/SubsectionNavigation.tsx),
+[subsection-navigation.css](../src/audit-shell/subsection-navigation.css),
+[InputControls.tsx](../src/audit-shell/fields/InputControls.tsx),
+[field-controls.css](../src/audit-shell/fields/field-controls.css),
+[inputPresets.ts](../src/domain/options/inputPresets.ts), and
+[auditFieldControls.test.mjs](../tests/auditFieldControls.test.mjs).
+Updated for this final refinement:
+- [Icon.tsx](../src/audit-shell/Icon.tsx): audit-only subsection glyphs.
+- [AuditFieldInput.tsx](../src/audit-shell/fields/AuditFieldInput.tsx) and
+  [fieldInput.ts](../src/audit-shell/fields/fieldInput.ts): shared control selection,
+  input transitions, date errors and non-destructive formatting.
+- [fields.ts](../src/audit-shell/job-info/fields.ts),
+  [JobSession.ts](../src/audit-shell/job-info/JobSession.ts), and
+  [useJobSession.ts](../src/audit-shell/job-info/useJobSession.ts): field-specific
+  keyboard/preset metadata and transient custom-entry mode.
+- [JobInformation.tsx](../src/audit-shell/job-info/JobInformation.tsx) and
+  [job-information.css](../src/audit-shell/job-info/job-information.css): tabs,
+  accessible panel relationships and control wiring.
+- [useAuditViewport.ts](../src/audit-shell/useAuditViewport.ts): bounded focus
+  padding so a small keyboard-height panel does not clip the focused input.
+- [auditJobInformation.browser.mjs](../tests/helpers/auditJobInformation.browser.mjs):
+  tab/preset/segmented workflows, focus events and viewport checks.
+- This guide and the
+  [permanent tablet guide](./tablet-application-architecture.md).
+
+Previously uncommitted source-ownership/company-architecture work is preserved.
+No map files, canonical schema/repository, dependencies or future forms were changed.
 
 ## Files
 
@@ -141,8 +206,9 @@ npm run build
 npm run test:shell:build
 ```
 
-The suite includes 18 new Job Information unit tests plus all 77 existing
-tests, including the 12 protected map tests: **95 passing tests**. Strict
+The final suite has **117 passing tests**: 95 baseline Phase 5 tests, 12
+source/field-refinement tests and 10 new control/navigation tests. All 12
+protected map tests pass. Strict
 TypeScript, both production builds, exact map asset/PWA checks, and focused
 lint pass. The pre-existing map bundle-size warning remains.
 Native Chrome verification covers
@@ -150,15 +216,18 @@ prepopulation, real writes, reload, header/list updates, typing during a held
 write, invalid inputs, explicit states, conditional values, job isolation,
 storage recovery, revision conflicts, and existing creation/dashboard/history
 regressions.
-The built production application was also exercised through creation, autosave,
+During baseline Phase 5, the built production application was also exercised through creation, autosave,
 reload, and Recent Jobs. Opening the original map produced a separate, mounted
 map with a null opener; the audit record remained byte-for-byte unchanged, and
 returning selected the correct dashboard.
 
-Layout checks cover all eight Job subsections in both tablet sidebar states
-at 1024x768, 768x1024, 1180x820, and 820x1180. Additional sizes are 1440x900,
-1920x1080, 390x844, 600x960, and 1024x500. The matrix verifies 128 editor
-subsection layouts, 126 existing shell pages, and navigation at every size.
+Final-refinement layout checks cover all eight Job subsections in both tablet
+sidebar states at 1024x768, 768x1024, 1180x820, and 820x1180. Additional sizes
+are 1440x900, 390x844 and 1024x500. The matrix verifies **104 editor layouts**,
+**32 managed-field layouts**, **84 existing shell pages**, and navigation at
+all four tablets plus desktop/phone. Native input checks also verify incomplete
+date rejection, date clearing/reload, phone cursor stability, exact-number
+clearing and keeping exact entry mounted when a typed value matches a preset.
 Keyboard simulation checks a 360px visual viewport with a 42px offset at all
 four tablets and phone width, including exact focused-field visibility.
 Physical iPad/Android keyboard and browser-chrome testing remains necessary
@@ -167,7 +236,10 @@ before field deployment.
 For isolated browser checks, use a separate development origin and
 `/tests/fixtures/audit-jobs.html?dashboard-fixture`. Import the Job Information
 browser helper and call `runJobInformationChecks()`, `checkJobInformationViewport()`,
-or `runJobKeyboardCheck()`. The flow suite expects fresh synthetic fixtures.
+`runJobEntryControlChecks()`, or `runJobKeyboardCheck()`. Flow suites expect fresh
+synthetic fixtures. For a quiet full CLI run alongside development servers, use
+`node --test --test-concurrency=1 tests/*.test.mjs`; parallel middleware test
+servers may otherwise emit non-fatal development WebSocket-port warnings.
 Never seed fixtures into the review origin.
 
 The original map remains a separate document with unchanged source, styles,

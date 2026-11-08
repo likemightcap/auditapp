@@ -1,0 +1,15 @@
+.audit-segmented-choice { display: flex; flex-wrap: wrap; gap: 6px; }
+.audit-segmented-choice button { flex: 1; min-width: 44px; min-height: 44px; padding: 9px 10px;
+  border: 1px solid #c9d8ed; border-radius: 7px; background: #f8fbff; color: #20385e; font: inherit; font-size: 16px; cursor: pointer; }
+.audit-segmented-choice [aria-pressed="true"] { background: #24539c; border-color: #24539c; color: #fff; }
+.audit-segmented-choice button:focus-visible { outline: 2px solid #24539c; outline-offset: 2px; }
+.audit-preset-input { display: flex; flex-wrap: wrap; gap: 8px; }
+.audit-preset-input > select { flex: 1 1 130px; }
+.audit-preset-input > input { flex: 1 1 100px; }
+.audit-field-quick-state { margin-top: 6px; }
+.audit-field-quick-state > button { min-height: 44px; min-width: 44px; padding: 9px 12px;
+  border: 1px solid #c9d8ed; border-radius: 7px; background: #f8fbff; color: #20385e; font: inherit; cursor: pointer; }
+.audit-field-quick-state > button[aria-pressed="true"] { background: #24539c; border-color: #24539c; color: #fff; }
+.audit-field-quick-state > button:focus-visible { outline: 2px solid #24539c; outline-offset: 2px; }
+.audit-input-unit, .audit-input-preview { display: block; font-size: 13px; color: #526986; margin-top: 4px; overflow-wrap: anywhere; }
+.audit-info-field input[type="date"] { min-inline-size: 0; max-inline-size: 100%; appearance: auto; }

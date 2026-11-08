@@ -1,10 +1,8 @@
 .audit-job-information { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.audit-info-toolbar { display: flex; align-items: center; gap: 10px; padding-bottom: 10px; flex-shrink: 0; }
 .audit-job-information select, .audit-job-information input, .audit-job-information textarea {
   min-width: 0; width: 100%; min-height: 44px; border: 1px solid #b8cbe4; border-radius: 7px;
   padding: 10px; background: #f8fbff; color: #20385e; font: inherit; font-size: 16px;
 }
-.audit-info-toolbar select { flex: 1; background: #fff; }
 .audit-info-body { flex: 1; min-height: 0; padding: 18px; background: #fff; border: 1px solid #d5dfed; border-radius: 12px; }
 .audit-info-body h2 { font-size: 19px; margin-bottom: 12px; }
 .audit-info-hint { color: #526986; font-size: 13px; margin-bottom: 16px; }
@@ -12,11 +10,18 @@
 .audit-info-field { min-width: 0; }
 .audit-info-field-wide { grid-column: 1 / -1; }
 .audit-info-field > label, .audit-info-label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; }
-.audit-answer-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-.audit-answer-tools select { width: auto; max-width: 100%; }
 .audit-info-field > input + input, .audit-info-field > select + input { margin-top: 8px; }
 .audit-info-field [aria-invalid="true"] { border-color: #a83232; }
 .audit-info-field input:disabled, .audit-info-field textarea:disabled { color: #526986; background: #eef2f8; opacity: 1; }
+.audit-info-field .audit-managed-value { background: #f0f2f5; color: #48566a; border-color: #cbd1db; resize: none; }
+.audit-source-summary { background: #f0f2f5; border-radius: 8px; padding: 10px 12px; margin-bottom: 16px; color: #48566a; font-size: 13px; }
+.audit-source-summary p { margin: 0; }
+.audit-source-summary p + p { margin-top: 6px; }
+.audit-managed-draft { background: #fff4dd; border-radius: 8px; padding: 12px; color: #674b19; font-size: 13px; overflow-wrap: anywhere; }
+.audit-managed-draft p { margin-bottom: 8px; }
+.audit-observation-note { font-size: 13px; color: #526986; margin: 6px 0 0; }
+.audit-job-information .audit-observation-options summary { font-size: 13px; font-weight: 400; color: #526986; min-height: 44px; }
+.audit-observation-options input { margin-top: 8px; }
 .audit-info-savebar { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; font-size: 13px; }
 .audit-info-savebar[data-save-state="error"], .audit-info-savebar[data-save-state="invalid"] { color: #942d2d; }
 .audit-info-savebar[data-save-state="saved"] { color: #24539c; }
@@ -34,16 +39,10 @@
 .audit-info-validation .audit-button { margin: 6px 8px 0 0; }
 .audit-draft-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; background: #fff4dd; color: #674b19; flex-shrink: 0; font-size: 13px; }
 .audit-job-information button:disabled { cursor: default; }
-.audit-shell[data-compact-height="true"] .audit-info-toolbar { padding-bottom: 4px; }
-.audit-shell[data-compact-height="true"] .audit-info-toolbar > button { display: none; }
-.audit-shell[data-compact-height="true"] .audit-info-toolbar select { min-height: 44px; padding-block: 8px; }
 .audit-shell[data-compact-height="true"] .audit-info-savebar { padding-top: 4px; }
 .audit-shell[data-compact-height="true"] .audit-info-savebar .audit-button { min-height: 44px; padding-block: 8px; }
 .audit-shell[data-compact-height="true"] .audit-info-body { padding-block: 8px; }
 @media (max-width: 600px) {
   .audit-info-fields { grid-template-columns: minmax(0, 1fr); }
   .audit-info-body { padding: 14px; }
-  .audit-info-toolbar { flex-wrap: wrap; }
-  .audit-info-toolbar select { flex-basis: 100%; }
-  .audit-info-toolbar .audit-button { flex: 1; }
 }

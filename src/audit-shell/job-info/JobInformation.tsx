@@ -2,76 +2,28 @@ import { useRef } from 'react'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { fieldText, storageMessage } from '../jobs/jobDetails'
 import { JobSession, type JobSnapshot } from './JobSession'
-import { cellFrom, contactFor, describeCell, fieldById, jobFields, namedContact, sections, type Cell, type JobField } from './fields'
+import { cellFrom, contactFor, describeCell, fieldById, jobFields, jobFieldPresentation, namedContact, sections, type JobField } from './fields'
+import { AuditFieldInput } from '../fields/AuditFieldInput'
+import { SubsectionNavigation } from '../SubsectionNavigation'
 import './job-information.css'
 
-const states = [
-  ['unanswered', 'Unanswered'], ['answered', 'Value entered'], ['unknown', 'Unknown'],
-  ['not_observed', 'Not observed'], ['not_applicable', 'Not applicable'],
-] as const
-function StateOptions() {
-  return <>{states.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</>
-}
-
 function FieldEditor({ field, session, snapshot }: { field: JobField; session: JobSession; snapshot: JobSnapshot }) {
-  const cell = session.cell(field.id)
-  const id = `job-field-${encodeURIComponent(field.id)}`
-  const error = snapshot.errors[field.id]
-  const update = (next: Cell, queue = false) => { session.edit(field.id, next); if (queue) session.queue() }
-  const input = typeof cell.input === 'string' ? cell.input : ''
-  const status = <select aria-label={`${field.label}: answer state`} value={cell.state} onChange={(event) => {
-    const state = states.find(([value]) => value === event.target.value)?.[0]
-    if (!state) throw new Error('Unknown answer state.')
-    update({ ...cell, state, ...(state === 'unanswered' ? { input: '' } : {}) }, true)
-  }}><StateOptions /></select>
-  const textProps = {
-    id, value: ['answered', 'unanswered'].includes(cell.state) ? input : '',
-    disabled: !['answered', 'unanswered'].includes(cell.state),
-    placeholder: cell.state === 'unanswered' ? 'Not entered' : cell.state !== 'answered' ? states.find(([state]) => state === cell.state)?.[1] : undefined,
-    'aria-invalid': Boolean(error), 'aria-describedby': error ? `${id}-error` : undefined,
-    onFocus: () => session.focus(field.id), onBlur: () => session.blur(field.id),
-    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-      update({ ...cell, state: event.target.value === '' ? 'unanswered' : 'answered', input: event.target.value }),
-  }
-  const choices = field.kind === 'boolean' ? [{ code: 'true', label: 'Yes' }, { code: 'false', label: 'No' }] : field.options
-  return <div className={`audit-info-field${field.kind === 'chips' || field.kind === 'notes' ? ' audit-info-field-wide' : ''}`} data-field-id={field.id}>
-    {field.kind === 'chips' ? <span className="audit-info-label">{field.label}</span> : <label htmlFor={id}>{field.label}</label>}
-    {field.kind === 'option' || field.kind === 'boolean' ? <select id={id}
-      aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined}
-      value={cell.state === 'answered' ? `value:${input}` : cell.state} onChange={(event) => {
-        const value = event.target.value
-        if (value.startsWith('value:')) update({ state: 'answered', input: value.slice(6), reason: '' }, true)
-        else {
-          const state = states.find(([state]) => state === value)?.[0]
-          if (!state) throw new Error('Unknown answer state.')
-          update({ ...cell, state }, true)
-        }
-      }}>
-      {states.filter(([state]) => state !== 'answered').map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      {choices?.map(({ code, label }) => <option key={code} value={`value:${code}`}>{label}</option>)}
-    </select> : field.kind === 'chips' ? <>
-      <div className="audit-answer-tools">{status}<button type="button" className="audit-button audit-button-secondary"
-        onClick={() => update({ state: 'answered', input: [], reason: '' }, true)}>No concerns</button></div>
-      <div id={id} className="audit-concern-chips" role="group" aria-label={field.label}>
-        {field.options?.map(({ code, label }) => {
-          const selected = cell.state === 'answered' && Array.isArray(cell.input) ? cell.input : []
-          return <button key={code} type="button" aria-pressed={selected.includes(code)}
-            onClick={() => update({ state: 'answered', input: selected.includes(code) ? selected.filter((value) => value !== code) : [...selected, code], reason: '' }, true)}>{label}</button>
-        })}
-      </div>
-    </> : <>
-      <div className="audit-answer-tools">{status}</div>
-      {field.kind === 'notes' ? <textarea {...textProps} rows={4} /> :
-        <input {...textProps} type={field.kind === 'email' || field.kind === 'tel' ? field.kind : 'text'}
-          inputMode={field.kind === 'number' ? 'decimal' : undefined}
-          placeholder={field.kind === 'date' && ['answered', 'unanswered'].includes(cell.state) ? 'YYYY-MM-DD' : textProps.placeholder} />}
-    </>}
-    {['unknown', 'not_observed', 'not_applicable'].includes(cell.state) && <input
-      aria-label={`${field.label}: reason (optional)`} placeholder="Reason (optional)" value={cell.reason}
-      onFocus={() => session.focus(field.id)} onBlur={() => session.blur(field.id)}
-      onChange={(event) => update({ ...cell, reason: event.target.value })} />}
-    {error && <p className="audit-field-error" id={`${id}-error`}>{error}</p>}
-  </div>
+  if (!snapshot.base) throw new Error('Cannot present an unloaded field.')
+  const access = jobFieldPresentation(snapshot.base, field, snapshot.ownership)
+  const pendingManaged = !access.editable && snapshot.dirty.includes(field.id)
+  return <>
+    <AuditFieldInput field={field} cell={access.editable ? session.cell(field.id) : cellFrom(field.get(snapshot.base))}
+    access={access} error={snapshot.errors[field.id]}
+    customMode={snapshot.customFields.includes(field.id)} onCustomMode={(custom) => session.setCustomEntry(field.id, custom)}
+    onFocus={() => session.focus(field.id)} onBlur={() => session.blur(field.id)}
+    onChange={(cell, queue) => { session.edit(field.id, cell); if (queue) session.queue() }} />
+    {pendingManaged && <div className="audit-managed-draft audit-info-field-wide" role="status">
+      <p>Unsaved local draft for {field.label}: {describeCell(session.cell(field.id))}</p>
+      <p>This field is now managed. The draft has not replaced its saved value.</p>
+      <button type="button" className="audit-button audit-button-secondary" disabled={snapshot.saving}
+        onClick={() => session.acceptManagedValue(field.id)}>Discard this draft and use managed value</button>
+    </div>}
+  </>
 }
 
 export function JobInformation({ session, snapshot }: { session: JobSession; snapshot: JobSnapshot }) {
@@ -94,20 +46,13 @@ export function JobInformation({ session, snapshot }: { session: JobSession; sna
     contactFor(base, 'email', true)?.id, contactFor(base, 'email', false)?.id, namedContact(base)?.id,
   ])
   const extraContacts = base.customer.contacts.filter(({ id }) => !mappedContacts.has(id))
+  const sourceCaptions = [...new Set(jobFields.filter((field) => field.section === section.id)
+    .map((field) => jobFieldPresentation(base, field, snapshot.ownership).caption).filter(Boolean))]
   return <section className="audit-job-information" aria-label="Job information editor" data-job-id={session.id}>
-    <div className="audit-info-toolbar">
-      <label htmlFor="job-subsection" className="audit-sr-only">Job information subsection</label>
-      <select id="job-subsection" value={section.id} onChange={(event) => {
-        const index = sections.findIndex(({ id }) => id === event.target.value)
-        if (index < 0) throw new Error('Unknown Job subsection.')
-        selectSection(index)
-      }}>{sections.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}</select>
-      <button type="button" className="audit-button audit-button-secondary" disabled={sectionIndex === 0}
-        onClick={() => selectSection(sectionIndex - 1)}>Previous</button>
-      <button type="button" className="audit-button audit-button-secondary" disabled={sectionIndex === sections.length - 1}
-        onClick={() => selectSection(sectionIndex + 1)}>Next</button>
-    </div>
-    <div ref={body} className="audit-info-body audit-scroll-region" role="region" aria-label="Job information fields" tabIndex={0}>
+    <SubsectionNavigation items={sections} selected={section.id} panelId="audit-job-subsection"
+      onSelect={(id) => selectSection(sections.findIndex((item) => item.id === id))} />
+    <div ref={body} id="audit-job-subsection" className="audit-info-body audit-scroll-region" role="tabpanel"
+      aria-labelledby={`audit-job-subsection-tab-${section.id}`} tabIndex={0}>
       {snapshot.read.status === 'error' && <div className="audit-storage-notice" role="alert">
         <p>{storageMessage(snapshot.read.error)} Your draft remains below.</p>
         <button type="button" className="audit-button audit-button-secondary" onClick={() => { void session.load() }}>Retry load</button>
@@ -134,6 +79,10 @@ export function JobInformation({ session, snapshot }: { session: JobSession; sna
           onClick={() => selectSection(sections.findIndex((section) => section.id === fieldById(id).section))}>{fieldById(id).label}</button>)}
       </div>}
       <h2>{section.label}</h2>
+      {sourceCaptions.length > 0 && <aside className="audit-source-summary" aria-label="Field sources">
+        {sourceCaptions.map((caption) => <p key={caption}>{caption}</p>)}
+        <p>Shaded values are read-only. Other fields remain editable.</p>
+      </aside>}
       {section.id === 'audit' && <p className="audit-info-hint">Audit stage is visit metadata, not the job's internal completion or submission status.</p>}
       {section.id === 'bills' && <p className="audit-info-hint">Retrieval methods describe access only. No utility portal or ServiceTitan connection is made.</p>}
       {section.id === 'customer' && <p className="audit-info-hint">Legal owners and contacts are separate. Phone numbers may include extensions.</p>}

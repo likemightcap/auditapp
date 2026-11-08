@@ -1,5 +1,6 @@
 export type IconName = 'home' | 'recent' | 'plus' | 'dashboard' | 'job' | 'building'
   | 'envelope' | 'hvac-dhw' | 'testing' | 'layout' | 'review' | 'arrow' | 'external' | 'menu' | 'collapse' | 'expand'
+  | 'users' | 'household' | 'badge' | 'receipt' | 'message' | 'notebook' | 'previous' | 'next'
 
 const paths: Record<IconName, string> = {
   home: 'M3 10 12 3l9 7M5 9v12h14V9M9 21v-8h6v8',
@@ -18,6 +19,14 @@ const paths: Record<IconName, string> = {
   menu: 'M4 6h16M4 12h16M4 18h16',
   collapse: 'M3 4h18v16H3zM9 4v16m7-12-4 4 4 4',
   expand: 'M3 4h18v16H3zM9 4v16m4-12 4 4-4 4',
+  users: 'M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0M5 21v-3a7 5 0 0 1 14 0v3M19 4a3 3 0 0 1 0 6m1 4q3 1 3 5M5 4a3 3 0 0 0 0 6m-1 4q-3 1-3 5',
+  household: 'M3 10 12 3l9 7M5 9v12h14V9M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0M8 21v-3a4 3 0 0 1 8 0v3',
+  badge: 'M5 3h14v14l-7 4-7-4zM8 8h8m-8 4h5',
+  receipt: 'M5 3l2 1 2-1 3 1 3-1 2 1 2-1v18l-2-1-2 1-3-1-3 1-2-1-2 1zM8 8h8m-8 4h8m-8 4h5',
+  message: 'M3 4h18v13H9l-6 4zM7 8h10m-10 4h7',
+  notebook: 'M6 3h14v18H6zM3 6h5m-5 6h5m-5 6h5M11 7h5m-5 4h5m-5 4h3',
+  previous: 'm14 6-6 6 6 6',
+  next: 'm10 6 6 6-6 6',
 }
 
 export function Icon({ name }: { name: IconName }) {
