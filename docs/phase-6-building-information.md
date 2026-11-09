@@ -1,7 +1,10 @@
 # Phase 6 - Building Information
 
 Phase 5B/5C was verified and committed as `aecb279` before this work. Phase 6
-remains uncommitted for review. No Phase 7 forms, APIs, authentication, company
+was subsequently verified and checkpointed as `7541976` before Phase 6B.
+This report records the original Phase 6 behavior; see the
+[Phase 6B refinements](./phase-6b-building-refinement.md) for subsequent changes.
+No Phase 7 forms, APIs, authentication, company
 administration, or server synchronization are implemented.
 
 ## Workspace

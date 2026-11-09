@@ -98,7 +98,9 @@ competing icon library, emoji, or dependencies just for cosmetic consistency.
 Never change or borrow implementation from the protected map.
 
 All subsection destinations must remain visible in a stationary, wrapping grid.
-Do not introduce a horizontally scrolling strip or Previous/Next buttons.
+Do not introduce a horizontally scrolling strip or arrows that hide tabs.
+Optional Previous/Next actions in a module footer may supplement, never replace,
+the always-visible tab grid.
 Use compact icons above short labels and adapt the column count at narrower
 widths. Neither the tab grid nor the document may scroll sideways.
 
@@ -112,11 +114,12 @@ Small keyboard-height layouts reduce spacing, not access to subsections.
 
 | Field shape | Preferred control |
 | --- | --- |
-| 2-4 exclusive choices, including Yes / No / Unknown | Segmented buttons or selectable tiles |
-| 5-8 exclusive choices | Compact group or native select, according to available space |
+| 2-4 exclusive choices, including Yes / No | Segmented buttons or selectable tiles |
+| 5-8 exclusive choices | Prefer compact wrapping buttons; compass grid for directions |
 | Longer lists | Select; introduce search only when demonstrated necessary |
 | Multiple selections | Selectable chips with explicit selected states |
 | Dates | Native date/calendar control, unless device testing proves it inadequate |
+| Year only | Century/range -> decade -> year buttons, with optional exact numeric entry |
 | Telephone / email | Appropriate telephone / email input and keyboard hints |
 | Whole counts / decimal measurements | Text-backed numeric input with numeric / decimal input mode |
 | Common numeric values plus exact values | Preset + Other / Exact control |
@@ -167,8 +170,11 @@ an earlier hidden custom value must never override it. Clearing exact entry
 means unanswered, not zero. Zero and fractions remain valid when supported by
 the particular field's verified validation rules.
 
-Only occupants, bedrooms and bathrooms currently have approved preset sets.
-Years owned remains a decimal input. Later wall heights, floors, HVAC sizes,
+Occupants, bedrooms, bathrooms, wall height, floors above grade, and garage
+capacity now have approved entry shortcuts. Building uses buttons and reveals
+exact entry only when needed. The 3+ garage-capacity action opens exact entry;
+it must not silently store 3 for a larger or unspecified count.
+Years owned remains a decimal input. Later HVAC sizes,
 testing measurements and similar fields can reuse this pattern **after**
 their units, increments and choices are verified. Do not invent heating
 capacity defaults, technical assumptions or Snugg Pro mappings.
@@ -178,8 +184,81 @@ capacity defaults, technical assumptions or Snugg Pro mappings.
 Ordinary fields do not need a separate state dropdown. Preserve unanswered,
 unknown, not observed, not applicable, zero and false distinctly. Keep existing
 special states/reasons visible until explicitly replaced/reset. Technical
-observation choices may live in collapsed contextual details. Re-selecting an
-active segmented answer clears it; unselected choices mean unanswered, not No.
+observation choices live within the primary choice control or a compact,
+collapsed secondary action. Do not add persistent "Enter a value" dropdowns
+below ordinary fields or permanent Unknown buttons to Building Yes/No groups.
+Additional actions are opt-in per field, never automatically attached to every
+input. Ordinary year fields have one primary picker; exact entry and observation
+states belong inside it. Retain actions for technical observations and meaningful
+conditional fields, and retain every saved special state and reason.
+Re-selecting an active manual segmented answer clears it; unselected choices
+mean unanswered, not No. Selecting a currently automatic Layout preset creates
+an intentional manual override, even when numerically equal to the current map.
+
+Map-derived values retain their original calculation, provenance/revision,
+manual observation, and effective value separately. Show source/suggestion
+status and offer **Use Layout Value**. Discrepancies are informational, not
+completion failures; invalid geometry never becomes an automatic zero. Keep
+provenance internally, not in expandable source panels or competing inputs.
+Foundation totals are computed, not a button that declares completion.
+
+### Permanent measurement display standards
+
+These requirements apply to Building and all future Envelope, HVAC + DHW,
+Testing, and Review Audit surfaces. Use the shared
+[measurement formatter](../src/audit-shell/fields/measurementFormatting.ts),
+[numeric input presentation](../src/audit-shell/fields/fieldInput.ts), and
+[Layout source note](../src/audit-shell/fields/LayoutSourceNote.tsx); do not
+create module-specific rounding or source-display systems.
+
+| Quantity | Default display |
+|---|---|
+| Area | Nearest whole square foot |
+| Length, width, wall/ceiling height | Up to one decimal |
+| Percentage | Up to one decimal; no unnecessary trailing zeros |
+| HVAC capacity | Whole Btu/h, with thousands separators |
+| Temperature | Whole when exact, otherwise up to one decimal |
+| R-value | Up to one decimal where needed |
+
+Use grouping in formatted notes/readouts; editable numeric text stays ungrouped.
+Years, dates, phone numbers, ZIP codes, IDs, and option codes are not measurements.
+Do not pass them through measurement rounding. Other Building numeric measurements
+use the shared decimal format; original entered precision remains available on
+focus. Existing shared Job/household controls retain their established entry rules.
+
+Formatting is strictly presentation. Never write a formatted number back during
+render, focus, blur without editing, or a layout refresh. Keep raw manual drafts
+while editing and reveal the exact stored manual precision on focus. Format
+unfocused measurements, ranges, managed readouts, conflict-review text, source
+notes, and differences consistently. Automatic inputs may show rounded values,
+but merely focusing them must not create manual overrides.
+
+Sum raw values before formatting a total once. Do not total rounded field
+displays or change calculation/validation precision to match the UI. Existing
+foundation validation remains authoritative; a rounded display is not a
+completion declaration.
+
+Use one unobtrusive note such as **From Home Layout · 1,578 sq ft**. Do not show
+revision numbers, calculation IDs, object IDs, or expandable technical provenance
+in normal audit forms. Preserve that information internally.
+
+Manual overrides remain the effective values. When materially different, combine
+source and discrepancy in one neutral note, for example **From Home Layout ·
+260 sq ft · Manual value differs by 20 sq ft**. Use the shared display-difference
+tolerance (half the displayed increment, with floating-point allowance); suppress
+smaller differences. This tolerance controls presentation only, never validation,
+completion, submission, stored values, or override precedence. Keep **Use Layout
+Value** as a small accessible text action, not an outlined panel.
+
+Average ceiling height is a suggestion for wall height, not an equivalent
+measurement. Show **Home Layout average ceiling height · 8.2 ft**, without a
+discrepancy warning for the auditor's chosen wall height. Preserve both values.
+Likewise, garage footprint and conditioned floor above garage remain distinct;
+do not label garage footprint as floor-insulation area.
+
+Remove generic repeated instructions. Retain only concise technical guidance
+that prevents an actual mistake, such as confirming the map's front-door
+direction or interpreting shared-wall percentages.
 
 Keep ownership/source presentation outside individual control implementations.
 A managed/read-only value must expose **no** date picker, preset selector,

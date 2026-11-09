@@ -4,6 +4,7 @@ import type { AuditJob } from '../domain/audit/model.ts'
 import type { LayoutDocument } from '../layout/layoutDocument.ts'
 import type { MapEntity } from '../types'
 import type { ProjectDetailsReport } from '../utils/calculations.ts'
+import type { BuildingMeasurements } from './BuildingMeasurements.ts'
 
 export const atticCategorySchema = s.choice(['FLAT', 'SLOPE', 'VAULT'])
 export type AtticCategory = s.Infer<typeof atticCategorySchema>
@@ -78,6 +79,7 @@ export interface MapMeasurements {
   conditionedArea: MapMeasurement
   conditionedVolume: MapMeasurement
   averageCeilingHeight: MapMeasurement
+  building: BuildingMeasurements
   attic: {
     grossFlatArea: MapMeasurement
     storageArea: MapMeasurement

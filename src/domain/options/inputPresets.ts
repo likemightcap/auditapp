@@ -13,7 +13,8 @@ export const jobInputPresets = Object.freeze({
   bathrooms: numericPresets([1, 1.5, 2, 2.5, 3, 3.5, 4]),
 })
 export const buildingInputPresets = Object.freeze({
-  wallHeight: numericPresets([8, 9, 10]),
+  wallHeight: numericPresets([8, 9]),
   floorsAboveGrade: numericPresets([1, 1.5, 2, 2.5, 3]),
-  garageCapacity: numericPresets([0, 1, 2, 3, 4]),
+  garageCapacity: [{ code: '1', label: '1 Car', source: 'application' },
+    { code: '2', label: '2 Cars', source: 'application' }],
 })

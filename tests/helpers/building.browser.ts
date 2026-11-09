@@ -5,7 +5,7 @@ import { readJobMeasurements } from '../../src/measurements/MeasurementBridge'
 import type { Project } from '../../src/types'
 
 export const buildingTestJobs = ['phase6-browser-a', 'phase6-browser-b', 'phase6-browser-none',
-  'phase6-browser-empty', 'phase6-browser-zero', 'phase6-browser-invalid'] as const
+  'phase6-browser-empty', 'phase6-browser-zero', 'phase6-browser-invalid', 'phase6-browser-derived'] as const
 function repository() {
   if (location.origin !== 'http://127.0.0.1:5193') throw new Error('Building browser checks require the isolated origin on port 5193.')
   return new IndexedDbAuditRepository()
@@ -31,6 +31,21 @@ export async function seedBuildingJobs() {
             width: id.endsWith('invalid') ? -30 : index === 1 ? 20 : 30, height: 40, rotation: 0, label: '',
             metadata: { ceilingType: 'standard', standardHeightFt: 8 } }], wallPoints: [], wallSegments: [] }],
       }
+      if (id.endsWith('derived')) {
+        const rectangle = project.floors[0].entities[0]
+        if (!rectangle) throw new Error('Missing fixture rectangle.')
+        const shape = (key: string, x: number, width: number, label = '', unconditioned = false) => ({
+          ...rectangle, id: key, x, y: 0, width, height: 20, label,
+          metadata: { ceilingType: 'standard' as const, standardHeightFt: 8, unconditioned },
+        })
+        project.orientation = 'NE'
+        project.floors = [
+          { ...project.floors[0], id: 'foundation', floorPreset: 'BASEMENT_CRAWLSPACE', entities: [
+            shape('basement', 0, 20, 'BASEMENT'), shape('crawlspace', 20, 10, 'CRAWLSPACE', true), shape('slab', 30, 10, 'SLAB', true)] },
+          { ...project.floors[0], entities: [shape('house', 0, 40), shape('garage', 40, 20, 'GARAGE', true)] },
+          { ...project.floors[0], id: 'second', floorPreset: 'SECOND_FLOOR', entities: [shape('upper', 0, 50)] },
+        ]
+      }
       await repo.saveLayout(id, null, project)
     }
   } finally { repo.close() }
@@ -41,15 +56,26 @@ export async function readBuildingJob(id: string) {
     return { job: await repo.get(id), layout: await repo.getLayout(id), measurements: await readJobMeasurements(repo, id) }
   } finally { repo.close() }
 }
-export async function changeBuildingLayout(id: string, width: number) {
+export async function changeBuildingLayout(id: string, width: number, floorPreset?: string) {
   const repo = repository()
   try {
     const layout = await repo.getLayout(id)
     if (!layout) throw new Error('Fixture layout is missing.')
-    const rectangle = layout.project.floors[0]?.entities[0]
+    const rectangle = (floorPreset ? layout.project.floors.find(floor => floor.floorPreset === floorPreset) : layout.project.floors[0])?.entities[0]
     if (rectangle?.type !== 'rectangle') throw new Error('Fixture rectangle is missing.')
     rectangle.width = width
     return await repo.saveLayout(id, layout, layout.project)
+  } finally { repo.close() }
+}
+export async function changeBuildingCeiling(id: string, height: number) {
+  const repo = repository()
+  try {
+    const layout = await repo.getLayout(id)
+    if (!layout) throw new Error('Missing fixture layout.')
+    for (const floor of layout.project.floors) for (const entity of floor.entities) {
+      if (entity.type === 'rectangle') entity.metadata.standardHeightFt = height
+    }
+    await repo.saveLayout(id, layout, layout.project)
   } finally { repo.close() }
 }
 export async function changeBuildingYear(id: string, year: number) {

@@ -73,6 +73,10 @@ export function collectObservations(job: AuditJob): AuditObservation[] {
     walk(job[key], key, `/${key}`, "job");
   }
   const buildingGate = (key: string): Applicability => {
+    if (key === "building.floorAboveGarageArea") {
+      const location = valueOf(job.building.floorAboveUnconditioned);
+      return location === undefined ? when(valueOf(job.building.garagePresent)) : when(["garage", "both"].includes(location));
+    }
     if (key === "building.garageCapacity" || key === "building.garageArea") return when(valueOf(job.building.garagePresent));
     if (key === "building.foundation.otherDescription") {
       const share = valueOf(job.building.foundation.other);

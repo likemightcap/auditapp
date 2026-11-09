@@ -775,7 +775,7 @@ function orientationFromVector(dx: number, dy: number, fallback: Orientation): O
   return ORIENTATION_ORDER[index] ?? fallback;
 }
 
-function conditionedRectangleCells(floor: FloorData): Set<string> {
+export function conditionedRectangleCells(floor: FloorData): Set<string> {
   const cells = new Set<string>();
   const rectangles = floor.entities.filter((entity) => entity.type === "rectangle");
 

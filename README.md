@@ -14,7 +14,7 @@ Run all map and audit tests with `npm test`, and the audit-only strict TypeScrip
 checks with `npm run test:audit:types`. IndexedDB tests use a development-only
 `fake-indexeddb` dependency and share contract cases with native browser tests.
 
-## Audit application preview (Phase 6)
+## Audit application preview (Phase 6B)
 
 Run `npm run dev`, then open **`/audit.html`** on the displayed local URL.
 The original map stays at **`/`** (or `/index.html`).
@@ -36,9 +36,16 @@ BUILDING now provides General, Configuration, Foundation, and Systems subsection
 using the same controls and autosave session as JOB. Its conditioned area reads
 the current saved Home Layout measurement; an intentional manual override takes
 precedence until **Use Layout Value** is selected. Occupants, bedrooms, and
-bathrooms are shared with JOB, not copied. The approved independent **Garage
-present** field uses a compatible audit-record v1-to-v2 migration; the IndexedDB
-database remains version 3.
+bathrooms are shared with JOB, not copied. Phase 6B adds button-first entry,
+a century/decade/year picker, contextual observation actions instead of
+persistent state dropdowns, and calculated foundation status. Verified/suggested
+layout measurements also supply height, conditioned footprint dimensions,
+front direction, positive basement inclusion, garage footprint, floor-over-garage
+overlap, and sufficiently classified foundation shares. Ambiguous geometry
+remains review/manual entry, not an invented value.
+Garage footprint and floor above garage are separate fields; compatible
+record migrations preserve existing observations. Audit record schema and
+IndexedDB database version are both now 3, independently versioned.
 Completion remains **Not configured**; Envelope, HVAC, Testing, and review
 workflows are still placeholders.
 Phase 5C provides the saved-layout measurement bridge:
@@ -48,7 +55,12 @@ its first active form consumer; attic insulation UI is not implemented. Existing
 layouts are preserved, with a separate store for attic overrides and assembly
 links. Measurements are derived from saved revisions on read, not cached copies
 written over audit observations.
-See [Phase 6 Building fields, shared data, migration, validation, and verification](./docs/phase-6-building-information.md).
+See [Phase 6B controls, calculations, assumptions, migration, and verification](./docs/phase-6b-building-refinement.md).
+Final Building polish adds shared display-only measurement formatting, compact
+Layout notes/reset actions, and cleaner ordinary controls. Full stored precision
+and calculations are unchanged. Future modules must follow the
+[permanent measurement display standards](./docs/tablet-application-architecture.md#permanent-measurement-display-standards).
+See [Phase 6 Building checkpoint](./docs/phase-6-building-information.md).
 See [Phase 5C measurement contract, geometry rules, overrides, and unresolved cases](./docs/phase-5c-measurement-bridge.md).
 See [Phase 5B storage, navigation, recovery, tests, and future measurement bridge](./docs/phase-5b-job-layout.md).
 See [Phase 5 fields, autosave, recovery, and verification](./docs/phase-5-job-information.md).

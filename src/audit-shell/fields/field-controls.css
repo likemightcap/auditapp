@@ -13,6 +13,37 @@
 .audit-field-quick-state > button:focus-visible { outline: 2px solid #24539c; outline-offset: 2px; }
 .audit-input-unit, .audit-input-preview { display: block; font-size: 13px; color: #526986; margin-top: 4px; overflow-wrap: anywhere; }
 .audit-info-field input[type="date"] { min-inline-size: 0; max-inline-size: 100%; appearance: auto; }
-.audit-job-information .audit-field-observation { margin-top: 6px; font-size: 16px; width: auto; max-width: 100%; background: #fff; }
+.audit-field-heading { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 44px; }
+.audit-field-heading > label, .audit-field-heading > .audit-info-label { margin: 0; font-size: 14px; font-weight: 600; }
+.audit-observation-menu { flex: 0 0 44px; }
+.audit-observation-menu summary { list-style: none; display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; color: #526986; border-radius: 6px; }
+.audit-observation-menu summary::-webkit-details-marker { display: none; }
+.audit-observation-menu[open] { z-index: 3; }
+.audit-observation-menu > div { position: absolute; right: 0; top: 44px; width: min(190px, 100%); padding: 6px; border: 1px solid #c9d8ed; border-radius: 8px; background: white; box-shadow: 0 6px 20px #20385e22; }
+.audit-observation-menu button { display: block; width: 100%; min-height: 44px; background: white; border: 0; text-align: left; padding: 8px; font: inherit; font-size: 16px; color: #20385e; cursor: pointer; }
+.audit-observation-menu button[aria-pressed="true"] { background: #eef4fc; }
+.audit-preset-input > .audit-segmented-choice { flex: 1 1 100%; }
+.audit-info-field[data-button-first="true"] .audit-segmented-choice:not(.audit-compass-choice) button { flex: 1 1 auto; max-width: 100%; overflow-wrap: anywhere; }
+.audit-compass-choice { display: grid; grid-template-columns: repeat(3, minmax(44px, 1fr)); max-width: 280px; }
+.audit-compass-choice [data-value="value:n"] { grid-area: 1 / 2; }
+.audit-compass-choice [data-value="value:ne"] { grid-area: 1 / 3; }
+.audit-compass-choice [data-value="value:e"] { grid-area: 2 / 3; }
+.audit-compass-choice [data-value="value:se"] { grid-area: 3 / 3; }
+.audit-compass-choice [data-value="value:s"] { grid-area: 3 / 2; }
+.audit-compass-choice [data-value="value:sw"] { grid-area: 3 / 1; }
+.audit-compass-choice [data-value="value:w"] { grid-area: 2 / 1; }
+.audit-compass-choice [data-value="value:nw"] { grid-area: 1 / 1; }
+.audit-year-value, .audit-year-options button, .audit-year-mode { min-height: 44px; border: 1px solid #c9d8ed; border-radius: 7px; color: #20385e; background: #f8fbff; font: inherit; cursor: pointer; padding: 8px; }
+.audit-year-value { width: 100%; text-align: left; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.audit-year-options { padding: 8px 0; }
+.audit-year-breadcrumb { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.audit-year-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr)); gap: 6px; }
+.audit-year-mode { margin-top: 6px; background: white; font-size: 13px; }
+.audit-year-observations { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.audit-year-grid [aria-pressed="true"] { color: white; background: #24539c; }
+.audit-layout-source-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; color: #526986; font-size: 13px; overflow-wrap: anywhere; }
+.audit-layout-source-note > span { min-width: 0; }
+.audit-layout-reset { min-height: 44px; padding: 8px 0; border: 0; background: transparent; color: #24539c; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.audit-layout-reset:focus-visible { outline: 2px solid #24539c; outline-offset: 2px; }
 .audit-job-information .audit-measurement-unit { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; font-weight: 400; color: #526986; }
 .audit-job-information .audit-measurement-unit select { flex: 1; font-size: 16px; }

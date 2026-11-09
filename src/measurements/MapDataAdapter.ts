@@ -2,6 +2,7 @@ import { inferFloorPresetFromName, isAtticPreset } from '../constants/floors.ts'
 import { parseLayoutDocument, type LayoutDocument } from '../layout/layoutDocument.ts'
 import { calculateProjectDetailsReport, calculateProjectMetrics } from '../utils/calculations.ts'
 import { AuditDataError } from '../domain/audit/schema.ts'
+import { extractBuildingMeasurements } from './BuildingMeasurements.ts'
 import { getAtticClassification as classification } from './model.ts'
 import type { FloorData, MapEntity, Project } from '../types'
 import type {
@@ -166,6 +167,7 @@ export function extractMapMeasurements(input: LayoutDocument): MapMeasurements {
       layoutUpdatedAt: layout.updatedAt, projectId: project.projectId, adapterVersion: 1,
       calculationMethod: 'home-layout-metrics-and-footprint-unions-v1' },
     conditionedArea, conditionedVolume, averageCeilingHeight,
+    building: extractBuildingMeasurements(project, averageCeilingHeight),
     attic: { grossFlatArea, storageArea, deductedStorageArea, netFlatArea,
       slopeArea: categoryMetric('SLOPE'), vaultArea: categoryMetric('VAULT'), objects, storageRelationships },
     mapReport: calculateProjectDetailsReport(project), issues,

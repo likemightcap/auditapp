@@ -1,4 +1,5 @@
 import type { Field } from '../../domain/audit/fields.ts'
+import { formatMeasurement, type MeasurementFormat } from './measurementFormatting.ts'
 
 export type InputCell = {
   state: Field<unknown>['state']
@@ -52,6 +53,12 @@ export function presetCode(cell: InputCell, presets: readonly { code: string }[]
 
 export function isNumericInput(input: string): boolean {
   return /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(input.trim())
+}
+
+export function formatNumericInput(input: string, format: MeasurementFormat): string {
+  const parts = input.split(' to ')
+  if (parts.length > 2 || parts.some(part => !isNumericInput(part) || !Number.isFinite(Number(part)))) return input
+  return parts.map(part => formatMeasurement(Number(part), format, false)).join(' to ')
 }
 
 export function formatPhoneForDisplay(value: string): string {

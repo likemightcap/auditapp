@@ -1,6 +1,7 @@
 import { answered } from '../domain/audit/fields.ts'
 import { parseAuditJob, type AuditJob } from '../domain/audit/model.ts'
 import { extractMapMeasurements } from './MapDataAdapter.ts'
+import { resolveBuildingMeasurements } from './BuildingBridge.ts'
 import {
   areaOverrideSchema, createMeasurementSettings, type AreaField, type MapMeasurement,
   type MeasurementProvenance, type MeasurementRepository,
@@ -55,6 +56,7 @@ export async function readJobMeasurements(repository: MeasurementRepository, job
   return {
     jobId, auditRevision: job.revision, settingsRevision: settings?.revision ?? null,
     settings: preferences, map,
+    building: resolveBuildingMeasurements(map, job),
     conditionedArea: resolveArea(map?.conditionedArea ?? null, job.building.conditionedArea, source),
     attic: {
       FLAT: resolveArea(map?.attic.netFlatArea ?? null, preferences.overrides.FLAT, source),

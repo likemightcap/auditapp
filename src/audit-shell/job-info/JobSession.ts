@@ -5,6 +5,7 @@ import type { ReadState } from '../jobs/useAuditRead.ts'
 import { applyEdits, cellFrom, fieldById, jobFieldPresentation, type Cell, type Section } from './fields.ts'
 import { parseFieldOwnership, type FieldOwnershipContext, type FieldOwnershipResolver } from '../../domain/audit/fieldOwnership.ts'
 import type { BuildingSection } from '../building/fields.ts'
+import type { MapMeasurements } from '../../measurements/model.ts'
 
 export interface JobSnapshot {
   base: AuditJob | null
@@ -24,6 +25,11 @@ export interface JobSnapshot {
 }
 
 export class JobSession {
+  private buildingMeasurements: MapMeasurements | null = null
+  setBuildingMeasurements(map: MapMeasurements | null) {
+    if (map && map.source.jobId !== this.id) throw new Error('Measurements belong to another job.')
+    this.buildingMeasurements = map
+  }
   private snapshot: JobSnapshot = {
     base: null, read: { status: 'loading' }, cells: {}, dirty: [], errors: {},
     saving: false, error: null, review: null, reviewing: false, saved: false, section: 'customer', buildingSection: 'general', ownership: null, customFields: [],
@@ -125,10 +131,10 @@ export class JobSession {
   preview() {
     if (!this.snapshot.base) throw new Error('Cannot preview an unloaded audit.')
     return applyEdits(this.snapshot.base, Object.fromEntries(this.snapshot.dirty.map(id => [id, this.cell(id)])),
-      this.entityId, this.snapshot.ownership)
+      this.entityId, this.snapshot.ownership, this.buildingMeasurements)
   }
   setCustomEntry(id: string, custom: boolean) {
-    if (!fieldById(id).presets) throw new Error('This field does not support preset entry.')
+    if (!fieldById(id).presets && !fieldById(id).yearPicker) throw new Error('This field does not support exact entry.')
     const fields = new Set(this.snapshot.customFields)
     if (custom) fields.add(id)
     else fields.delete(id)
@@ -163,7 +169,7 @@ export class JobSession {
     const cells = Object.fromEntries(keys.map((id) => [id, this.cell(id)]))
     try {
       const ownership = parseFieldOwnership(this.resolveOwnership(this.snapshot.base), this.snapshot.base)
-      const { job, errors } = applyEdits(this.snapshot.base, cells, this.entityId, ownership)
+      const { job, errors } = applyEdits(this.snapshot.base, cells, this.entityId, ownership, this.buildingMeasurements)
       this.publish({ errors, ownership })
       if (Object.keys(errors).length) return
       this.publish({ saving: true })

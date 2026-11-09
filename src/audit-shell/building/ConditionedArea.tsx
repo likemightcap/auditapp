@@ -7,6 +7,8 @@ import { cellFrom, jobFieldPresentation } from '../job-info/fields'
 import type { JobSession, JobSnapshot } from '../job-info/JobSession'
 import type { BuildingField } from './fields'
 import type { BuildingLayoutState } from './useBuildingLayout'
+import { formatMeasurement } from '../fields/measurementFormatting'
+import { LayoutSourceNote } from '../fields/LayoutSourceNote'
 
 export function ConditionedArea({ session, snapshot, field, draft, draftError, layout, refresh }: {
   session: JobSession; snapshot: JobSnapshot; field: BuildingField; draft: AuditJob
@@ -22,7 +24,7 @@ export function ConditionedArea({ session, snapshot, field, draft, draftError, l
   const usable = metric?.status === 'valid'
   const automatic = cell.state === 'unanswered' && usable
   const value = automatic && !(focused && edited)
-    ? { ...cell, state: 'answered' as const, input: focused ? focusedValue.current : String(metric.value) } : cell
+    ? { ...cell, state: 'answered' as const, input: focused ? focusedValue.current : formatMeasurement(metric.value, 'area', false) } : cell
   const access = jobFieldPresentation(draft, field, snapshot.ownership)
   let overrideIssue = draftError
   let discrepancy: ReturnType<typeof resolveArea>['discrepancy'] = null
@@ -49,17 +51,11 @@ export function ConditionedArea({ session, snapshot, field, draft, draftError, l
       {map && !usable && <p>{metric?.status === 'review_required'
         ? 'Layout area needs review. Enter a manual value or review the drawing.'
         : 'No usable conditioned area in the saved layout. Manual entry is available.'}</p>}
-      {map && usable && <>
-        <p><strong>From Home Layout:</strong> <span data-layout-area>{metric.value}</span> sq ft
-          <span className="audit-layout-revision">Revision {map.source.layoutRevision}</span></p>
-        {discrepancy && !snapshot.errors[field.id] && <p className="audit-area-discrepancy" data-severity="information">
-          Your entered conditioned area differs from Home Layout by {Number(discrepancy.difference.toPrecision(12))} sq ft.
-        </p>}
-        {cell.state !== 'unanswered' && access.editable && <button type="button" className="audit-button audit-button-secondary"
-          onClick={() => { session.edit(field.id, cellFrom({ state: 'unanswered' }, field)); session.queue(); setEdited(false) }}>
-          Use Layout Value
-        </button>}
-      </>}
+      {map && usable && <LayoutSourceNote value={formatMeasurement(metric.value, 'area')} unit="sq ft" format="area"
+        difference={!snapshot.errors[field.id] ? discrepancy?.difference : undefined}
+        onReset={cell.state !== 'unanswered' && access.editable ? () => {
+          session.edit(field.id, cellFrom({ state: 'unanswered' }, field)); session.queue(); setEdited(false)
+        } : undefined} />}
     </div>
   </div>
 }

@@ -12,17 +12,33 @@ const approvedMapSeams = new Set([
   'src/main.tsx', 'src/App.tsx', 'src/state/EditorContext.tsx',
   'src/components/Workspace.tsx', 'src/components/LeftToolbar.tsx', 'src/components/LevelModal.tsx',
 ])
-const phase5Checkpoint = 'aecb279'
+const phase5Checkpoint = '7541976'
+const approvedMeasurements = new Set(['src/measurements/model.ts', 'src/measurements/MapDataAdapter.ts', 'src/measurements/MeasurementBridge.ts'])
 const frozenIntegration = execFileSync('git', ['ls-tree', '-r', '--name-only', phase5Checkpoint, '--', 'src/layout', 'src/measurements'],
-  { encoding: 'utf8' }).trim().split('\n').filter(file => file !== 'src/layout/navigation.ts')
+  { encoding: 'utf8' }).trim().split('\n').filter(file => !approvedMeasurements.has(file))
 for (const file of [...approvedMapSeams, ...frozenIntegration]) {
   assert.deepEqual(await readFile(new URL(`../${file}`, import.meta.url)), execFileSync('git', ['show', `${phase5Checkpoint}:${file}`]),
-    `Phase 6 changed protected map integration or measurement contracts: ${file}`)
+    `Protected map integration changed: ${file}`)
+}
+const buildingPolishBaseline = {
+  'src/measurements/BuildingMeasurements.ts': '177aaa6ff8ead67c84dbfbc71640afdc4e65344b2fbceee6b87188d571eda6b1',
+  'src/measurements/BuildingBridge.ts': 'e184ceb1d25a84ae80e282b1a6c08ed88380a6b8ace78bc887af1b99514c7861',
+  'src/measurements/MeasurementBridge.ts': '40c144fb574aabc4e335a77196bd0c3571cd970da6c1d097e7ffc58e8d9310c4',
+  'src/measurements/MapDataAdapter.ts': 'c7addc48569a2f7df30c45b04a22f498c80c3df62caf55747fc8ee449bcccdb3',
+  'src/domain/validation/validateAudit.ts': 'ca568ac19c1f211f0fe74167a2f84be0f1cde7ba630c35be28f9a0f4bec599bb',
+  'src/audit-shell/job-info/JobSession.ts': '2724f809f26c8dd88abcbcba403d2f9a24d54f69b8bc2a036d5058757610ec72',
+}
+for (const [file, hash] of Object.entries(buildingPolishBaseline)) {
+  assert.equal(createHash('sha256').update(await readFile(new URL(`../${file}`, import.meta.url))).digest('hex'), hash,
+    `Building polish changed calculations, validation, or autosave: ${file}`)
 }
 const protectedFiles = execFileSync('git', ['ls-tree', '-r', '--name-only', baseline, '--', 'src', 'public', 'assets', 'index.html', 'vite.config.ts'], { encoding: 'utf8' })
   .trim().split('\n').filter((file) => !/^src\/(audit-shell|domain|repositories)\//.test(file) && !approvedMapSeams.has(file))
 for (const file of protectedFiles) {
-  assert.deepEqual(await readFile(new URL(`../${file}`, import.meta.url)), execFileSync('git', ['show', `${baseline}:${file}`]),
+  const original = execFileSync('git', ['show', `${baseline}:${file}`])
+  const expected = file === 'src/utils/calculations.ts'
+    ? Buffer.from(original.toString().replace('function conditionedRectangleCells(', 'export function conditionedRectangleCells(')) : original
+  assert.deepEqual(await readFile(new URL(`../${file}`, import.meta.url)), expected,
     `Protected source changed outside approved integration seams: ${file}`)
 }
 
@@ -52,4 +68,4 @@ for (const file of ['sw.js', 'manifest.webmanifest']) {
   assert.deepEqual(await readFile(new URL(file, dist)), await readFile(new URL(`../public/${file}`, import.meta.url)),
     `Legacy PWA file changed: ${file}`)
 }
-console.log('PASS: approved six-file map seam, exact original map CSS, separate document assets, and unchanged protected source/PWA files.')
+console.log('PASS: frozen map integration, approved export-only geometry reuse, exact original map CSS, separate document assets, and protected PWA files.')

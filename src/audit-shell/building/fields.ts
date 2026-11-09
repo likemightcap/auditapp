@@ -5,6 +5,7 @@ import { catalogs as c, catalogSchema, type Option } from '../../domain/options/
 import { buildingInputPresets } from '../../domain/options/inputPresets.ts'
 import { binding, type BoundField, type FieldValue } from '../fields/bindings.ts'
 import type { SubsectionTab } from '../SubsectionNavigation'
+import type { BuildingMeasurementKey } from '../../measurements/BuildingMeasurements.ts'
 
 export type BuildingSection = 'general' | 'configuration' | 'foundation' | 'systems'
 export const buildingSections: readonly (SubsectionTab<BuildingSection> & { label: string })[] = [
@@ -13,13 +14,24 @@ export const buildingSections: readonly (SubsectionTab<BuildingSection> & { labe
   { id: 'foundation', navLabel: 'Foundation', label: 'Foundation distribution', icon: 'envelope' },
   { id: 'systems', navLabel: 'Systems', label: 'Property systems', icon: 'hvac-dhw' },
 ]
-export type BuildingField = BoundField<BuildingSection>
+export type BuildingField = BoundField<BuildingSection> & { derivedKey?: BuildingMeasurementKey }
+const derivedFields: Record<string, BuildingMeasurementKey> = {
+  '/building/averageWallHeight': 'averageWallHeight', '/building/houseLength': 'houseLength', '/building/houseWidth': 'houseWidth',
+  '/building/includesBasement': 'includesBasement', '/building/orientation': 'orientation',
+  '/building/garageArea': 'garageArea', '/building/floorAboveGarageArea': 'floorAboveGarageArea',
+  '/building/foundation/basement': 'foundation.basement', '/building/foundation/crawlspace': 'foundation.crawlspace',
+  '/building/foundation/slab': 'foundation.slab', '/building/foundation/frame_floor': 'foundation.frame_floor',
+  '/building/foundation/other': 'foundation.other',
+}
 function field<T extends FieldValue>(
   id: string, label: string, section: BuildingSection, kind: BuildingField['kind'], schema: s.Schema<f.Field<T>>,
   get: (job: AuditJob) => f.Field<T>, set: (job: AuditJob, value: f.Field<T>) => void,
   options?: readonly Option[],
 ): BuildingField {
-  return { ...binding(id, label, section, kind, schema, get, set, options, 'building'), unknownChoice: true,
+  return { ...binding(id, label, section, kind, schema, get, set, options, 'building'), unknownChoice: true, buttonFirst: true,
+    derivedKey: derivedFields[id],
+    measurementFormat: kind === 'number' && !['/building/yearBuilt', '/building/solar/installedYear'].includes(id) ? 'decimal' : undefined,
+    observationActions: Boolean(derivedFields[id]) || kind === 'boolean' || kind === 'number' && id !== '/building/yearBuilt' && id !== '/building/solar/installedYear',
     contextualStates: kind === 'boolean' ? undefined : ['not_observed', 'not_applicable'] }
 }
 const numberField = (key: 'yearBuilt' | 'floorsAboveGrade' | 'garageCapacity', label: string, section: BuildingSection): BuildingField =>
@@ -27,12 +39,13 @@ const numberField = (key: 'yearBuilt' | 'floorsAboveGrade' | 'garageCapacity', l
     job => job.building[key], (job, value) => { job.building[key] = value })
 export const buildingFields: readonly BuildingField[] = [
   { ...field('/building/conditionedArea', 'Conditioned area', 'general', 'number', f.field(f.area),
-    job => job.building.conditionedArea, (job, value) => { job.building.conditionedArea = value }), measurementUnit: 'sq_ft', unit: 'sq ft' },
-  { ...numberField('yearBuilt', 'Year built', 'general'), numericMode: 'numeric' },
+    job => job.building.conditionedArea, (job, value) => { job.building.conditionedArea = value }), measurementUnit: 'sq_ft', unit: 'sq ft', measurementFormat: 'area' },
+  { ...numberField('yearBuilt', 'Year built', 'general'), numericMode: 'numeric', yearPicker: true },
   ...(['averageWallHeight', 'houseLength', 'houseWidth'] as const).map((key, index): BuildingField => ({
     ...field(`/building/${key}`, ['Average wall height', 'House length', 'House width'][index], 'general', 'number', f.field(f.length),
       job => job.building[key], (job, value) => { job.building[key] = value }),
     measurementUnit: 'ft', unit: 'ft', presets: key === 'averageWallHeight' ? buildingInputPresets.wallHeight : undefined,
+    measurementFormat: key === 'averageWallHeight' ? 'height' : 'length',
   })),
   { ...numberField('floorsAboveGrade', 'Floors above grade', 'general'), presets: buildingInputPresets.floorsAboveGrade },
   field('/building/includesBasement', 'Conditioned area includes basement', 'general', 'boolean', f.booleanField,
@@ -41,20 +54,22 @@ export const buildingFields: readonly BuildingField[] = [
     job => job.building.homeType, (job, value) => { job.building.homeType = value }, c.homeTypes),
   ...(['left', 'right', 'front', 'rear'] as const).map((key): BuildingField => ({
     ...field(`/building/sharedWalls/${key}`, `${key[0].toUpperCase()}${key.slice(1)} shared wall`, 'configuration', 'number', f.numberField,
-      job => job.building.sharedWalls[key], (job, value) => { job.building.sharedWalls[key] = value }), unit: '%',
+      job => job.building.sharedWalls[key], (job, value) => { job.building.sharedWalls[key] = value }), unit: '%', measurementFormat: 'percentage',
   })),
-  field('/building/orientation', 'Front orientation', 'configuration', 'option', f.field(catalogSchema(c.orientations)),
-    job => job.building.orientation, (job, value) => { job.building.orientation = value }, c.orientations),
+  { ...field('/building/orientation', 'Front orientation', 'configuration', 'option', f.field(catalogSchema(c.orientations)),
+    job => job.building.orientation, (job, value) => { job.building.orientation = value }, c.orientations), compass: true },
   field('/building/floorAboveUnconditioned', 'Floor above garage / cantilever', 'configuration', 'option', f.field(catalogSchema(c.unconditionedFloorLocations)),
     job => job.building.floorAboveUnconditioned, (job, value) => { job.building.floorAboveUnconditioned = value }, c.unconditionedFloorLocations),
   field('/building/garagePresent', 'Garage present', 'configuration', 'boolean', f.booleanField,
     job => job.building.garagePresent, (job, value) => { job.building.garagePresent = value }),
-  { ...numberField('garageCapacity', 'Garage capacity', 'configuration'), unit: 'cars', presets: buildingInputPresets.garageCapacity },
-  { ...field('/building/garageArea', 'Garage area', 'configuration', 'number', f.field(f.area),
-    job => job.building.garageArea, (job, value) => { job.building.garageArea = value }), measurementUnit: 'sq_ft', unit: 'sq ft' },
+  { ...numberField('garageCapacity', 'Garage capacity', 'configuration'), unit: 'cars', presets: buildingInputPresets.garageCapacity, customLabel: '3+ Cars / Other' },
+  { ...field('/building/garageArea', 'Garage footprint area', 'configuration', 'number', f.field(f.area),
+    job => job.building.garageArea, (job, value) => { job.building.garageArea = value }), measurementUnit: 'sq_ft', unit: 'sq ft', measurementFormat: 'area' },
+  { ...field('/building/floorAboveGarageArea', 'Conditioned floor area above garage', 'configuration', 'number', f.field(f.area),
+    job => job.building.floorAboveGarageArea, (job, value) => { job.building.floorAboveGarageArea = value }), measurementUnit: 'sq_ft', unit: 'sq ft', measurementFormat: 'area' },
   ...(['basement', 'crawlspace', 'slab', 'frame_floor', 'other'] as const).map((key, index): BuildingField => ({
     ...field(`/building/foundation/${key}`, ['Basement', 'Crawlspace', 'Slab', 'Frame floor / manufactured', 'Other'][index],
-      'foundation', 'number', f.numberField, job => job.building.foundation[key], (job, value) => { job.building.foundation[key] = value }), unit: '%',
+      'foundation', 'number', f.numberField,       job => job.building.foundation[key], (job, value) => { job.building.foundation[key] = value }), unit: '%', measurementFormat: 'percentage',
   })),
   field('/building/foundation/otherDescription', 'Other foundation description', 'foundation', 'text', f.textField,
     job => job.building.foundation.otherDescription, (job, value) => { job.building.foundation.otherDescription = value }),
@@ -72,7 +87,7 @@ export const buildingFields: readonly BuildingField[] = [
     job => job.building.solar.present, (job, value) => { job.building.solar.present = value }),
   ...(['installedYear', 'panelCount'] as const).map((key): BuildingField => ({
     ...field(`/building/solar/${key}`, key === 'installedYear' ? 'Solar installation year' : 'Solar panel count', 'systems', 'number', f.numberField,
-      job => job.building.solar[key], (job, value) => { job.building.solar[key] = value }), numericMode: 'numeric',
+      job => job.building.solar[key], (job, value) => { job.building.solar[key] = value }), numericMode: 'numeric', yearPicker: key === 'installedYear',
   })),
   { ...field('/building/solar/size', 'Solar system size', 'systems', 'number', f.field(f.measurement(['kw'])),
     job => job.building.solar.size, (job, value) => { job.building.solar.size = value }), measurementUnit: 'kw', unit: 'kW' },

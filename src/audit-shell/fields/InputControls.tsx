@@ -12,44 +12,52 @@ export function TelephoneInput(props: InputHTMLAttributes<HTMLInputElement> & { 
   </>
 }
 
-export function SegmentedChoice({ id, label, value, choices, describedBy, invalid, onChange }: {
+export function SegmentedChoice({ id, label, value, choices, describedBy, invalid, onChange, compass, clearSelected = true }: {
   id: string; label: string; value: string
   choices: readonly { code: string; label: string }[]
   describedBy?: string; invalid?: boolean
+  compass?: boolean
+  clearSelected?: boolean
   onChange: (value: string) => void
 }) {
-  return <div id={id} className="audit-segmented-choice" role="group" aria-label={label}
+  return <div id={id} className={`audit-segmented-choice${compass ? ' audit-compass-choice' : ''}`} role="group" aria-label={label}
     aria-describedby={describedBy} aria-invalid={invalid}>
     {choices.map((choice) => <button key={choice.code} type="button" aria-pressed={value === choice.code}
-      data-value={choice.code} title={value === choice.code ? 'Select again to clear' : undefined}
-      onClick={() => onChange(value === choice.code ? 'unanswered' : choice.code)}>{choice.label}</button>)}
+      data-value={choice.code} title={value === choice.code && clearSelected ? 'Select again to clear' : undefined}
+      onClick={() => onChange(value === choice.code && clearSelected ? 'unanswered' : choice.code)}>{choice.label}</button>)}
   </div>
 }
 
-export function PresetWithCustomInput({ id, label, cell, presets, unknownChoice = false, contextualStates, customMode, onCustomMode, onChange, inputProps }: {
+export function PresetWithCustomInput({ id, label, cell, presets, unknownChoice = false, contextualStates, customMode, onCustomMode, onChange, inputProps, buttonFirst, customLabel = 'Other / Exact', clearSelected }: {
   id: string; label: string; cell: InputCell; presets: readonly { code: string; label: string }[]
   unknownChoice?: boolean
   contextualStates?: readonly ('not_observed' | 'not_applicable')[]
   customMode: boolean; onCustomMode: (custom: boolean) => void
   onChange: (cell: InputCell, immediate: boolean) => void
   inputProps: InputHTMLAttributes<HTMLInputElement>
+  buttonFirst?: boolean
+  customLabel?: string
+  clearSelected?: boolean
 }) {
   const input = useRef<HTMLInputElement>(null)
   const code = presetCode(cell, presets)
   const custom = customMode || (cell.state === 'answered' && code === undefined)
   const selected = custom ? 'custom' : cell.state === 'answered' ? `preset:${code}` : cell.state
+  const select = (value: string) => {
+    if (value === 'custom') {
+      onCustomMode(true)
+      requestAnimationFrame(() => input.current?.focus())
+    } else {
+      onCustomMode(false)
+      onChange(value.startsWith('preset:') ? enterText(cell, value.slice(7)) : chooseObservation(cell, value), true)
+    }
+  }
   return <div className="audit-preset-input">
-    <select id={id} aria-label={label} aria-describedby={inputProps['aria-describedby']}
-      aria-invalid={inputProps['aria-invalid']} value={selected} onChange={(event) => {
-        const value = event.target.value
-        if (value === 'custom') {
-          onCustomMode(true)
-          requestAnimationFrame(() => input.current?.focus())
-        } else {
-          onCustomMode(false)
-          onChange(value.startsWith('preset:') ? enterText(cell, value.slice(7)) : chooseObservation(cell, value), true)
-        }
-      }}>
+    {buttonFirst ? <SegmentedChoice id={id} label={label} value={selected} describedBy={inputProps['aria-describedby']} clearSelected={clearSelected}
+      invalid={Boolean(inputProps['aria-invalid'])} choices={[...presets.map(item => ({ ...item, code: `preset:${item.code}` })),
+        { code: 'custom', label: customLabel }]} onChange={select} /> :
+      <select id={id} aria-label={label} aria-describedby={inputProps['aria-describedby']}
+      aria-invalid={inputProps['aria-invalid']} value={selected} onChange={event => select(event.target.value)}>
       <option value="unanswered">Choose...</option>
       {presets.map(({ code, label }) => <option key={code} value={`preset:${code}`}>{label}</option>)}
       {unknownChoice && <option value="unknown">Unknown</option>}
@@ -57,7 +65,7 @@ export function PresetWithCustomInput({ id, label, cell, presets, unknownChoice 
       <option value="custom">Other / Exact</option>
       {hasObservation(cell) && cell.state !== 'unknown' && !contextualStates?.some(state => state === cell.state) &&
         <option value={cell.state}>{cell.state.replaceAll('_', ' ')}</option>}
-    </select>
+    </select>}
     {custom && <input {...inputProps} ref={input} id={`${id}-exact`} aria-label={`${label}: exact value`} type="text"
       onChange={(event) => { onCustomMode(true); inputProps.onChange?.(event) }} />}
   </div>

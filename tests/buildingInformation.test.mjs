@@ -248,13 +248,13 @@ test('conditioned-area UI separates loading/error/missing/review/valid-zero stat
   const zero = { ...map, conditionedArea: { ...map.conditionedArea, value: 0 } }
   assert.match(show({ status: 'ready', map: zero }), /value="0"/)
   session.edit(field.id, cell('1245'))
-  assert.match(show({ status: 'ready', map }), /differs from Home Layout by 45 sq ft/)
+  assert.match(show({ status: 'ready', map }), /Manual value differs by 45 sq ft/)
   assert.match(show({ status: 'ready', map }), /data-severity="information"/)
   assert.match(show({ status: 'error', error: new Error('Storage unavailable') }), /value="1245"/)
   assert.match(show({ status: 'error', error: new Error('Storage unavailable') }), /could not be read/)
   session.edit(field.id, cell('-1'))
   assert.match(show({ status: 'ready', map }), /value="-1"/)
-  assert.doesNotMatch(show({ status: 'ready', map }), /differs from Home Layout/)
+  assert.doesNotMatch(show({ status: 'ready', map }), /Manual value differs/)
 })
 
 test('managed Building/household fields remain read-only in renderer and save guards', async t => {
@@ -306,6 +306,7 @@ test('legacy v1 audit records migrate garage presence to unanswered without rewr
   const legacy = structuredClone(job)
   legacy.schemaVersion = 1
   delete legacy.building.garagePresent
+  delete legacy.building.floorAboveGarageArea
   legacy.building.garageCapacity = answered(2)
   legacy.building.garageArea = area(400)
   legacy.household.occupants = answered(0)

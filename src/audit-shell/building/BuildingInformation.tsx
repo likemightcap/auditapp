@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { collectObservations } from '../../domain/validation/applicability'
 import { checkPercentages } from '../../domain/validation/validateAudit'
 import { valueOf } from '../../domain/audit/fields'
@@ -11,6 +11,9 @@ import type { JobSession, JobSnapshot } from '../job-info/JobSession'
 import { buildingFields, buildingSections, sharedHouseholdIds, type BuildingSection } from './fields'
 import { useBuildingLayout } from './useBuildingLayout'
 import { ConditionedArea } from './ConditionedArea'
+import { DerivedBuildingField } from './DerivedBuildingField'
+import { effectiveFoundation } from '../../measurements/BuildingBridge'
+import { formatMeasurement } from '../fields/measurementFormatting'
 import '../job-info/job-information.css'
 import './building-information.css'
 
@@ -19,6 +22,8 @@ export function BuildingInformation({ session, snapshot, repository }: {
 }) {
   const body = useRef<HTMLDivElement>(null)
   const layout = useBuildingLayout(repository, session.id)
+  const map = layout.state.status === 'ready' ? layout.state.map : null
+  useEffect(() => { session.setBuildingMeasurements(map) }, [session, map])
   const base = snapshot.base
   if (!base) throw new Error('Building Information needs a loaded record.')
   const section = buildingSections.find(item => item.id === snapshot.buildingSection)
@@ -27,16 +32,36 @@ export function BuildingInformation({ session, snapshot, repository }: {
   const preview = session.preview()
   const draft = preview.job
   const applicability = new Map(collectObservations(draft).map(item => [item.path, item.applicability]))
-  const fields = buildingFields.filter(field => field.section === section.id && applicability.get(field.id) === 'applicable')
+  const fields = buildingFields.filter(field => field.section === section.id && field.id !== '/building/foundation/complete' &&
+    (applicability.get(field.id) === 'applicable' ||
+      field.id === '/building/garageArea' && draft.building.garagePresent.state === 'unanswered' &&
+      map?.building.values.garageArea.status === 'valid' ||
+      field.id === '/building/floorAboveGarageArea' && draft.building.floorAboveUnconditioned.state === 'unanswered' &&
+      valueOf(draft.building.garagePresent) !== false &&
+      (draft.building.floorAboveGarageArea.state !== 'unanswered' || map?.building.values.floorAboveGarageArea.status === 'valid')))
   const household = section.id === 'general' ? jobFields.filter(field => sharedHouseholdIds.some(id => id === field.id)) : []
   const sourceCaptions = [...new Set([...fields, ...household].map(field => jobFieldPresentation(base, field, snapshot.ownership).caption).filter(Boolean))]
   const select = (id: BuildingSection) => {
     session.selectBuildingSection(id)
     body.current?.scrollTo({ top: 0, behavior: 'instant' })
   }
-  const foundation = draft.building.foundation
+  const foundation = effectiveFoundation(draft, map)
   const shares = [foundation.basement, foundation.crawlspace, foundation.slab, foundation.frame_floor, foundation.other]
   const total = checkPercentages(shares, valueOf(foundation.complete) === true)
+  const displayedTotal = shares.reduce((sum, share) => sum + (valueOf(share) ?? 0), 0)
+  const remaining = formatMeasurement(Math.max(0, 100 - displayedTotal), 'percentage')
+  const extraFoundation = fields.filter(field => ['/building/foundation/frame_floor', '/building/foundation/other', '/building/foundation/otherDescription'].includes(field.id))
+  const primaryFields = fields.filter(field => !extraFoundation.includes(field))
+  const extraRelevant = extraFoundation.some(field => {
+    const value = field.get(draft)
+    return snapshot.errors[field.id] || value.state === 'answered' && value.value !== 0 && value.value !== ''
+  })
+  const renderField = (field: typeof fields[number]) => field.id === '/building/conditionedArea'
+    ? <ConditionedArea key={field.id} field={field} session={session} snapshot={snapshot} draft={draft}
+      draftError={preview.errors[field.id]} layout={layout.state} refresh={layout.refresh} />
+    : field.derivedKey ? <DerivedBuildingField key={field.id} field={field} session={session} snapshot={snapshot}
+      draft={draft} draftError={preview.errors[field.id]} layout={layout.state} />
+      : <FieldEditor key={field.id} field={field} session={session} snapshot={snapshot} />
   return <section className="audit-job-information audit-building-information" aria-label="Building information editor" data-job-id={session.id}>
     <SubsectionNavigation items={buildingSections} selected={section.id} panelId="audit-building-subsection"
       label="Building information subsections" onSelect={select} />
@@ -48,18 +73,22 @@ export function BuildingInformation({ session, snapshot, repository }: {
         {sourceCaptions.map(caption => <p key={caption}>{caption}</p>)}
         <p>Shaded values are read-only. Other fields remain editable.</p>
       </aside>}
-      {section.id === 'general' && <p className="audit-info-hint">Only conditioned area is automatically sourced from Layout. Other measurements are field observations.</p>}
-      {section.id === 'configuration' && <p className="audit-info-hint">Shared-wall percentages describe each side independently. Garage presence is separate from a floor above a garage.</p>}
-      {section.id === 'foundation' && <div className="audit-foundation-total" role="status">
-        <strong>Known total: <span data-foundation-total>{total.total}</span>%</strong>
-        <span>{shares.filter(share => share.state === 'answered').length} of 5 shares known. A fully accounted-for distribution needs all shares, including explicit zeros, and a 100% total.</span>
+      {section.id !== 'general' && layout.state.status === 'error' && <div className="audit-storage-notice" role="alert">
+        <p>Layout measurements could not be read. Manual observations are retained.</p>
+        <button type="button" className="audit-button audit-button-secondary" onClick={() => { void layout.refresh() }}>Retry Layout values</button>
       </div>}
-      {section.id === 'systems' && <p className="audit-info-hint">Conditional details are retained when hidden. No equipment or energy-use assumptions are made.</p>}
-      <div className="audit-info-fields">
-        {fields.map(field => field.id === '/building/conditionedArea'
-          ? <ConditionedArea key={field.id} field={field} session={session} snapshot={snapshot} draft={draft}
-            draftError={preview.errors[field.id]} layout={layout.state} refresh={layout.refresh} />
-          : <FieldEditor key={field.id} field={field} session={session} snapshot={snapshot} />)}
+      {section.id === 'configuration' && fields.some(field => field.id.startsWith('/building/sharedWalls/')) &&
+        <p className="audit-info-hint">Shared-wall percentages describe each side independently.</p>}
+      {section.id === 'foundation' && <div className="audit-foundation-total" role="status" data-field-id="/building/foundation/complete">
+        <strong><span data-foundation-total>{formatMeasurement(displayedTotal, 'percentage')}</span>% accounted for{total.total > 100 ? ' - exceeds 100% before display rounding' : remaining !== '0' ? ` - ${remaining}% remaining` : ''}</strong>
+        {snapshot.errors['/building/foundation/complete'] && <p role="alert">{snapshot.errors['/building/foundation/complete']}</p>}
+      </div>}
+      <div className={`audit-info-fields${section.id === 'foundation' ? ' audit-foundation-fields' : ''}`}>
+        {primaryFields.map(renderField)}
+        {extraFoundation.length > 0 && <details className="audit-info-field-wide audit-foundation-extra" open={extraRelevant || undefined}>
+          <summary>Additional foundation types</summary>
+          <div className="audit-info-fields">{extraFoundation.map(renderField)}</div>
+        </details>}
         {household.length > 0 && <h3 className="audit-info-field-wide audit-shared-household">Household <span>Shared with Job</span></h3>}
         {household.map(field => <FieldEditor key={field.id} field={field} session={session} snapshot={snapshot} />)}
       </div>

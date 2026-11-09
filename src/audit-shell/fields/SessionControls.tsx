@@ -3,10 +3,16 @@ import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { storageMessage } from '../jobs/jobDetails'
 import { JobSession, type JobSnapshot } from '../job-info/JobSession'
 import { cellFrom, describeCell, fieldById, jobFieldPresentation, sections, type Cell } from '../job-info/fields'
+import { formatNumericInput } from './fieldInput'
 import { buildingSections, sharedHouseholdIds } from '../building/fields'
 import { workspaceHref } from '../routes'
 import { AuditFieldInput } from './AuditFieldInput'
 import type { BoundField } from './bindings'
+
+function describeFieldCell(field: BoundField, cell: Cell) {
+  return describeCell(field.measurementFormat && cell.state === 'answered' && typeof cell.input === 'string'
+    ? { ...cell, input: formatNumericInput(cell.input, field.measurementFormat) } : cell)
+}
 
 export function FieldEditor({ field, session, snapshot, cell, onFocus, onBlur, onEdit }: {
   field: BoundField; session: JobSession; snapshot: JobSnapshot; cell?: Cell
@@ -22,7 +28,7 @@ export function FieldEditor({ field, session, snapshot, cell, onFocus, onBlur, o
       onFocus={() => { session.focus(field.id); onFocus?.() }} onBlur={() => { session.blur(field.id); onBlur?.() }}
       onChange={(value, queue) => { session.edit(field.id, value); onEdit?.(); if (queue) session.queue() }} />
     {pendingManaged && <div className="audit-managed-draft audit-info-field-wide" role="status">
-      <p>Unsaved local draft for {field.label}: {describeCell(session.cell(field.id))}</p>
+      <p>Unsaved local draft for {field.label}: {describeFieldCell(field, session.cell(field.id))}</p>
       <p>This field is now managed. The draft has not replaced its saved value.</p>
       <button type="button" className="audit-button audit-button-secondary" disabled={snapshot.saving}
         onClick={() => session.acceptManagedValue(field.id)}>Discard this draft and use managed value</button>
@@ -64,8 +70,8 @@ export function SessionMessages({ session, snapshot, module }: {
       <p>Applying your edits will replace the fields below in the reviewed version. Other fields remain unchanged.</p>
       <dl>{snapshot.dirty.map(id => <div key={id}>
         <dt>{fieldById(id).label}</dt>
-        <dd><strong>Latest:</strong> {describeCell(cellFrom(fieldById(id).get(review), fieldById(id)))}</dd>
-        <dd><strong>Your edit:</strong> {describeCell(session.cell(id))}</dd>
+        <dd><strong>Latest:</strong> {describeFieldCell(fieldById(id), cellFrom(fieldById(id).get(review), fieldById(id)))}</dd>
+        <dd><strong>Your edit:</strong> {describeFieldCell(fieldById(id), session.cell(id))}</dd>
       </div>)}</dl>
       <button type="button" className="audit-button" disabled={snapshot.saving}
         onClick={() => { void session.applyReviewed() }}>Apply my edits to reviewed version</button>

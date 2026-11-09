@@ -10,14 +10,22 @@ export const AUDIT_MEASUREMENT_STORE = "measurementSettings";
 
 export function decodeAuditRecord(value: unknown): AuditJob {
   try {
-    const input = record(value, "$");
+    let input = record(value, "$");
     if (input.schemaVersion === 1) {
       const building = record(input.building, "$.building");
       if (Object.hasOwn(building, "garagePresent")) {
         throw new AuditDataError("$.building.garagePresent", "Unexpected field in legacy record");
       }
-      return parseAuditJob({ ...input, schemaVersion: AUDIT_SCHEMA_VERSION,
-        building: { ...building, garagePresent: { state: "unanswered" } } });
+      input = { ...input, schemaVersion: 2,
+        building: { ...building, garagePresent: { state: "unanswered" } } };
+    }
+    if (input.schemaVersion === 2) {
+      const building = record(input.building, "$.building");
+      if (Object.hasOwn(building, "floorAboveGarageArea")) {
+        throw new AuditDataError("$.building.floorAboveGarageArea", "Unexpected field in legacy record");
+      }
+      input = { ...input, schemaVersion: AUDIT_SCHEMA_VERSION,
+        building: { ...building, floorAboveGarageArea: { state: "unanswered" } } };
     }
     if (input.schemaVersion !== AUDIT_SCHEMA_VERSION) {
       throw new AuditRepositoryError("unsupported_schema",

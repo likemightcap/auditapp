@@ -9,6 +9,8 @@ import { buildingFields } from '../building/fields.ts'
 import type { SubsectionTab } from '../SubsectionNavigation'
 import { isNumericInput, type InputCell } from '../fields/fieldInput.ts'
 import { jobInputPresets } from '../../domain/options/inputPresets.ts'
+import { effectiveFoundation } from '../../measurements/BuildingBridge.ts'
+import type { MapMeasurements } from '../../measurements/model.ts'
 
 export type Cell = InputCell
 export type Section = 'customer' | 'property' | 'audit' | 'program' | 'bills' | 'household' | 'concerns' | 'notes'
@@ -140,7 +142,7 @@ export function jobFieldKey(job: AuditJob, field: BoundField): string | null {
 export function jobFieldPresentation(job: AuditJob, field: BoundField, ownership: FieldOwnershipContext | null) {
   return presentField(field.get(job), ownershipFor(ownership, jobFieldKey(job, field)), ownership?.mode === 'simulation')
 }
-export function applyEdits(base: AuditJob, cells: Readonly<Record<string, Cell>>, id: Context['id'], ownership: FieldOwnershipContext | null = null) {
+export function applyEdits(base: AuditJob, cells: Readonly<Record<string, Cell>>, id: Context['id'], ownership: FieldOwnershipContext | null = null, map: MapMeasurements | null = null) {
   const job = parseAuditJob(base)
   const verifiedOwnership = parseFieldOwnership(ownership, base)
   const errors: Record<string, string> = {}
@@ -171,6 +173,9 @@ export function applyEdits(base: AuditJob, cells: Readonly<Record<string, Cell>>
           if (field.kind === 'number' && (typeof input !== 'string' || !isNumericInput(input))) {
             throw new s.AuditDataError(key, 'Enter a finite number.')
           }
+          if (field.kind === 'number' && Number(input) < 0) {
+            throw new s.AuditDataError(key, 'Value must not be negative.')
+          }
           if (field.kind === 'email' && (typeof input !== 'string' || !/^[^\s@]+@[^\s@]+$/.test(input))) {
             throw new s.AuditDataError(key, 'Enter an email address with a name and domain.')
           }
@@ -188,7 +193,8 @@ export function applyEdits(base: AuditJob, cells: Readonly<Record<string, Cell>>
       errors[key] = field.kind === 'date' ? 'Enter a valid calendar date (YYYY-MM-DD).' : error.message
     }
   }
-  for (const issue of validateAudit(job)) {
+  const validationJob = map ? { ...job, building: { ...job.building, foundation: effectiveFoundation(job, map) } } : job
+  for (const issue of validateAudit(validationJob)) {
     if (issue.severity !== 'error') continue
     if (issue.module === 'job' && jobFields.some(field => field.id === issue.path)) errors[issue.path] = issue.message
     if (issue.module === 'building' && Object.keys(cells).some(key => key.startsWith('/building/'))) {
