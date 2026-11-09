@@ -39,3 +39,11 @@
 @media (max-width: 430px) {
   .audit-subsection-navigation.is-stacked .audit-subsection-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.audit-shell[data-compact-height="true"] .audit-subsection-navigation.is-stacked .audit-subsection-strip {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.audit-shell[data-compact-height="true"] .audit-subsection-navigation.is-stacked button {
+  padding: 4px 2px;
+}

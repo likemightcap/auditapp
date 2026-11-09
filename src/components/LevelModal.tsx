@@ -26,6 +26,7 @@ interface LevelModalProps {
   initialUnconditioned: boolean;
   showProjectNameField?: boolean;
   initialProjectName?: string;
+  jobLabel?: string;
   showDelete: boolean;
   onCancel: () => void;
   onSubmit: (payload: LevelModalSubmit) => void;
@@ -42,6 +43,7 @@ export function LevelModal({
   initialUnconditioned,
   showProjectNameField = false,
   initialProjectName = "",
+  jobLabel,
   showDelete,
   onCancel,
   onSubmit,
@@ -149,7 +151,7 @@ export function LevelModal({
     floorPreset: preset,
     unconditioned: isAttic ? true : canSetUnconditioned ? unconditioned : false,
     copyFromFloorId: mode === "create" && copyEnabled ? copyFromFloorId || undefined : undefined,
-    projectName: showProjectNameField ? projectName.trim() : undefined,
+    projectName: showProjectNameField && jobLabel === undefined ? projectName.trim() : undefined,
   };
 
   return (
@@ -159,11 +161,12 @@ export function LevelModal({
 
         {mode === "create" && showProjectNameField && (
           <div className="modal-row">
-            <label htmlFor="projectName">PROJECT NAME:</label>
+            <label htmlFor="projectName">{jobLabel === undefined ? "PROJECT NAME:" : "JOB:"}</label>
             <input
               id="projectName"
               className="text-content-input"
-              value={projectName}
+              value={jobLabel ?? projectName}
+              readOnly={jobLabel !== undefined}
               onChange={(event) => setProjectName(event.target.value)}
               placeholder="Enter project name"
             />
@@ -171,7 +174,7 @@ export function LevelModal({
         )}
 
         <div className="modal-row">
-          <label>PRESET:</label>
+          <label>{jobLabel === undefined ? "PRESET:" : "LEVEL:"}</label>
           <select
             value={preset}
             onChange={(event) => {

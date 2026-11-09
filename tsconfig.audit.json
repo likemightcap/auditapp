@@ -4,5 +4,5 @@
     "strict": true,
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.audit.tsbuildinfo"
   },
-  "include": ["src/domain/**/*.ts", "src/repositories/**/*.ts", "tests/auditTypes.typecheck.ts"]
+  "include": ["src/domain/**/*.ts", "src/repositories/**/*.ts", "src/measurements/**/*.ts", "tests/auditTypes.typecheck.ts"]
 }

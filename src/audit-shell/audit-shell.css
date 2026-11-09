@@ -229,3 +229,8 @@
 .audit-shell[data-compact-height="true"] .audit-footer { display: none; }
 .audit-shell[data-compact-height="true"] .audit-page-heading { margin-bottom: 8px; }
 .audit-shell[data-compact-height="true"] .audit-page-heading h1 { margin: 0; font-size: 24px; }
+.audit-layout-transition { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 24px; background: rgba(245, 249, 255, 0.96); color: #20385e; }
+.audit-shell[data-compact-height="true"][data-job-workspace="true"] .audit-page-heading { display: none; }
+.audit-shell[data-compact-height="true"] .audit-job-context p { display: none; }
+.audit-shell[data-compact-height="true"] .audit-job-context strong { font-size: 16px; }
+.audit-shell[data-compact-height="true"] .audit-job-context .audit-button { min-height: 44px; padding-block: 8px; }

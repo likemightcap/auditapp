@@ -11,7 +11,10 @@ import {
   inferFloorPresetFromName,
 } from "./constants/floors";
 import { EditorProvider, useEditor } from "./state/EditorContext";
-import type { FloorData, FloorPreset } from "./types";
+import type { FloorData, FloorPreset, Project } from "./types";
+import type { LayoutSession } from "./layout/LayoutSession";
+import { useLayoutActivity } from "./layout/useLayoutActivity";
+import { LayoutSaveStatus } from "./layout/LayoutSaveStatus";
 
 const SIDEBAR_BASE_WIDTH = 280;
 const SIDEBAR_COLLAPSED_BASE_WIDTH = 84;
@@ -60,7 +63,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 function EditorShell() {
-  const { dispatch, state } = useEditor();
+  const { dispatch, state, integration } = useEditor();
   const canUndo = state.historyPast.length > 0;
   const canRedo = state.historyFuture.length > 0;
   const canDelete = state.selection.kind !== "none";
@@ -75,6 +78,7 @@ function EditorShell() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [canvasResetSignal, setCanvasResetSignal] = useState(0);
   const sidebarBaseWidth = sidebarCollapsed ? SIDEBAR_COLLAPSED_BASE_WIDTH : SIDEBAR_BASE_WIDTH;
+  useLayoutActivity(integration, "level-modal", () => levelModalState !== null || deleteLevelConfirmState !== null, state.project);
 
   useEffect(() => {
     const recalculateScale = () => {
@@ -304,7 +308,7 @@ function EditorShell() {
 
     if (levelModalState.mode === "create") {
       const nextProjectName = payload.projectName?.trim();
-      if (levelModalState.showProjectNameField && nextProjectName) {
+      if (!integration && levelModalState.showProjectNameField && nextProjectName) {
         dispatch({ type: "SET_PROJECT_NAME", projectName: nextProjectName });
       }
       dispatch({
@@ -384,7 +388,8 @@ function EditorShell() {
         <header className="stage-header">
           <div className="stage-header-title">
             <h1>HOME LAYOUT</h1>
-            {activeFloor && <span className="stage-header-level">{activeFloor.name}</span>}
+            {integration ? <LayoutSaveStatus session={integration} level={activeFloor?.name} /> :
+              activeFloor && <span className="stage-header-level">{activeFloor.name}</span>}
           </div>
           <div className="header-actions">
             <button type="button" disabled={!canUndo} onClick={() => dispatch({ type: "UNDO" })}>
@@ -408,7 +413,7 @@ function EditorShell() {
         {!hasLayout && (
           <div className="layout-lock-overlay">
             <button type="button" className="create-layout-btn" onClick={openCreateLevelModal}>
-              CREATE NEW LAYOUT
+              {integration ? "START LAYOUT" : "CREATE NEW LAYOUT"}
             </button>
           </div>
         )}
@@ -429,6 +434,7 @@ function EditorShell() {
         initialUnconditioned={levelModalState?.initialUnconditioned ?? false}
         showProjectNameField={Boolean(levelModalState?.showProjectNameField)}
         initialProjectName={state.project.projectName}
+        jobLabel={integration?.label}
         showDelete={levelModalState?.mode === "edit"}
         onCancel={() => setLevelModalState(null)}
         onSubmit={handleLevelSubmit}
@@ -449,9 +455,9 @@ function EditorShell() {
   );
 }
 
-export default function App() {
+export default function App({ initialProject, integration }: { initialProject?: Project; integration?: LayoutSession } = {}) {
   return (
-    <EditorProvider>
+    <EditorProvider initialProject={initialProject} integration={integration}>
       <EditorShell />
     </EditorProvider>
   );

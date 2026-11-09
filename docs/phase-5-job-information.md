@@ -25,9 +25,10 @@ program retains that description rather than erasing data.
 The tab grid never scrolls horizontally: it uses four columns normally, three
 at viewport widths of 560px or less, and two at 430px or less.
 Arrow keys and Home/End support roving focus. The existing audit-only
-visual-viewport handler keeps focused inputs visible. The final always-grid
-revision still needs a repeat of the short keyboard-height browser matrix;
-the earlier keyboard results below predate that revision.
+visual-viewport handler keeps focused inputs visible. The earlier keyboard
+results below predate the final always-grid revision. Phase 5B subsequently
+retested the grid and added compact-height four-column navigation plus reduced
+audit chrome to keep fields usable with a short keyboard viewport.
 
 ## Canonical mapping
 

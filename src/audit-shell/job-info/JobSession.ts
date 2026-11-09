@@ -134,6 +134,17 @@ export class JobSession {
     this.running = this.performSave().finally(() => { this.running = null })
     return this.running
   }
+  async flush() {
+    this.activeField = null
+    clearTimeout(this.timer)
+    do {
+      if (this.snapshot.error) throw this.snapshot.error
+      await this.save()
+      if (this.snapshot.error) throw this.snapshot.error
+      if (Object.keys(this.snapshot.errors).length) throw new Error('Correct the highlighted Job fields before opening Layout.')
+      if (!this.alive) throw new Error('Job editing session is no longer active.')
+    } while (this.snapshot.dirty.length || this.snapshot.saving)
+  }
   private async performSave() {
     clearTimeout(this.timer)
     if (!this.snapshot.base || this.snapshot.error || !this.alive) return

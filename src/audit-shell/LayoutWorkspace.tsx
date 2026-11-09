@@ -1,27 +1,27 @@
 import { Icon } from './Icon'
+import { workspaceHref } from './routes'
 
-export function LayoutWorkspace() {
+export function LayoutWorkspace({ jobId }: { jobId: string }) {
   return <section className="audit-layout-access" aria-label="Protected map access">
     <div className="audit-map-note">
       <div>
         <span className="audit-icon-tile"><Icon name="layout" /></span>
         <h2>Home Layout</h2>
-        <p>Open the existing mapping application in a separate tab. Your audit workspace stays open here.</p>
+        <p>Open this job's layout in the dedicated map document. Return To Job brings you back to your audit workspace.</p>
       </div>
-      <a className="audit-button" href="./index.html" target="_blank" rel="noopener noreferrer">
-        Open Home Layout <Icon name="external" /><span className="audit-sr-only"> (new tab)</span>
-      </a>
+      {jobId !== 'preview' && <a className="audit-button" href={workspaceHref(jobId, 'layout')}>
+        Open Home Layout <Icon name="layout" />
+      </a>}
     </div>
     <div className="audit-layout-limits">
-      <h2>Map data is not linked to this job</h2>
-      <p>The map uses manual JSON Save/Load. Opening it does not load this job's layout,
-        associate a drawing with this job, or save anything to the audit record. Nothing transfers automatically.</p>
+      <h2>{jobId === 'preview' ? 'Choose a saved job first' : 'A separate layout for this job'}</h2>
+      <p>Completed map edits save locally in this browser. JSON Save/Load remains available for portable backups.
+        Map measurements do not populate Building or Envelope fields.</p>
     </div>
     <ol className="audit-layout-steps">
-      <li><strong>Open a separate map</strong><span>A new tab is opened, not an existing drawing tab.</span></li>
-      <li><strong>Save your drawing manually</strong><span>Use the map's JSON Save/Load controls. Save before closing the map tab.</span></li>
-      <li><strong>Return to this audit tab</strong><span>Switch back here to continue or use Dashboard above.
-        The map's own return control is unchanged and is not job-aware.</span></li>
+      <li><strong>Open this job's layout</strong><span>Your audit edits must save successfully before leaving.</span></li>
+      <li><strong>Finish each edit</strong><span>Autosave excludes temporary previews and cancelable edits.</span></li>
+      <li><strong>Return To Job</strong><span>The map saves before returning to your previous audit section.</span></li>
     </ol>
   </section>
 }

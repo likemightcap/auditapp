@@ -5,16 +5,16 @@ This template provides a minimal setup to get React working in Vite with HMR and
 ## Audit foundation (Phase 1A)
 
 The new audit domain, conditional validation/completion, and isolated IndexedDB
-repository are available as standalone modules. They are not connected to the
-mapping application. The separate audit application uses them for local job
-creation and Job Information editing.
+repository are available as standalone modules. The separate audit application
+uses them for local job creation and Job Information editing. Phase 5B adds a
+versioned, job-linked map snapshot store without changing the audit field schema.
 See the [Phase 1A architecture, storage contract, tests, and open decisions](./docs/phase-1a-foundation.md).
 
 Run all map and audit tests with `npm test`, and the audit-only strict TypeScript
 checks with `npm run test:audit:types`. IndexedDB tests use a development-only
 `fake-indexeddb` dependency and share contract cases with native browser tests.
 
-## Audit application preview (Phase 5)
+## Audit application preview (Phase 5C)
 
 Run `npm run dev`, then open **`/audit.html`** on the displayed local URL.
 The original map stays at **`/`** (or `/index.html`).
@@ -28,9 +28,21 @@ subsections, normal text inputs, inline Unknown choices, local autosave, validat
 revision-conflict recovery. Successfully saved edits update the same canonical
 record used by the header and Recent Jobs. Unsaved drafts remain in the current
 tab only; wait for **Saved locally** before closing or reloading.
-Layout provides protected access to the original map in a separate tab, with
-manual-save and return guidance. Completion remains **Not configured**; the
+The persistent **Layout** shortcut opens the map in the same tab, in a separate
+document with a validated internal job ID. Completed edits autosave locally;
+**Return To Job** flushes saves and restores the previous audit section/subsection.
+Opening the original map directly still uses standalone manual JSON Save/Load.
+Completion remains **Not configured**; the
 other audit modules and review workflow are still placeholders.
+Phase 5C provides a saved-layout measurement bridge for those future forms:
+authoritative conditioned area, provenance, attic Flat/Slope/Vault unions,
+contained-storage deductions, and independent auditor overrides. It adds no
+Building or Envelope form UI. The database is now version 3; existing jobs and
+layouts are preserved, with a separate store for attic overrides and assembly
+links. Measurements are derived from saved revisions on read, not cached copies
+written over audit observations.
+See [Phase 5C measurement contract, geometry rules, overrides, and unresolved cases](./docs/phase-5c-measurement-bridge.md).
+See [Phase 5B storage, navigation, recovery, tests, and future measurement bridge](./docs/phase-5b-job-layout.md).
 See [Phase 5 fields, autosave, recovery, and verification](./docs/phase-5-job-information.md).
 See [company administration, multi-tenancy, source ownership, and migration design](./docs/company-administration-architecture.md).
 External-source read-only behavior currently exists only as tested presentation
@@ -42,7 +54,9 @@ See [Phase 2 behavior, storage boundaries, and tests](./docs/phase-2-jobs.md).
 
 `npm run build` builds the original map first and the separate audit document
 second, without shared output chunks. Run `npm run test:shell:build` afterward
-to verify the original map JavaScript/CSS bytes against the Phase 1A baseline.
+to verify unchanged map CSS/PWA/protected source and the approved six-file
+integration boundary. Map JavaScript intentionally includes the new job-mode
+adapter; the original JavaScript hash is retained in the Phase 5B documentation.
 `npm run preview` serves both production documents.
 
 See [Phase 1B architecture, preview routes, and verification](./docs/phase-1b-shell.md).

@@ -6,6 +6,8 @@ import { useEditor } from "../state/EditorContext";
 import { createEntityFromTool } from "../state/editorReducer";
 import { TOOL_DEFINITIONS } from "../tools/toolDefinitions";
 import { exportProjectAsJson, importProjectFromJson } from "../utils/persistence";
+import { parseLayoutProject } from "../layout/layoutDocument";
+import { useLayoutActivity } from "../layout/useLayoutActivity";
 import { getUtilityIconByToolId, isUtilityToolId } from "../assets/utilityIcons";
 import compassIcon from "../../assets/svgs/compass-icon.svg";
 import doorToolIcon from "../../assets/building-icons/door.png";
@@ -1261,7 +1263,7 @@ interface LeftToolbarProps {
 }
 
 export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
-  const { state, dispatch } = useEditor();
+  const { state, dispatch, integration } = useEditor();
   const metrics = calculateProjectMetrics(state.project, state.previewEntity);
   const detailsReport = useMemo(() => calculateProjectDetailsReport(state.project), [state.project]);
   const defaultDoorType = getDoorToolTypeFromProjectMetadata(state.project.metadata);
@@ -1278,6 +1280,8 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
   const exportPreviewRequestRef = useRef(0);
   const exportPreviewDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  useLayoutActivity(integration, "toolbar", () => isExportingPdf || utilityDrag !== null ||
+    utilityLabelModalState !== null || windowToolModalOpen, state.project);
 
   const windowDefaultWidthFt = clampPositiveInt(Number(state.project.metadata.windowDefaultWidthFt ?? 3), 3);
   const windowDefaultHeightFt = clampPositiveInt(Number(state.project.metadata.windowDefaultHeightFt ?? 4), 4);
@@ -1670,7 +1674,12 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
 
     try {
       const raw = await file.text();
-      const imported = importProjectFromJson(raw);
+      const imported = integration ? parseLayoutProject(JSON.parse(raw)) : importProjectFromJson(raw);
+      if (integration) {
+        await integration.flush();
+        if (!window.confirm(`Replace the layout for ${integration.label}? Export the current drawing with Save first if you need a backup.`)) return;
+        imported.projectName = integration.label;
+      }
       const looksValid =
         imported &&
         typeof imported === "object" &&
@@ -1685,7 +1694,8 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
       dispatch({ type: "SET_SELECTION", selection: { kind: "none" } });
     } catch (error) {
       console.error(error);
-      window.alert("Unable to load file. Please choose a valid project JSON export.");
+      window.alert(integration && error instanceof Error ? `Import was not applied: ${error.message}` :
+        "Unable to load file. Please choose a valid project JSON export.");
     } finally {
       event.target.value = "";
     }
@@ -1734,8 +1744,8 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
 
       {!collapsed && (
         <section className="details-panel">
-          <h3>PROJECT DETAILS</h3>
-          <div className="details-project-name">{state.project.projectName || "NEW ASSESSMENT"}</div>
+          <h3>{integration ? "JOB DETAILS" : "PROJECT DETAILS"}</h3>
+          <div className="details-project-name">{integration?.label ?? (state.project.projectName || "NEW ASSESSMENT")}</div>
           <div className="stats-row">
             <span>Total Ft²</span>
             <strong>{metrics.conditionedAreaFt2.toFixed(0)}</strong>
@@ -1802,7 +1812,7 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
           <button
             className="return-btn"
             type="button"
-            onClick={() => window.history.back()}
+            onClick={() => integration ? integration.onReturn() : window.history.back()}
             title="Return"
             aria-label="Return"
           >
@@ -1815,7 +1825,7 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
         <button
           className="return-btn"
           type="button"
-          onClick={() => window.history.back()}
+          onClick={() => integration ? integration.onReturn() : window.history.back()}
           title="Return"
           aria-label="Return"
         >
@@ -1834,7 +1844,7 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
               <section className="text-modal details-breakdown-modal" onPointerDown={(event) => event.stopPropagation()}>
                 <div className="details-modal-header-row">
                   <div className="details-modal-project-name">{state.project.projectName || "NEW ASSESSMENT"}</div>
-                  <button
+                  {!integration && <button
                     type="button"
                     className="view-all-details-btn details-modal-rename-btn"
                     onClick={() => {
@@ -1843,7 +1853,7 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
                     }}
                   >
                     RENAME PROJECT
-                  </button>
+                  </button>}
                 </div>
                 <h2>TOTALS + LAYOUT DETAILS</h2>
 

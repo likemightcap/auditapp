@@ -66,7 +66,7 @@ test("database-open errors and blocked opens reject explicitly", async () => {
 
 test("unsupported migrations and non-isolated database names fail without creating stores", () => {
   let created = false;
-  assert.throws(() => upgradeAuditDatabase({ createObjectStore() { created = true; } }, 1), { code: "unsupported_schema" });
+  assert.throws(() => upgradeAuditDatabase({ createObjectStore() { created = true; } }, 999), { code: "unsupported_schema" });
   assert.equal(created, false);
   assert.throws(() => new IndexedDbAuditRepository({ databaseName: "map-data" }), { code: "invalid_data" });
   assert.doesNotThrow(() => new IndexedDbAuditRepository({

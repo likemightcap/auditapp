@@ -47,5 +47,10 @@ export function useJobSession(repository: AuditRepository, id: string | null, ro
     }
   }, [])
   const unsaved = [...sessions.current.values()].filter((value) => value.getSnapshot().dirty.length > 0)
-  return { session, snapshot, refresh, unsaved }
+  const flushAll = async () => {
+    for (const value of sessions.current.values()) {
+      if (value.getSnapshot().dirty.length || value.getSnapshot().saving) await value.flush()
+    }
+  }
+  return { session, snapshot, refresh, unsaved, flushAll }
 }

@@ -1,0 +1,102 @@
+import * as s from '../domain/audit/schema.ts'
+import * as f from '../domain/audit/fields.ts'
+import type { AuditJob } from '../domain/audit/model.ts'
+import type { LayoutDocument } from '../layout/layoutDocument.ts'
+import type { MapEntity } from '../types'
+import type { ProjectDetailsReport } from '../utils/calculations.ts'
+
+export const atticCategorySchema = s.choice(['FLAT', 'SLOPE', 'VAULT'])
+export type AtticCategory = s.Infer<typeof atticCategorySchema>
+export type AtticClassification = AtticCategory | 'STORAGE SPACE' | 'UNCLASSIFIED'
+export function getAtticClassification(entity: MapEntity): AtticClassification {
+  const label = entity.label.trim().toUpperCase()
+  return label === 'FLAT' || label === 'SLOPE' || label === 'VAULT' || label === 'STORAGE SPACE' ? label : 'UNCLASSIFIED'
+}
+export const areaOverrideSchema = f.field(s.refined(f.area,
+  value => value.kind === 'range' ? value.lower >= 0 : value.value >= 0,
+  'Area must not be negative'))
+export type AreaField = s.Infer<typeof areaOverrideSchema>
+export type AreaValue = s.Infer<typeof f.area>
+export const objectReferenceSchema = s.object({ floorId: s.identifier, objectId: s.identifier })
+export type ObjectReference = s.Infer<typeof objectReferenceSchema>
+export const measurementSettingsSchema = s.object({
+  schemaVersion: s.literal(1), jobId: s.identifier, revision: s.revision, updatedAt: s.timestamp,
+  overrides: s.object({ FLAT: areaOverrideSchema, SLOPE: areaOverrideSchema, VAULT: areaOverrideSchema }),
+  assemblyLinks: s.array(s.object({
+    ceilingId: s.identifier, category: atticCategorySchema,
+    layoutId: s.identifier, layoutRevision: s.refined(s.revision, value => value > 0, 'Expected a saved layout revision'),
+    objects: s.array(objectReferenceSchema),
+  })),
+})
+export type MeasurementSettings = s.Infer<typeof measurementSettingsSchema>
+export type MeasurementSettingsInput = Pick<MeasurementSettings, 'overrides' | 'assemblyLinks'>
+export function createMeasurementSettings(): MeasurementSettingsInput {
+  return { overrides: { FLAT: { state: 'unanswered' }, SLOPE: { state: 'unanswered' }, VAULT: { state: 'unanswered' } }, assemblyLinks: [] }
+}
+
+export interface MeasurementProvenance {
+  jobId: string
+  layoutId: string
+  layoutRevision: number
+  layoutUpdatedAt: string
+  projectId: string
+  adapterVersion: 1
+  calculationMethod: 'home-layout-metrics-and-footprint-unions-v1'
+}
+export interface MapMeasurement {
+  value: number
+  unit: 'sq_ft' | 'cu_ft' | 'ft'
+  status: 'valid' | 'review_required' | 'unanswered'
+  verification: 'map_classification_unverified'
+  objects: ObjectReference[]
+}
+export interface MeasurementIssue {
+  code: 'invalid_dimensions' | 'rotated_attic_object' | 'unclassified_attic_object' |
+    'category_overlap' | 'partial_storage_overlap' | 'storage_outside_flat'
+  severity: 'review' | 'information'
+  message: string
+  objects: ObjectReference[]
+}
+export interface AtticObjectMeasurement {
+  reference: ObjectReference
+  classification: AtticClassification
+  geometry: MapEntity
+  area: MapMeasurement
+  excludedFromMapAtticArea: boolean
+}
+export interface StorageRelationship {
+  storage: ObjectReference
+  flats: ObjectReference[]
+  storageArea: number
+  overlapWithFlatArea: number
+  status: 'contained' | 'outside' | 'ambiguous'
+  unit: 'sq_ft'
+}
+export interface MapMeasurements {
+  schemaVersion: 1
+  source: MeasurementProvenance
+  conditionedArea: MapMeasurement
+  conditionedVolume: MapMeasurement
+  averageCeilingHeight: MapMeasurement
+  attic: {
+    grossFlatArea: MapMeasurement
+    storageArea: MapMeasurement
+    deductedStorageArea: MapMeasurement
+    netFlatArea: MapMeasurement
+    slopeArea: MapMeasurement
+    vaultArea: MapMeasurement
+    objects: AtticObjectMeasurement[]
+    storageRelationships: StorageRelationship[]
+  }
+  mapReport: ProjectDetailsReport
+  issues: MeasurementIssue[]
+}
+export interface MeasurementContext {
+  job: AuditJob
+  layout: LayoutDocument | null
+  settings: MeasurementSettings | null
+}
+export interface MeasurementRepository {
+  getMeasurementContext(jobId: string): Promise<MeasurementContext>
+  saveMeasurementSettings(jobId: string, expectedRevision: number | null, settings: MeasurementSettingsInput): Promise<MeasurementSettings>
+}

@@ -26,6 +26,7 @@ import slidingGlassToolIcon from "../../assets/building-icons/sliding-glass.png"
 import windowToolIcon from "../../assets/building-icons/window.png";
 import skylightToolIcon from "../../assets/building-icons/skylight.png";
 import { useEditor } from "../state/EditorContext";
+import { useLayoutActivity } from "../layout/useLayoutActivity";
 import { createEntityFromTool, createWallPoint, createWallSegment } from "../state/editorReducer";
 import { getToolDefinition } from "../tools/toolDefinitions";
 import { getUtilityIconByEntityType, isUtilityEntityType, isUtilityToolId } from "../assets/utilityIcons";
@@ -4010,7 +4011,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       const nextIndex = currentIndex >= 0 ? (currentIndex + 1) % ORIENTATION_ORDER.length : 0;
       dispatch({ type: "SET_ORIENTATION", orientation: ORIENTATION_ORDER[nextIndex] });
     };
-  const { state, dispatch } = useEditor();
+  const { state, dispatch, integration } = useEditor();
   const floor = getFloor(state);
   const activeFloorPreset = floor.floorPreset ?? inferFloorPresetFromName(floor.name);
   const isActiveFloorAttic = isAtticPreset(activeFloorPreset);
@@ -4898,6 +4899,11 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     rectangleModalState?.mode === "create" ||
     textModalState?.mode === "create" ||
     bumpOutModalState !== null;
+
+  useLayoutActivity(integration, "workspace", () =>
+    interactionRef.current.type !== "none" ||
+    selectionEditSessionRef.current !== null ||
+    hasCreateStyleModalOpen, state.project);
 
   useEffect(() => {
     if (hasCreateStyleModalOpen) {

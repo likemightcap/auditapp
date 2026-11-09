@@ -3,8 +3,10 @@ import { AuditDataError, record } from "../domain/audit/schema.ts";
 import { AuditRepositoryError } from "./AuditRepository.ts";
 
 export const AUDIT_DATABASE_NAME = "audit-app-audit-records";
-export const AUDIT_DATABASE_VERSION = 1;
+export const AUDIT_DATABASE_VERSION = 3;
 export const AUDIT_JOB_STORE = "jobs";
+export const AUDIT_LAYOUT_STORE = "layouts";
+export const AUDIT_MEASUREMENT_STORE = "measurementSettings";
 
 export function decodeAuditRecord(value: unknown): AuditJob {
   try {
@@ -24,11 +26,18 @@ export function decodeAuditRecord(value: unknown): AuditJob {
 }
 
 export function upgradeAuditDatabase(database: IDBDatabase, oldVersion: number): void {
-  if (oldVersion !== 0) {
+  if (oldVersion !== 0 && oldVersion !== 1 && oldVersion !== 2) {
     throw new AuditRepositoryError("unsupported_schema",
       `No approved migration from database version ${oldVersion}.`);
   }
-  const jobs = database.createObjectStore(AUDIT_JOB_STORE, { keyPath: "id" });
-  jobs.createIndex("updatedAt", "updatedAt");
-  jobs.createIndex("status", "status");
+  if (oldVersion === 0) {
+    const jobs = database.createObjectStore(AUDIT_JOB_STORE, { keyPath: "id" });
+    jobs.createIndex("updatedAt", "updatedAt");
+    jobs.createIndex("status", "status");
+  }
+  if (oldVersion < 2) {
+    const layouts = database.createObjectStore(AUDIT_LAYOUT_STORE, { keyPath: "id" });
+    layouts.createIndex("jobId", "jobId", { unique: true });
+  }
+  database.createObjectStore(AUDIT_MEASUREMENT_STORE, { keyPath: "jobId" });
 }

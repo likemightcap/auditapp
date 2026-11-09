@@ -2,6 +2,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { JobLayoutApp } from './layout/JobLayoutApp'
+import { parseMapRoute, shouldReloadForServiceWorker } from './layout/navigation'
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
@@ -28,7 +30,7 @@ if ("serviceWorker" in navigator) {
 
       let refreshed = false;
       navigator.serviceWorker.addEventListener("controllerchange", () => {
-        if (refreshed) {
+        if (refreshed || !shouldReloadForServiceWorker(window.location.hash)) {
           return;
         }
         refreshed = true;
@@ -38,8 +40,14 @@ if ("serviceWorker" in navigator) {
   });
 }
 
+const mapRoute = parseMapRoute(window.location.hash)
+if (mapRoute.mode === 'standalone') {
+  window.addEventListener('hashchange', () => {
+    if (parseMapRoute(window.location.hash).mode !== 'standalone') window.location.reload()
+  })
+}
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {mapRoute.mode === 'standalone' ? <App /> : <JobLayoutApp jobId={mapRoute.mode === 'job' ? mapRoute.jobId : null} />}
   </StrictMode>,
 )

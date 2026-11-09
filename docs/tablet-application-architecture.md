@@ -52,6 +52,11 @@ The audit-only viewport hook follows `visualViewport` resize/offset changes at
 normal zoom. It scrolls a focused field into its **internal** panel when keyboard
 space shrinks. Compact-height mode removes secondary chrome, not input labels or
 primary actions. Native pinch zoom is not disabled or continually relaid out.
+At short keyboard heights, Job subsection tabs use four columns to avoid a
+four-row phone grid consuming the form area. The redundant module heading and
+secondary job metadata can hide; job identity, Layout, and primary navigation
+remain available. Verify the focused field fits inside its internal panel,
+not merely that the panel has a positive height.
 The document advertises `viewport-fit=cover` and `interactive-widget=resizes-content`;
 the visual viewport path covers browsers that ignore the latter.
 
@@ -69,8 +74,12 @@ desktop viewport emulation alone does not prove device behavior.
 - Tablet dashboard/empty-state panels do not overflow at the four primary sizes.
 - Long content scrolls internally while surrounding chrome stays in place.
 - Rotation, short keyboard-height viewports, desktop, and narrow phone sizes work.
-- The map source, entry, styles, gestures, persistence, routes, PWA files, and
-  byte-for-byte production JavaScript/CSS baseline remain untouched.
+- The protected map styles, gestures, calculations, tool definitions, PWA files,
+  and original production CSS remain untouched. Phase 5B explicitly authorizes
+  six narrow map integration seams and job-linked persistence; its JavaScript
+  changes intentionally. Enforce that source allowlist and standalone
+  compatibility with the [Phase 5B checks](./phase-5b-job-layout.md), not the
+  pre-integration JavaScript hash.
 
 Apply this contract to Recent Jobs, New Job, Job Dashboard, Job, Building,
 Envelope, HVAC + DHW, Testing, Layout placeholders, Review Audit, and all later

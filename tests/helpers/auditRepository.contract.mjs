@@ -1,7 +1,7 @@
 import { createAuditJob } from "../../src/domain/audit/model.ts";
 import { answered } from "../../src/domain/audit/fields.ts";
 import { IndexedDbAuditRepository } from "../../src/repositories/IndexedDbAuditRepository.ts";
-import { AUDIT_DATABASE_NAME, AUDIT_JOB_STORE } from "../../src/repositories/auditMigrations.ts";
+import { AUDIT_DATABASE_NAME, AUDIT_DATABASE_VERSION, AUDIT_JOB_STORE } from "../../src/repositories/auditMigrations.ts";
 
 function equal(actual, expected) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -145,9 +145,9 @@ export const repositoryCases = [
     name: "future database versions preserve data and force an explicit unsupported-version error",
     async run({ repo, factory, name, raw }) {
       const saved = await repo.create(createAuditJob());
-      await raw(2);
+      await raw(AUDIT_DATABASE_VERSION + 1);
       await rejectsCode(() => repo.get(saved.id), "unsupported_schema");
-      const db = await openRaw(factory, name, 2);
+      const db = await openRaw(factory, name, AUDIT_DATABASE_VERSION + 1);
       db.close();
     },
   },
@@ -173,7 +173,7 @@ export async function runRepositoryCase(factory, testCase) {
   try {
     await testCase.run({
       name, factory, newRepo, repo: newRepo(),
-      raw: async (version = 1) => {
+      raw: async (version = AUDIT_DATABASE_VERSION) => {
         const db = await openRaw(factory, name, version);
         rawConnections.push(db);
         return db;

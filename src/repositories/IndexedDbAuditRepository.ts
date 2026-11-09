@@ -2,8 +2,15 @@ import { parseAuditJob, type AuditJob } from "../domain/audit/model.ts";
 import { AuditDataError, identifier, revision } from "../domain/audit/schema.ts";
 import { AuditRepositoryError, type AuditRepository } from "./AuditRepository.ts";
 import {
-  AUDIT_DATABASE_NAME, AUDIT_DATABASE_VERSION, AUDIT_JOB_STORE, decodeAuditRecord, upgradeAuditDatabase,
+  AUDIT_DATABASE_NAME, AUDIT_DATABASE_VERSION, AUDIT_JOB_STORE, AUDIT_LAYOUT_STORE, AUDIT_MEASUREMENT_STORE, decodeAuditRecord, upgradeAuditDatabase,
 } from "./auditMigrations.ts";
+import { parseLayoutDocument, parseLayoutProject, type LayoutDocument, type LayoutRepository, type LayoutVersion } from "../layout/layoutDocument.ts";
+import type { Project } from "../types";
+import { inferFloorPresetFromName, isAtticPreset } from "../constants/floors.ts";
+import {
+  getAtticClassification, measurementSettingsSchema, type MeasurementContext, type MeasurementRepository,
+  type MeasurementSettings, type MeasurementSettingsInput,
+} from "../measurements/model.ts";
 
 function storageError(error: unknown): AuditRepositoryError {
   if (error instanceof AuditRepositoryError) return error;
@@ -25,7 +32,7 @@ interface RepositoryOptions {
   databaseName?: string;
 }
 
-export class IndexedDbAuditRepository implements AuditRepository {
+export class IndexedDbAuditRepository implements AuditRepository, LayoutRepository, MeasurementRepository {
   private readonly factory: IDBFactory | undefined;
   private readonly databaseName: string;
   private database: IDBDatabase | null = null;
@@ -108,14 +115,15 @@ export class IndexedDbAuditRepository implements AuditRepository {
 
   private async transaction<T>(
     mode: IDBTransactionMode,
-    action: (store: IDBObjectStore, result: (value: T) => void, fail: (error: unknown) => void) => void,
+    action: (store: IDBObjectStore, result: (value: T) => void, fail: (error: unknown) => void, tx: IDBTransaction) => void,
+    additionalStores: string[] = [],
   ): Promise<T> {
     const database = await this.open();
     if (this.closed) throw new AuditRepositoryError("closed", "This audit repository is closed.");
     return new Promise<T>((resolve, reject) => {
       let tx: IDBTransaction;
       try {
-        tx = database.transaction(AUDIT_JOB_STORE, mode);
+        tx = database.transaction([AUDIT_JOB_STORE, ...additionalStores], mode);
       } catch (error) {
         reject(storageError(error));
         return;
@@ -137,7 +145,7 @@ export class IndexedDbAuditRepository implements AuditRepository {
         ? resolve(outcome.value)
         : reject(new AuditRepositoryError("storage_failure", "Audit transaction completed without a result."));
       try {
-        action(tx.objectStore(AUDIT_JOB_STORE), (value) => { outcome = { value }; }, fail);
+        action(tx.objectStore(AUDIT_JOB_STORE), (value) => { outcome = { value }; }, fail, tx);
       } catch (error) {
         fail(error);
       }
@@ -152,6 +160,9 @@ export class IndexedDbAuditRepository implements AuditRepository {
       throw storageError(error);
     }
     if (snapshot.revision !== 0) throw new AuditRepositoryError("conflict", "A new audit must have revision zero.");
+    if (snapshot.layoutReference.state !== "unassociated" || snapshot.layoutReference.snapshotId !== null) {
+      throw new AuditRepositoryError("invalid_data", "Layout associations must be created transactionally.");
+    }
     return this.transaction("readwrite", (store, done, fail) => {
       const request = store.get(snapshot.id);
       request.onsuccess = () => {
@@ -208,6 +219,9 @@ export class IndexedDbAuditRepository implements AuditRepository {
         try {
           if (request.result === undefined) throw new AuditRepositoryError("not_found", "Audit no longer exists.");
           const current = decodeAuditRecord(request.result);
+          if (JSON.stringify(current.layoutReference) !== JSON.stringify(snapshot.layoutReference)) {
+            throw new AuditRepositoryError("conflict", "Layout association changed; reload the audit before saving.");
+          }
           if (current.revision !== snapshot.revision || current.createdAt !== snapshot.createdAt) {
             throw new AuditRepositoryError("conflict", "Audit changed elsewhere. Reload and resolve changes before saving.");
           }
@@ -224,7 +238,7 @@ export class IndexedDbAuditRepository implements AuditRepository {
 
   async delete(id: string, expectedRevision: number): Promise<void> {
     try { identifier.parse(id); revision.parse(expectedRevision); } catch (error) { throw storageError(error); }
-    return this.transaction("readwrite", (store, done, fail) => {
+    return this.transaction("readwrite", (store, done, fail, tx) => {
       const request = store.get(id);
       request.onsuccess = () => {
         try {
@@ -233,12 +247,174 @@ export class IndexedDbAuditRepository implements AuditRepository {
             throw new AuditRepositoryError("conflict", "Audit changed elsewhere; deletion was not performed.");
           }
           store.delete(id);
-          done(undefined);
+          tx.objectStore(AUDIT_MEASUREMENT_STORE).delete(id);
+          const layouts = tx.objectStore(AUDIT_LAYOUT_STORE);
+          const linked = layouts.index("jobId").getKey(id);
+          linked.onsuccess = () => {
+            if (linked.result !== undefined) layouts.delete(linked.result);
+            done(undefined);
+          };
         } catch (error) {
           fail(error);
         }
       };
-    });
+    }, [AUDIT_LAYOUT_STORE, AUDIT_MEASUREMENT_STORE]);
+  }
+
+  async getLayout(jobId: string): Promise<LayoutDocument | null> {
+    identifier.parse(jobId);
+    return this.transaction("readonly", (jobs, done, fail, tx) => {
+      const request = jobs.get(jobId);
+      request.onsuccess = () => {
+        try {
+          if (!request.result) throw new AuditRepositoryError("not_found", "Audit no longer exists.");
+          const job = decodeAuditRecord(request.result);
+          const linked = tx.objectStore(AUDIT_LAYOUT_STORE).index("jobId").get(jobId);
+          linked.onsuccess = () => {
+            try {
+              const layout = linked.result === undefined ? null : parseLayoutDocument(linked.result);
+              this.checkAssociation(job, layout);
+              done(layout);
+            } catch (error) { fail(error); }
+          };
+        } catch (error) { fail(error); }
+      };
+    }, [AUDIT_LAYOUT_STORE]);
+  }
+
+  private checkAssociation(job: AuditJob, layout: LayoutDocument | null) {
+    if (layout ? layout.jobId !== job.id || job.layoutReference.state !== "associated" ||
+        job.layoutReference.snapshotId !== layout.id :
+        job.layoutReference.state !== "unassociated" || job.layoutReference.snapshotId !== null) {
+      throw new AuditRepositoryError("invalid_data", "Job/layout association is inconsistent. No drawing was replaced.");
+    }
+  }
+
+  async saveLayout(jobId: string, expected: LayoutVersion | null, project: Project): Promise<LayoutDocument> {
+    identifier.parse(jobId);
+    const snapshot = parseLayoutProject(project);
+    return this.transaction("readwrite", (jobs, done, fail, tx) => {
+      const request = jobs.get(jobId);
+      request.onsuccess = () => {
+        try {
+          if (!request.result) throw new AuditRepositoryError("not_found", "Audit was deleted. Export your layout to preserve it.");
+          const job = decodeAuditRecord(request.result);
+          const layouts = tx.objectStore(AUDIT_LAYOUT_STORE);
+          const linked = layouts.index("jobId").get(jobId);
+          linked.onsuccess = () => {
+            try {
+              const current = linked.result === undefined ? null : parseLayoutDocument(linked.result);
+              this.checkAssociation(job, current);
+              if (current ? !expected || expected.id !== current.id || expected.revision !== current.revision : expected !== null) {
+                throw new AuditRepositoryError("conflict", "Layout changed in another tab. Export your edits before reloading the saved layout.");
+              }
+              const now = new Date(Math.max(Date.now(), current ? Date.parse(current.updatedAt) + 1 : 0)).toISOString();
+              const layout: LayoutDocument = {
+                schemaVersion: 1, id: current?.id ?? identifier.create(), jobId,
+                revision: (current?.revision ?? 0) + 1, createdAt: current?.createdAt ?? now, updatedAt: now, project: snapshot,
+              };
+              layouts.put(layout);
+              if (!current) {
+                job.layoutReference = { state: "associated", snapshotId: layout.id, originalProjectId: snapshot.projectId };
+                job.revision += 1;
+                job.updatedAt = new Date(Math.max(Date.now(), Date.parse(job.updatedAt) + 1)).toISOString();
+                jobs.put(job);
+              }
+              done(layout);
+            } catch (error) { fail(error); }
+          };
+        } catch (error) { fail(error); }
+      };
+    }, [AUDIT_LAYOUT_STORE]);
+  }
+
+  async getMeasurementContext(jobId: string): Promise<MeasurementContext> {
+    try { identifier.parse(jobId); } catch (error) { throw storageError(error); }
+    return this.transaction("readonly", (jobs, done, fail, tx) => {
+      const request = jobs.get(jobId);
+      request.onsuccess = () => {
+        try {
+          if (!request.result) throw new AuditRepositoryError("not_found", "Audit no longer exists.");
+          const job = decodeAuditRecord(request.result);
+          const linked = tx.objectStore(AUDIT_LAYOUT_STORE).index("jobId").get(jobId);
+          linked.onsuccess = () => {
+            try {
+              const layout = linked.result === undefined ? null : parseLayoutDocument(linked.result);
+              this.checkAssociation(job, layout);
+              const stored = tx.objectStore(AUDIT_MEASUREMENT_STORE).get(jobId);
+              stored.onsuccess = () => {
+                try {
+                  const settings = stored.result === undefined ? null : measurementSettingsSchema.parse(stored.result);
+                  if (settings && settings.jobId !== jobId) throw new AuditRepositoryError("invalid_data", "Measurement ownership is inconsistent.");
+                  done({ job, layout, settings });
+                } catch (error) { fail(error); }
+              };
+            } catch (error) { fail(error); }
+          };
+        } catch (error) { fail(error); }
+      };
+    }, [AUDIT_LAYOUT_STORE, AUDIT_MEASUREMENT_STORE]);
+  }
+
+  async saveMeasurementSettings(jobId: string, expectedRevision: number | null, settings: MeasurementSettingsInput): Promise<MeasurementSettings> {
+    let snapshot: MeasurementSettings;
+    try {
+      if (expectedRevision !== null) revision.parse(expectedRevision);
+      snapshot = measurementSettingsSchema.parse({ ...settings, schemaVersion: 1, jobId,
+        revision: expectedRevision ?? 0, updatedAt: new Date().toISOString() });
+      if (new Set(snapshot.assemblyLinks.map(link => link.ceilingId)).size !== snapshot.assemblyLinks.length) {
+        throw new AuditRepositoryError("invalid_data", "Each ceiling assembly must have one geometry link containing its source objects.");
+      }
+    } catch (error) { throw storageError(error); }
+    return this.transaction("readwrite", (jobs, done, fail, tx) => {
+      const request = jobs.get(jobId);
+      request.onsuccess = () => {
+        try {
+          if (!request.result) throw new AuditRepositoryError("not_found", "Audit no longer exists.");
+          const job = decodeAuditRecord(request.result);
+          const linked = tx.objectStore(AUDIT_LAYOUT_STORE).index("jobId").get(jobId);
+          linked.onsuccess = () => {
+            try {
+              const layout = linked.result === undefined ? null : parseLayoutDocument(linked.result);
+              this.checkAssociation(job, layout);
+              const store = tx.objectStore(AUDIT_MEASUREMENT_STORE);
+              const stored = store.get(jobId);
+              stored.onsuccess = () => {
+                try {
+                  const current = stored.result === undefined ? null : measurementSettingsSchema.parse(stored.result);
+                  if (current ? current.revision !== expectedRevision : expectedRevision !== null) {
+                    throw new AuditRepositoryError("conflict", "Measurement overrides changed elsewhere. Reload before saving.");
+                  }
+                  for (const link of snapshot.assemblyLinks) {
+                    if (!layout || link.layoutId !== layout.id || link.layoutRevision > layout.revision) {
+                      throw new AuditRepositoryError("invalid_data", "Assembly source must be a saved layout revision belonging to this job.");
+                    }
+                    const previous = current?.assemblyLinks.find(item => item.ceilingId === link.ceilingId);
+                    // Retain stale links for review without blocking unrelated override edits.
+                    if (previous && JSON.stringify(previous) === JSON.stringify(link)) continue;
+                    if (link.layoutRevision !== layout.revision) {
+                      throw new AuditRepositoryError("conflict", "New assembly links must reference the current saved layout revision.");
+                    }
+                    if (!job.envelope.ceilings.some(ceiling => ceiling.id === link.ceilingId) || !link.objects.length ||
+                        new Set(link.objects.map(ref => JSON.stringify(ref))).size !== link.objects.length ||
+                        link.objects.some(ref => !layout.project.floors.some(floor => floor.id === ref.floorId &&
+                          isAtticPreset(floor.floorPreset ?? inferFloorPresetFromName(floor.name)) &&
+                          floor.entities.some(entity => entity.id === ref.objectId && entity.type === "rectangle" &&
+                            getAtticClassification(entity) === link.category)))) {
+                      throw new AuditRepositoryError("invalid_data", "New assembly references must identify existing category objects and ceiling assemblies.");
+                    }
+                  }
+                  snapshot.revision = revision.parse((current?.revision ?? 0) + 1);
+                  snapshot.updatedAt = new Date(Math.max(Date.now(), current ? Date.parse(current.updatedAt) + 1 : 0)).toISOString();
+                  store.put(snapshot);
+                  done(snapshot);
+                } catch (error) { fail(error); }
+              };
+            } catch (error) { fail(error); }
+          };
+        } catch (error) { fail(error); }
+      };
+    }, [AUDIT_LAYOUT_STORE, AUDIT_MEASUREMENT_STORE]);
   }
 
   close(): void {

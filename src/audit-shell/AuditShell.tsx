@@ -17,6 +17,7 @@ import { useSidebarPreference } from './useSidebarPreference'
 import { useJobSession } from './job-info/useJobSession'
 import { JobInformation } from './job-info/JobInformation'
 import type { FieldOwnershipResolver } from '../domain/audit/fieldOwnership'
+import { mapHref, parseLayoutReturn, RETURN_KEY } from '../layout/navigation'
 
 function subscribeToHash(onChange: () => void) {
   window.addEventListener('hashchange', onChange)
@@ -53,7 +54,7 @@ function SectionPlaceholder({ sectionId, jobId }: { sectionId: SectionId; jobId:
   const next = auditSections[index + 1]
   const previous = auditSections[index - 1]
   return <>
-    {sectionId === 'layout' ? <LayoutWorkspace /> : <>
+    {sectionId === 'layout' ? <LayoutWorkspace jobId={jobId} /> : <>
     <PreviewNote>This section is a placeholder. Audit fields, validation, and saving are not connected.</PreviewNote>
     <section className="audit-placeholder">
       <span className="audit-icon-tile audit-icon-tile-large"><Icon name={section.id} /></span>
@@ -106,6 +107,8 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
   const menuButton = useRef<HTMLButtonElement>(null)
   const [createdVersion, setCreatedVersion] = useState(0)
   const [creationState, setCreationState] = useState<'idle' | 'saving' | 'error' | 'saved'>('idle')
+  const [openingLayout, setOpeningLayout] = useState(false)
+  const [layoutError, setLayoutError] = useState<string | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const shell = useRef<HTMLDivElement>(null)
   const workspace = useRef<HTMLDivElement>(null)
@@ -114,11 +117,66 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
   const jobId = hasWorkspace ? route.jobId : 'preview'
   const activeJobId = hasWorkspace && jobId !== 'preview' ? jobId : null
   const onJobSaved = useCallback(() => setCreatedVersion((value) => value + 1), [])
-  const { session, snapshot, refresh: refreshJob, unsaved } = useJobSession(repository, activeJobId, hash, onJobSaved, resolveOwnership)
+  const { session, snapshot, refresh: refreshJob, unsaved, flushAll } = useJobSession(repository, activeJobId, hash, onJobSaved, resolveOwnership)
   const jobState = snapshot.read
+  const loadedJobId = snapshot.base?.id
+  const currentSection = route.page === 'section' ? route.section : undefined
   const editingJob = route.page === 'section' && route.section === 'job' && session !== null && snapshot.base !== null &&
     !(jobState.status === 'ready' && jobState.data === null && snapshot.dirty.length === 0)
   const attention = unsaved.find((value) => value !== session || !editingJob)
+  const openLayout = async () => {
+    if (openingLayout) return
+    if (!activeJobId || jobState.status !== 'ready' || !jobState.data || jobState.data.id !== activeJobId) {
+      setLayoutError('Load a valid audit job before opening Layout.')
+      return
+    }
+    setOpeningLayout(true)
+    setLayoutError(null)
+    try {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+      await flushAll()
+      const current = await repository.get(activeJobId)
+      if (!current) throw new Error('This job was deleted. No map was opened.')
+      if (window.location.hash !== hash) throw new Error('The audit location changed. Open Layout again from the current job.')
+      const context = parseLayoutReturn({
+        jobId: activeJobId, section: route.page === 'section' ? route.section : undefined,
+        subsection: session?.getSnapshot().section,
+        scrollTop: (editingJob ? document.querySelector('.audit-info-body') : workspace.current)?.scrollTop ?? 0,
+      })
+      sessionStorage.setItem(RETURN_KEY, JSON.stringify(context))
+      window.location.assign(mapHref(activeJobId))
+    } catch (error) {
+      setLayoutError(error instanceof Error ? error.message : 'Unable to save and open Layout. Your audit remains open.')
+      setOpeningLayout(false)
+    }
+  }
+
+  useEffect(() => {
+    if (openingLayout || !session || !loadedJobId || loadedJobId !== activeJobId) return
+    try {
+      const raw = sessionStorage.getItem(RETURN_KEY)
+      if (!raw) return
+      const context = parseLayoutReturn(JSON.parse(raw))
+      const section = currentSection
+      if (context.jobId !== activeJobId || context.section !== section) return
+      if (context.subsection) session.selectSection(context.subsection)
+      sessionStorage.removeItem(RETURN_KEY)
+      requestAnimationFrame(() => {
+        const panel = section === 'job' ? document.querySelector('.audit-info-body') : workspace.current
+        if (panel) panel.scrollTop = context.scrollTop
+      })
+    } catch (error) {
+      setLayoutError(error instanceof Error ? error.message : 'Unable to restore the prior audit position.')
+    }
+  }, [session, loadedJobId, activeJobId, currentSection, hash, openingLayout])
+
+  useEffect(() => {
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) { setOpeningLayout(false); refreshJob() }
+    }
+    window.addEventListener('pageshow', restored)
+    return () => window.removeEventListener('pageshow', restored)
+  }, [refreshJob])
 
   useEffect(() => {
     const query = window.matchMedia('(min-width: 601px)')
@@ -141,7 +199,15 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
   }, [hash, title, route.page])
 
   return <div className="audit-shell" ref={shell} data-job-workspace={hasWorkspace} data-sidebar-collapsed={sidebar.collapsed}
+    onClickCapture={(event) => {
+      const anchor = event.target instanceof Element ? event.target.closest('a') : null
+      if (activeJobId && anchor?.getAttribute('href') === workspaceHref(activeJobId, 'layout')) {
+        event.preventDefault()
+        void openLayout()
+      }
+    }}
     onKeyDown={(event) => {
+      if (openingLayout) { event.preventDefault(); return }
       if (event.key === 'Escape' && navigationOpen) {
         setNavigationOpen(false)
         menuButton.current?.focus()
@@ -167,7 +233,11 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
     {sidebar.error && <div className="audit-preference-notice" role="status">
       <span>{sidebar.error}</span><button className="audit-button audit-button-secondary" type="button" onClick={sidebar.dismissError}>Dismiss</button>
     </div>}
-    {hasWorkspace && <JobContext preview={jobId === 'preview'} state={jobState} />}
+    {hasWorkspace && <JobContext preview={jobId === 'preview'} state={jobState} onLayout={() => { void openLayout() }} openingLayout={openingLayout} />}
+    {layoutError && <div className="audit-draft-notice" role="alert">
+      <span>{layoutError}</span><button type="button" className="audit-button audit-button-secondary" onClick={() => setLayoutError(null)}>Dismiss</button>
+    </div>}
+    {openingLayout && <div role="status" className="audit-layout-transition">Saving audit changes and opening Layout...</div>}
     {attention && <div className="audit-draft-notice" role="status">
       <span>Job changes remain unsaved in this tab.</span>
       <a className="audit-button audit-button-secondary" href={workspaceHref(attention.id, 'job')}>Return to unsaved Job</a>
@@ -224,7 +294,7 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
         </div>
         <footer className="audit-footer" data-save-state={creationState}><span>HOME AUDIT</span><span role="status">{creationState === 'saving'
           ? 'Saving new job locally...' : creationState === 'error' ? 'New Job was not saved. Return to New Job to retry.'
-            : creationState === 'saved' ? 'New job saved locally. No map data was changed.' : 'Local jobs only. The map remains separate.'}</span></footer>
+            : creationState === 'saved' ? 'New job saved locally. No map data was changed.' : 'Local jobs and layouts. No cloud synchronization.'}</span></footer>
       </main>
     </div>
   </div>

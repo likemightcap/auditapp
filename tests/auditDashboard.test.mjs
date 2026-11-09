@@ -59,12 +59,22 @@ test('loading, error, missing, and preview contexts never present a loaded job',
   assert.ok(html.includes('No job record is selected.'))
 })
 
-test('Layout opens only a separate, unassociated map document and explains manual return/save', () => {
-  const html = render(LayoutWorkspace, {})
-  assert.match(html, /href="\.\/index\.html" target="_blank" rel="noopener noreferrer"/)
-  assert.match(html, /Map data is not linked to this job/)
-  assert.match(html, /Nothing transfers automatically/)
-  assert.match(html, /Save before closing/)
-  assert.match(html, /Return to this audit tab/)
+test('Layout uses the guarded job route and explains local saves without claiming measurement transfer', () => {
+  const html = render(LayoutWorkspace, { jobId: 'example-job' })
+  assert.match(html, /href="#\/jobs\/example-job\/layout"/)
+  assert.match(html, /Completed map edits save locally/)
+  assert.match(html, /do not populate Building or Envelope/)
+  assert.match(html, /Return To Job/)
+  assert.doesNotMatch(html, /target="_blank"/)
   assert.doesNotMatch(html, /<iframe|jobId=|postMessage|window\.opener/)
+  assert.doesNotMatch(render(LayoutWorkspace, { jobId: 'preview' }), /<a /)
+})
+
+test('persistent Layout shortcut is exposed only for a real loaded job', () => {
+  const job = createAuditJob()
+  const onLayout = () => {}
+  assert.match(render(JobContext, { preview: false, state: { status: 'ready', data: job }, onLayout }), /aria-label="Open job layout"/)
+  for (const state of [{ status: 'loading' }, { status: 'ready', data: null }]) {
+    assert.doesNotMatch(render(JobContext, { preview: false, state, onLayout }), /Open job layout/)
+  }
 })
