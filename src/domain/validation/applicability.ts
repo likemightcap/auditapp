@@ -73,6 +73,11 @@ export function collectObservations(job: AuditJob): AuditObservation[] {
     walk(job[key], key, `/${key}`, "job");
   }
   const buildingGate = (key: string): Applicability => {
+    if (key === "building.garageCapacity" || key === "building.garageArea") return when(valueOf(job.building.garagePresent));
+    if (key === "building.foundation.otherDescription") {
+      const share = valueOf(job.building.foundation.other);
+      return when(share === undefined ? undefined : share > 0);
+    }
     if (key.startsWith("building.solar.") && key !== "building.solar.present") return when(valueOf(job.building.solar.present));
     if (key.startsWith("building.pool.") && key !== "building.pool.present") {
       return combine(when(valueOf(job.building.pool.present)), key === "building.pool.fuel"

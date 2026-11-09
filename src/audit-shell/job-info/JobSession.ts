@@ -4,6 +4,7 @@ import { AuditRepositoryError, type AuditRepository } from '../../repositories/A
 import type { ReadState } from '../jobs/useAuditRead.ts'
 import { applyEdits, cellFrom, fieldById, jobFieldPresentation, type Cell, type Section } from './fields.ts'
 import { parseFieldOwnership, type FieldOwnershipContext, type FieldOwnershipResolver } from '../../domain/audit/fieldOwnership.ts'
+import type { BuildingSection } from '../building/fields.ts'
 
 export interface JobSnapshot {
   base: AuditJob | null
@@ -17,6 +18,7 @@ export interface JobSnapshot {
   reviewing: boolean
   saved: boolean
   section: Section
+  buildingSection: BuildingSection
   ownership: FieldOwnershipContext | null
   customFields: readonly string[]
 }
@@ -24,7 +26,7 @@ export interface JobSnapshot {
 export class JobSession {
   private snapshot: JobSnapshot = {
     base: null, read: { status: 'loading' }, cells: {}, dirty: [], errors: {},
-    saving: false, error: null, review: null, reviewing: false, saved: false, section: 'customer', ownership: null, customFields: [],
+    saving: false, error: null, review: null, reviewing: false, saved: false, section: 'customer', buildingSection: 'general', ownership: null, customFields: [],
   }
   private listeners = new Set<() => void>()
   private generations = new Map<string, number>()
@@ -86,7 +88,8 @@ export class JobSession {
   }
   cell(id: string): Cell {
     if (!this.snapshot.base) throw new Error('Cannot edit an unloaded job.')
-    return this.snapshot.cells[id] ?? cellFrom(fieldById(id).get(this.snapshot.base))
+    const field = fieldById(id)
+    return this.snapshot.cells[id] ?? cellFrom(field.get(this.snapshot.base), field)
   }
   edit(id: string, cell: Cell) {
     const field = fieldById(id)
@@ -118,6 +121,12 @@ export class JobSession {
   blur(id: string) { if (this.activeField === id) this.activeField = null; this.queue() }
   leave() { this.activeField = null; this.queue() }
   selectSection(section: Section) { this.leave(); this.publish({ section }) }
+  selectBuildingSection(buildingSection: BuildingSection) { this.leave(); this.publish({ buildingSection }) }
+  preview() {
+    if (!this.snapshot.base) throw new Error('Cannot preview an unloaded audit.')
+    return applyEdits(this.snapshot.base, Object.fromEntries(this.snapshot.dirty.map(id => [id, this.cell(id)])),
+      this.entityId, this.snapshot.ownership)
+  }
   setCustomEntry(id: string, custom: boolean) {
     if (!fieldById(id).presets) throw new Error('This field does not support preset entry.')
     const fields = new Set(this.snapshot.customFields)
@@ -141,7 +150,7 @@ export class JobSession {
       if (this.snapshot.error) throw this.snapshot.error
       await this.save()
       if (this.snapshot.error) throw this.snapshot.error
-      if (Object.keys(this.snapshot.errors).length) throw new Error('Correct the highlighted Job fields before opening Layout.')
+      if (Object.keys(this.snapshot.errors).length) throw new Error('Correct the highlighted audit fields before opening Layout.')
       if (!this.alive) throw new Error('Job editing session is no longer active.')
     } while (this.snapshot.dirty.length || this.snapshot.saving)
   }
@@ -165,7 +174,7 @@ export class JobSession {
       const acknowledged = { ...this.snapshot.cells }
       for (const id of keys) {
         if (versions.get(id) === this.generations.get(id)) {
-          acknowledged[id] = { ...cellFrom(fieldById(id).get(committed)), input: this.snapshot.cells[id].input }
+          acknowledged[id] = { ...cellFrom(fieldById(id).get(committed), fieldById(id)), input: this.snapshot.cells[id].input }
         }
       }
       this.publish({

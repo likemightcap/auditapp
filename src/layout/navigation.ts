@@ -6,10 +6,13 @@ import { record, text, number } from '../domain/audit/schema.ts'
 export const RETURN_KEY = 'audit-app-layout-return-v1'
 const subsections = ['customer', 'property', 'audit', 'program', 'bills', 'household', 'concerns', 'notes'] as const
 export type JobSubsection = typeof subsections[number]
+const buildingSubsections = ['general', 'configuration', 'foundation', 'systems'] as const
+export type BuildingSubsection = typeof buildingSubsections[number]
 export interface LayoutReturn {
   jobId: string
   section?: SectionId
   subsection?: JobSubsection
+  buildingSubsection?: BuildingSubsection
   scrollTop: number
 }
 export function parseMapRoute(hash: string): { mode: 'standalone' } | { mode: 'job'; jobId: string } | { mode: 'invalid' } {
@@ -30,9 +33,12 @@ export function parseLayoutReturn(value: unknown): LayoutReturn {
   if (route.page !== 'dashboard' && route.page !== 'section') throw new Error('Invalid internal return destination.')
   const subsection = data.subsection === undefined ? undefined : subsections.find((item) => item === data.subsection)
   if (data.subsection !== undefined && !subsection) throw new Error('Invalid Job subsection.')
+  const buildingSubsection = data.buildingSubsection === undefined ? undefined : buildingSubsections.find(item => item === data.buildingSubsection)
+  if (data.buildingSubsection !== undefined && (!buildingSubsection || section !== 'building')) throw new Error('Invalid Building subsection.')
   const scrollTop = number.parse(data.scrollTop)
   if (scrollTop < 0 || scrollTop > 10_000_000) throw new Error('Invalid return scroll position.')
-  return { jobId, ...(route.page === 'section' ? { section: route.section } : {}), subsection, scrollTop }
+  return { jobId, ...(route.page === 'section' ? { section: route.section } : {}), subsection,
+    ...(buildingSubsection ? { buildingSubsection } : {}), scrollTop }
 }
 export function returnHref(jobId: string, context: LayoutReturn | null) {
   return `./audit.html${workspaceHref(jobId, context?.jobId === jobId ? context.section : undefined)}`

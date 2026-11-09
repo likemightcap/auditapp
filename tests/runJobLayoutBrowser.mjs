@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { runBuildingBrowserChecks } from './helpers/buildingBrowserChecks.mjs'
 
 // Run against a disposable Chrome profile and the isolated Vite origin, never the review origin.
 const origin = 'http://127.0.0.1:5193'
@@ -74,15 +75,22 @@ async function viewport(width, height) {
 }
 const saved = () => wait(`document.querySelector('[aria-label="Layout: Saved locally. Save details"]') !== null`)
 const record = (id = 'phase5b-browser-a') => evaluate(`import('/tests/helpers/jobLayout.browser.ts').then(m=>m.readLayoutJob(${JSON.stringify(id)}))`)
-async function screenshot(name) {
-  if (!process.env.LAYOUT_SCREENSHOTS) return
+async function screenshot(name, directory = process.env.LAYOUT_SCREENSHOTS) {
+  if (!directory) return
   const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
-  await writeFile(join(process.env.LAYOUT_SCREENSHOTS, name), Buffer.from(data, 'base64'))
+  await writeFile(join(directory, name), Buffer.from(data, 'base64'))
 }
 
 try {
   await send('Runtime.enable'); await send('Page.enable')
   await viewport(1024, 768)
+  await navigate('audit.html', '.audit-shell')
+  // Development module URLs are not content-hashed; discard only this test origin's stale PWA cache.
+  await evaluate(`(async () => {
+    if(location.origin!=='http://127.0.0.1:5193')throw new Error('Unsafe test origin');
+    for(const registration of await navigator.serviceWorker.getRegistrations())await registration.unregister();
+    for(const key of await caches.keys())if(key.startsWith('audit-app-'))await caches.delete(key);
+  })()`)
   await navigate('audit.html', '.audit-shell')
   await evaluate(`import('/tests/helpers/jobLayout.browser.ts').then(m=>m.seedLayoutJobs())`)
   await navigate('audit.html#/jobs/phase5b-browser-a/job', '[data-subsection="property"]')
@@ -233,8 +241,9 @@ try {
   assert.equal(await evaluate(`document.body.textContent.includes('PRESET:')`), true)
   await navigate('audit.html', '.audit-shell')
   await evaluate(`import('/tests/helpers/jobLayout.browser.ts').then(m=>m.cleanupLayoutJobs())`)
+  const buildingChecks = await runBuildingBrowserChecks({ evaluate, wait, click, send, navigate, viewport, screenshot })
   assert.deepEqual(failures, [], 'Browser runtime exceptions')
-  console.log(JSON.stringify({ result: 'PASS', measurementCheck, mapChecks, auditChecks, checks: [
+  console.log(JSON.stringify({ result: 'PASS', measurementCheck, mapChecks, auditChecks, buildingChecks, checks: [
     'focused audit save', 'canonical read-only Job', 'pointer preview exclusion', 'committed rectangle autosave',
     'collapsed native Return', 'subsection restoration', 'browser Back/Forward', 'all eight active-job shortcut destinations',
     'focused keyboard fields', 'two-job isolation', 'missing/malformed context', 'standalone compatibility',

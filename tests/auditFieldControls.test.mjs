@@ -181,7 +181,7 @@ test('custom-entry UI state and values survive section changes but never create 
   const saved = await repository.get(job.id)
   assert.equal(saved.household.bathrooms.state, 'unanswered')
   assert.deepEqual(Object.keys(saved), Object.keys(job))
-  assert.equal(saved.schemaVersion, 1)
+  assert.equal(saved.schemaVersion, starter().schemaVersion)
   const reopened = new JobSession(job.id, repository, () => {})
   t.after(() => reopened.pause())
   await reopened.load()

@@ -1,5 +1,5 @@
 import type { FieldPresentation } from '../../domain/audit/fieldOwnership'
-import { chooseObservation, enterDate, enterText, formatPhoneForDisplay, hasObservation, observationStates, type InputCell } from './fieldInput'
+import { chooseObservation, convertPitchUnit, enterDate, enterText, formatPhoneForDisplay, hasObservation, observationStates, type InputCell } from './fieldInput'
 import { PresetWithCustomInput, SegmentedChoice, TelephoneInput } from './InputControls'
 import './field-controls.css'
 
@@ -13,6 +13,8 @@ export interface AuditFieldDefinition {
   numericMode?: 'numeric' | 'decimal'
   presets?: readonly { code: string; label: string }[]
   unit?: string
+  units?: readonly { code: string; label: string }[]
+  contextualStates?: readonly ('not_observed' | 'not_applicable')[]
 }
 export function AuditFieldInput({ field, cell, access, error, onChange, onFocus, onBlur, customMode = false, onCustomMode }: {
   field: AuditFieldDefinition
@@ -31,7 +33,7 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
   const stateLabel = observationStates.find(([state]) => state === cell.state)?.[1] ?? ''
   const choices = field.kind === 'boolean' ? [{ code: 'true', label: 'Yes' }, { code: 'false', label: 'No' }] : field.options
   const segmented = field.kind === 'boolean' || field.kind === 'option' && choices !== undefined && choices.length + (field.unknownChoice ? 1 : 0) <= 4
-  const allowUnknownToggle = access.editable && field.unknownChoice && !segmented && field.kind !== 'chips' &&
+  const allowUnknownToggle = access.editable && field.unknownChoice && !field.contextualStates?.length && !segmented && field.kind !== 'chips' &&
     field.kind !== 'option' && !(field.kind === 'number' && field.presets)
   const descriptionId = [error && `${id}-error`, access.caption && `${id}-source`, observation && `${id}-observation`].filter(Boolean).join(' ') || undefined
   const displayValue = observation ? `${stateLabel}${cell.reason ? `: ${cell.reason}` : ''}` :
@@ -66,7 +68,8 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
         <option value="unanswered">Choose...</option>
         {choices?.map(({ code, label }) => <option key={code} value={`value:${code}`}>{label}</option>)}
         {(field.unknownChoice || cell.state === 'unknown') && <option value="unknown">Unknown</option>}
-        {observation && cell.state !== 'unknown' && <option value={cell.state}>{stateLabel}</option>}
+        {field.contextualStates?.map(state => <option key={state} value={state}>{observationStates.find(([code]) => code === state)?.[1]}</option>)}
+        {observation && cell.state !== 'unknown' && !field.contextualStates?.some(state => state === cell.state) && <option value={cell.state}>{stateLabel}</option>}
       </select> : field.kind === 'chips' ? <>
         <div id={id} className="audit-concern-chips" role="group" aria-label={field.label}>
           {field.options?.map(({ code, label }) => {
@@ -84,6 +87,7 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
       </> : field.kind === 'number' && field.presets ? <PresetWithCustomInput
         id={id} label={field.label} cell={cell} presets={field.presets} inputProps={textProps}
         unknownChoice={field.unknownChoice}
+        contextualStates={field.contextualStates}
         customMode={customMode} onCustomMode={(custom) => {
           if (!onCustomMode) throw new Error('Preset fields require a custom-entry state handler.')
           onCustomMode(custom)
@@ -102,6 +106,22 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
       </button>
     </div>}
     {field.unit && <span className="audit-input-unit">{field.unit}</span>}
+    {field.units && <label className="audit-measurement-unit">Units
+      <select aria-label={`${field.label}: units`} disabled={!access.editable} value={cell.unit ?? field.units[0]?.code}
+        onChange={event => onChange(convertPitchUnit(cell, event.target.value), true)}>
+        {field.units.map(unit => <option key={unit.code} value={unit.code}>{unit.label}</option>)}
+      </select>
+    </label>}
+    {access.editable && field.contextualStates?.length && !segmented && field.kind !== 'option' && !field.presets ? <select
+      className="audit-field-observation" aria-label={`${field.label}: observation`}
+      value={observation ? cell.state : 'value'} onChange={event => onChange(chooseObservation(cell, event.target.value === 'value' ? 'unanswered' : event.target.value), true)}>
+      <option value="value">Enter a value</option>
+      {field.unknownChoice && <option value="unknown">Unknown</option>}
+      {field.contextualStates.map(state => <option key={state} value={state}>{observationStates.find(([code]) => code === state)?.[1]}</option>)}
+    </select> : null}
+    {cell.measurementKind && cell.measurementKind !== 'exact' && <p className="audit-info-hint">
+      Saved {cell.measurementKind}. Entering a number replaces it with an exact value.
+    </p>}
     {observation && <p className="audit-observation-note" id={`${id}-observation`}>
       {stateLabel}{cell.reason ? `: ${cell.reason}` : ''}{access.editable ? '. Retained until you enter a value or change this observation.' : ''}
     </p>}

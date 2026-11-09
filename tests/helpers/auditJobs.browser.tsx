@@ -16,4 +16,5 @@ if (new URLSearchParams(location.search).has('dashboard-fixture')) {
 }
 const simulated = new URLSearchParams(location.search).has('ownership-fixture')
 createRoot(root).render(<StrictMode><AuditShell repository={testRepository}
-  resolveOwnership={simulated ? simulatedServiceTitanOwnership : undefined} /></StrictMode>)
+  resolveOwnership={simulated ? job => simulatedServiceTitanOwnership(job,
+    new URLSearchParams(location.search).has('building-ownership-fixture')) : undefined} /></StrictMode>)

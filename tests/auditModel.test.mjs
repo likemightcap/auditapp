@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  auditJobSchema, createAuditJob, parseAuditJob, hvacSchema, waterHeaterSchema, distributionSchema,
+  AUDIT_SCHEMA_VERSION, auditJobSchema, createAuditJob, parseAuditJob, hvacSchema, waterHeaterSchema, distributionSchema,
   ceilingSchema, atticSchema, atticEntranceSchema, wallSchema, windowSchema, doorSchema, floorSchema,
   foundationSchema, loadGroupSchema, improvementSchema, ventilationSchema, cazSchema, safetySchema,
   utilitySchema, thermostatSchema, insulationSchema,
@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 
 test("new audits have stable unique IDs, schema/revision and no invented observed values or external IDs", () => {
   const job = createAuditJob();
-  assert.equal(job.schemaVersion, 1);
+  assert.equal(job.schemaVersion, AUDIT_SCHEMA_VERSION);
   assert.equal(job.revision, 0);
   assert.equal(job.status, "draft");
   assert.equal(job.createdAt, job.updatedAt);
@@ -87,7 +87,7 @@ test("measurements preserve units, estimate/range distinctions and provenance wi
 
 test("runtime decoding rejects malformed, missing, extra, nonfinite and future data without mutating input", () => {
   const cases = [
-    (job) => { job.schemaVersion = 2; },
+    (job) => { job.schemaVersion = AUDIT_SCHEMA_VERSION + 1; },
     (job) => { job.household.occupants = answered(NaN); },
     (job) => { job.building.yearBuilt = answered(Infinity); },
     (job) => { delete job.property; },

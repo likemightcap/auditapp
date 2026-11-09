@@ -2,6 +2,7 @@ import { IndexedDbAuditRepository } from '../../src/repositories/IndexedDbAuditR
 import { AuditRepositoryError } from '../../src/repositories/AuditRepository'
 import type { AuditRepository, RepositoryErrorCode } from '../../src/repositories/AuditRepository'
 import type { AuditJob } from '../../src/domain/audit/model'
+import type { MeasurementRepository } from '../../src/measurements/model'
 
 export const databaseName = 'audit-app-audit-records-test-phase2-browser'
 export const repository = new IndexedDbAuditRepository({ databaseName })
@@ -23,7 +24,7 @@ export const controls: {
   attemptIds: string[]
 } = { createError: null, listError: null, getError: null, saveError: null, holdSave: false, releaseSave: null, saves: 0, getReplacementId: null, gets: [], holdCreate: false, releaseCreate: null, holdGetId: null, releaseGet: null, creates: 0, attemptIds: [] }
 
-export const testRepository: AuditRepository = {
+export const testRepository: AuditRepository & MeasurementRepository = {
   async create(job: AuditJob) {
     controls.creates++
     controls.attemptIds.push(job.id)
@@ -48,6 +49,8 @@ export const testRepository: AuditRepository = {
     return repository.save(job)
   },
   delete: (id, revision) => repository.delete(id, revision),
+  getMeasurementContext: id => repository.getMeasurementContext(id),
+  saveMeasurementSettings: (id, expected, settings) => repository.saveMeasurementSettings(id, expected, settings),
   close: () => repository.close(),
 }
 

@@ -12,6 +12,13 @@ const approvedMapSeams = new Set([
   'src/main.tsx', 'src/App.tsx', 'src/state/EditorContext.tsx',
   'src/components/Workspace.tsx', 'src/components/LeftToolbar.tsx', 'src/components/LevelModal.tsx',
 ])
+const phase5Checkpoint = 'aecb279'
+const frozenIntegration = execFileSync('git', ['ls-tree', '-r', '--name-only', phase5Checkpoint, '--', 'src/layout', 'src/measurements'],
+  { encoding: 'utf8' }).trim().split('\n').filter(file => file !== 'src/layout/navigation.ts')
+for (const file of [...approvedMapSeams, ...frozenIntegration]) {
+  assert.deepEqual(await readFile(new URL(`../${file}`, import.meta.url)), execFileSync('git', ['show', `${phase5Checkpoint}:${file}`]),
+    `Phase 6 changed protected map integration or measurement contracts: ${file}`)
+}
 const protectedFiles = execFileSync('git', ['ls-tree', '-r', '--name-only', baseline, '--', 'src', 'public', 'assets', 'index.html', 'vite.config.ts'], { encoding: 'utf8' })
   .trim().split('\n').filter((file) => !/^src\/(audit-shell|domain|repositories)\//.test(file) && !approvedMapSeams.has(file))
 for (const file of protectedFiles) {

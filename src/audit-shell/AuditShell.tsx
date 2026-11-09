@@ -16,6 +16,7 @@ import { LayoutWorkspace } from './LayoutWorkspace'
 import { useSidebarPreference } from './useSidebarPreference'
 import { useJobSession } from './job-info/useJobSession'
 import { JobInformation } from './job-info/JobInformation'
+import { BuildingInformation } from './building/BuildingInformation'
 import type { FieldOwnershipResolver } from '../domain/audit/fieldOwnership'
 import { mapHref, parseLayoutReturn, RETURN_KEY } from '../layout/navigation'
 
@@ -123,7 +124,10 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
   const currentSection = route.page === 'section' ? route.section : undefined
   const editingJob = route.page === 'section' && route.section === 'job' && session !== null && snapshot.base !== null &&
     !(jobState.status === 'ready' && jobState.data === null && snapshot.dirty.length === 0)
-  const attention = unsaved.find((value) => value !== session || !editingJob)
+  const editingBuilding = route.page === 'section' && route.section === 'building' && session !== null && snapshot.base !== null &&
+    !(jobState.status === 'ready' && jobState.data === null && snapshot.dirty.length === 0)
+  const editingForm = editingJob || editingBuilding
+  const attention = unsaved.find((value) => value !== session || !editingForm)
   const openLayout = async () => {
     if (openingLayout) return
     if (!activeJobId || jobState.status !== 'ready' || !jobState.data || jobState.data.id !== activeJobId) {
@@ -141,7 +145,8 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
       const context = parseLayoutReturn({
         jobId: activeJobId, section: route.page === 'section' ? route.section : undefined,
         subsection: session?.getSnapshot().section,
-        scrollTop: (editingJob ? document.querySelector('.audit-info-body') : workspace.current)?.scrollTop ?? 0,
+        buildingSubsection: editingBuilding ? session?.getSnapshot().buildingSection : undefined,
+        scrollTop: (editingForm ? document.querySelector('.audit-info-body') : workspace.current)?.scrollTop ?? 0,
       })
       sessionStorage.setItem(RETURN_KEY, JSON.stringify(context))
       window.location.assign(mapHref(activeJobId))
@@ -160,9 +165,10 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
       const section = currentSection
       if (context.jobId !== activeJobId || context.section !== section) return
       if (context.subsection) session.selectSection(context.subsection)
+      if (context.buildingSubsection) session.selectBuildingSection(context.buildingSubsection)
       sessionStorage.removeItem(RETURN_KEY)
       requestAnimationFrame(() => {
-        const panel = section === 'job' ? document.querySelector('.audit-info-body') : workspace.current
+        const panel = section === 'job' || section === 'building' ? document.querySelector('.audit-info-body') : workspace.current
         if (panel) panel.scrollTop = context.scrollTop
       })
     } catch (error) {
@@ -239,8 +245,9 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
     </div>}
     {openingLayout && <div role="status" className="audit-layout-transition">Saving audit changes and opening Layout...</div>}
     {attention && <div className="audit-draft-notice" role="status">
-      <span>Job changes remain unsaved in this tab.</span>
-      <a className="audit-button audit-button-secondary" href={workspaceHref(attention.id, 'job')}>Return to unsaved Job</a>
+      <span>Audit changes remain unsaved in this tab.</span>
+      <a className="audit-button audit-button-secondary" href={workspaceHref(attention.id,
+        attention.getSnapshot().dirty.some(id => id.startsWith('/building/')) ? 'building' : 'job')}>Return to unsaved edits</a>
     </div>}
     <div className="audit-shell-body">
       {hasWorkspace && <aside id="audit-navigation" className={`audit-sidebar${navigationOpen ? ' audit-sidebar-open' : ''}`}>
@@ -285,11 +292,12 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
           {route.page === 'section' && <a className="audit-button audit-button-secondary" href={workspaceHref(jobId)}>
             <Icon name="dashboard" />Dashboard</a>}
         </div>
-        <div ref={workspace} className={`audit-workspace ${route.page === 'new' || route.page === 'recent' || editingJob ? 'audit-workspace-panel' : 'audit-scroll-region'}`}
+        <div ref={workspace} className={`audit-workspace ${route.page === 'new' || route.page === 'recent' || editingForm ? 'audit-workspace-panel' : 'audit-scroll-region'}`}
           role="region" aria-label={`${title} content`} tabIndex={0}>
           <NewJob repository={repository} hidden={route.page !== 'new'} onCreated={() => setCreatedVersion((value) => value + 1)}
             onSaveState={setCreationState} />
           {editingJob && session ? <JobInformation key={session.id} session={session} snapshot={snapshot} /> :
+            editingBuilding && session ? <BuildingInformation key={session.id} session={session} snapshot={snapshot} repository={repository} /> :
             <RouteContent recordsVersion={createdVersion} route={route} repository={repository} jobState={jobState} onRetry={refreshJob} />}
         </div>
         <footer className="audit-footer" data-save-state={creationState}><span>HOME AUDIT</span><span role="status">{creationState === 'saving'

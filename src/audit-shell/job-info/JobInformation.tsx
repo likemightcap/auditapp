@@ -1,39 +1,17 @@
 import { useRef } from 'react'
-import { AuditRepositoryError } from '../../repositories/AuditRepository'
-import { fieldText, storageMessage } from '../jobs/jobDetails'
+import { fieldText } from '../jobs/jobDetails'
 import { JobSession, type JobSnapshot } from './JobSession'
-import { cellFrom, contactFor, describeCell, fieldById, jobFields, jobFieldPresentation, namedContact, sections, type JobField } from './fields'
-import { AuditFieldInput } from '../fields/AuditFieldInput'
+import { contactFor, jobFields, jobFieldPresentation, namedContact, sections } from './fields'
+import { FieldEditor, SessionMessages, SessionSaveBar } from '../fields/SessionControls'
 import { SubsectionNavigation } from '../SubsectionNavigation'
 import './job-information.css'
-
-function FieldEditor({ field, session, snapshot }: { field: JobField; session: JobSession; snapshot: JobSnapshot }) {
-  if (!snapshot.base) throw new Error('Cannot present an unloaded field.')
-  const access = jobFieldPresentation(snapshot.base, field, snapshot.ownership)
-  const pendingManaged = !access.editable && snapshot.dirty.includes(field.id)
-  return <>
-    <AuditFieldInput field={field} cell={access.editable ? session.cell(field.id) : cellFrom(field.get(snapshot.base))}
-    access={access} error={snapshot.errors[field.id]}
-    customMode={snapshot.customFields.includes(field.id)} onCustomMode={(custom) => session.setCustomEntry(field.id, custom)}
-    onFocus={() => session.focus(field.id)} onBlur={() => session.blur(field.id)}
-    onChange={(cell, queue) => { session.edit(field.id, cell); if (queue) session.queue() }} />
-    {pendingManaged && <div className="audit-managed-draft audit-info-field-wide" role="status">
-      <p>Unsaved local draft for {field.label}: {describeCell(session.cell(field.id))}</p>
-      <p>This field is now managed. The draft has not replaced its saved value.</p>
-      <button type="button" className="audit-button audit-button-secondary" disabled={snapshot.saving}
-        onClick={() => session.acceptManagedValue(field.id)}>Discard this draft and use managed value</button>
-    </div>}
-  </>
-}
 
 export function JobInformation({ session, snapshot }: { session: JobSession; snapshot: JobSnapshot }) {
   const sectionIndex = sections.findIndex(({ id }) => id === snapshot.section)
   const body = useRef<HTMLDivElement>(null)
   const section = sections[sectionIndex]
   const base = snapshot.base
-  const review = snapshot.review
   if (!base) throw new Error('Job Information needs a loaded record.')
-  const conflict = snapshot.error instanceof AuditRepositoryError && snapshot.error.code === 'conflict'
   const program = session.cell('/program/code')
   const concerns = session.cell('/concerns')
   const otherConcern = concerns.state === 'answered' && Array.isArray(concerns.input) && concerns.input.includes('other')
@@ -53,31 +31,7 @@ export function JobInformation({ session, snapshot }: { session: JobSession; sna
       onSelect={(id) => selectSection(sections.findIndex((item) => item.id === id))} />
     <div ref={body} id="audit-job-subsection" className="audit-info-body audit-scroll-region" role="tabpanel"
       aria-labelledby={`audit-job-subsection-tab-${section.id}`} tabIndex={0}>
-      {snapshot.read.status === 'error' && <div className="audit-storage-notice" role="alert">
-        <p>{storageMessage(snapshot.read.error)} Your draft remains below.</p>
-        <button type="button" className="audit-button audit-button-secondary" onClick={() => { void session.load() }}>Retry load</button>
-      </div>}
-      {snapshot.error !== null && <div className="audit-save-error" role="alert">
-        <p>{conflict ? 'Another tab saved a newer version. Your edits are retained. Review differences before applying them.' : storageMessage(snapshot.error)}</p>
-        {conflict && <button className="audit-button audit-button-secondary" type="button" disabled={snapshot.reviewing}
-          onClick={() => { void session.reviewLatest() }}>{snapshot.reviewing ? 'Loading latest...' : 'Review latest version'}</button>}
-      </div>}
-      {review && <section className="audit-conflict-review" aria-label="Review newer record">
-        <h2>Review changes before saving</h2>
-        <p>Applying your edits will replace the fields below in the reviewed version. Other fields remain unchanged.</p>
-        <dl>{snapshot.dirty.map((id) => <div key={id}>
-          <dt>{fieldById(id).label}</dt>
-          <dd><strong>Latest:</strong> {describeCell(cellFrom(fieldById(id).get(review)))}</dd>
-          <dd><strong>Your edit:</strong> {describeCell(session.cell(id))}</dd>
-        </div>)}</dl>
-        <button type="button" className="audit-button" disabled={snapshot.saving}
-          onClick={() => { void session.applyReviewed() }}>Apply my edits to reviewed version</button>
-      </section>}
-      {Object.keys(snapshot.errors).length > 0 && <div className="audit-info-validation" role="alert">
-        <p>These fields need attention before changes can be saved:</p>
-        {Object.keys(snapshot.errors).map((id) => <button key={id} type="button" className="audit-button audit-button-secondary"
-          onClick={() => selectSection(sections.findIndex((section) => section.id === fieldById(id).section))}>{fieldById(id).label}</button>)}
-      </div>}
+      <SessionMessages session={session} snapshot={snapshot} module="job" />
       <h2>{section.label}</h2>
       {sourceCaptions.length > 0 && <aside className="audit-source-summary" aria-label="Field sources">
         {sourceCaptions.map((caption) => <p key={caption}>{caption}</p>)}
@@ -107,12 +61,6 @@ export function JobInformation({ session, snapshot }: { session: JobSession; sna
           {extraContacts.map((contact) => <p key={contact.id}>{fieldText(contact.name)} - {fieldText(contact.kind)}: {fieldText(contact.value)}</p>)}
         </details>}
     </div>
-    <div className="audit-info-savebar" role="status" data-save-state={snapshot.saving ? 'saving' : snapshot.error ? 'error' : Object.keys(snapshot.errors).length ? 'invalid' : snapshot.dirty.length ? 'dirty' : snapshot.saved ? 'saved' : 'loaded'}>
-      <span>{snapshot.saving ? 'Saving...' : snapshot.error ? 'Save failed. Edits retained in this tab.' :
-        Object.keys(snapshot.errors).length ? 'Not saved. Correct the highlighted fields.' :
-          snapshot.dirty.length ? 'Unsaved changes. Text saves after leaving the field.' : snapshot.saved ? 'Saved locally.' : 'Local record loaded.'}</span>
-      <button className="audit-button" type="button" disabled={snapshot.saving || conflict}
-        onClick={() => { session.leave(); void (snapshot.error ? session.retry() : session.save()) }}>{snapshot.error ? 'Retry save' : 'Save now'}</button>
-    </div>
+    <SessionSaveBar session={session} snapshot={snapshot} />
   </section>
 }

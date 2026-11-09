@@ -203,7 +203,7 @@ test('ownership arriving during conflict recovery cannot overwrite the newly man
   assert.deepEqual(await repository.get(job.id), saved)
 })
 
-test('existing schema-v1 records load and round trip without migration, guessed ownership or field loss', async (t) => {
+test('current records load and round trip without guessed ownership or field loss', async (t) => {
   const { repository, job } = await setup(t)
   job.customer.owners[0].name = { state: 'not_observed', reason: 'Legacy observation' }
   job.property.city = { state: 'unknown', reason: 'Legacy reason' }
@@ -212,7 +212,7 @@ test('existing schema-v1 records load and round trip without migration, guessed 
   const before = JSON.stringify(old)
   const loaded = await repository.get(job.id)
   assert.equal(JSON.stringify(loaded), before)
-  assert.equal(loaded.schemaVersion, 1)
+  assert.equal(loaded.schemaVersion, old.schemaVersion)
   assert.deepEqual(parseAuditJob(loaded), old)
   const session = new JobSession(job.id, repository, () => {})
   t.after(() => session.pause())

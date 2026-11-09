@@ -5,7 +5,7 @@ import type { FieldOwnershipResolver } from '../../domain/audit/fieldOwnership'
 
 const empty: JobSnapshot = {
   base: null, read: { status: 'ready', data: null }, cells: {}, dirty: [], errors: {},
-  saving: false, error: null, review: null, reviewing: false, saved: false, section: 'customer', ownership: null, customFields: [],
+  saving: false, error: null, review: null, reviewing: false, saved: false, section: 'customer', buildingSection: 'general', ownership: null, customFields: [],
 }
 const subscribeEmpty = () => () => {}
 const getEmpty = () => empty

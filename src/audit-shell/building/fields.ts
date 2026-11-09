@@ -1,0 +1,89 @@
+import type { AuditJob } from '../../domain/audit/model.ts'
+import * as f from '../../domain/audit/fields.ts'
+import * as s from '../../domain/audit/schema.ts'
+import { catalogs as c, catalogSchema, type Option } from '../../domain/options/catalogs.ts'
+import { buildingInputPresets } from '../../domain/options/inputPresets.ts'
+import { binding, type BoundField, type FieldValue } from '../fields/bindings.ts'
+import type { SubsectionTab } from '../SubsectionNavigation'
+
+export type BuildingSection = 'general' | 'configuration' | 'foundation' | 'systems'
+export const buildingSections: readonly (SubsectionTab<BuildingSection> & { label: string })[] = [
+  { id: 'general', navLabel: 'General', label: 'General building', icon: 'building' },
+  { id: 'configuration', navLabel: 'Configuration', label: 'Home configuration', icon: 'home' },
+  { id: 'foundation', navLabel: 'Foundation', label: 'Foundation distribution', icon: 'envelope' },
+  { id: 'systems', navLabel: 'Systems', label: 'Property systems', icon: 'hvac-dhw' },
+]
+export type BuildingField = BoundField<BuildingSection>
+function field<T extends FieldValue>(
+  id: string, label: string, section: BuildingSection, kind: BuildingField['kind'], schema: s.Schema<f.Field<T>>,
+  get: (job: AuditJob) => f.Field<T>, set: (job: AuditJob, value: f.Field<T>) => void,
+  options?: readonly Option[],
+): BuildingField {
+  return { ...binding(id, label, section, kind, schema, get, set, options, 'building'), unknownChoice: true,
+    contextualStates: kind === 'boolean' ? undefined : ['not_observed', 'not_applicable'] }
+}
+const numberField = (key: 'yearBuilt' | 'floorsAboveGrade' | 'garageCapacity', label: string, section: BuildingSection): BuildingField =>
+  field(`/building/${key}`, label, section, 'number', f.numberField,
+    job => job.building[key], (job, value) => { job.building[key] = value })
+export const buildingFields: readonly BuildingField[] = [
+  { ...field('/building/conditionedArea', 'Conditioned area', 'general', 'number', f.field(f.area),
+    job => job.building.conditionedArea, (job, value) => { job.building.conditionedArea = value }), measurementUnit: 'sq_ft', unit: 'sq ft' },
+  { ...numberField('yearBuilt', 'Year built', 'general'), numericMode: 'numeric' },
+  ...(['averageWallHeight', 'houseLength', 'houseWidth'] as const).map((key, index): BuildingField => ({
+    ...field(`/building/${key}`, ['Average wall height', 'House length', 'House width'][index], 'general', 'number', f.field(f.length),
+      job => job.building[key], (job, value) => { job.building[key] = value }),
+    measurementUnit: 'ft', unit: 'ft', presets: key === 'averageWallHeight' ? buildingInputPresets.wallHeight : undefined,
+  })),
+  { ...numberField('floorsAboveGrade', 'Floors above grade', 'general'), presets: buildingInputPresets.floorsAboveGrade },
+  field('/building/includesBasement', 'Conditioned area includes basement', 'general', 'boolean', f.booleanField,
+    job => job.building.includesBasement, (job, value) => { job.building.includesBasement = value }),
+  field('/building/homeType', 'Home type', 'configuration', 'option', f.field(catalogSchema(c.homeTypes)),
+    job => job.building.homeType, (job, value) => { job.building.homeType = value }, c.homeTypes),
+  ...(['left', 'right', 'front', 'rear'] as const).map((key): BuildingField => ({
+    ...field(`/building/sharedWalls/${key}`, `${key[0].toUpperCase()}${key.slice(1)} shared wall`, 'configuration', 'number', f.numberField,
+      job => job.building.sharedWalls[key], (job, value) => { job.building.sharedWalls[key] = value }), unit: '%',
+  })),
+  field('/building/orientation', 'Front orientation', 'configuration', 'option', f.field(catalogSchema(c.orientations)),
+    job => job.building.orientation, (job, value) => { job.building.orientation = value }, c.orientations),
+  field('/building/floorAboveUnconditioned', 'Floor above garage / cantilever', 'configuration', 'option', f.field(catalogSchema(c.unconditionedFloorLocations)),
+    job => job.building.floorAboveUnconditioned, (job, value) => { job.building.floorAboveUnconditioned = value }, c.unconditionedFloorLocations),
+  field('/building/garagePresent', 'Garage present', 'configuration', 'boolean', f.booleanField,
+    job => job.building.garagePresent, (job, value) => { job.building.garagePresent = value }),
+  { ...numberField('garageCapacity', 'Garage capacity', 'configuration'), unit: 'cars', presets: buildingInputPresets.garageCapacity },
+  { ...field('/building/garageArea', 'Garage area', 'configuration', 'number', f.field(f.area),
+    job => job.building.garageArea, (job, value) => { job.building.garageArea = value }), measurementUnit: 'sq_ft', unit: 'sq ft' },
+  ...(['basement', 'crawlspace', 'slab', 'frame_floor', 'other'] as const).map((key, index): BuildingField => ({
+    ...field(`/building/foundation/${key}`, ['Basement', 'Crawlspace', 'Slab', 'Frame floor / manufactured', 'Other'][index],
+      'foundation', 'number', f.numberField, job => job.building.foundation[key], (job, value) => { job.building.foundation[key] = value }), unit: '%',
+  })),
+  field('/building/foundation/otherDescription', 'Other foundation description', 'foundation', 'text', f.textField,
+    job => job.building.foundation.otherDescription, (job, value) => { job.building.foundation.otherDescription = value }),
+  field('/building/foundation/complete', 'Distribution fully accounted for', 'foundation', 'boolean', f.booleanField,
+    job => job.building.foundation.complete, (job, value) => { job.building.foundation.complete = value }),
+  field('/building/pool/present', 'Swimming pool', 'systems', 'boolean', f.booleanField,
+    job => job.building.pool.present, (job, value) => { job.building.pool.present = value }),
+  field('/building/pool/heated', 'Heated pool', 'systems', 'boolean', f.booleanField,
+    job => job.building.pool.heated, (job, value) => { job.building.pool.heated = value }),
+  field('/building/pool/fuel', 'Pool heating fuel', 'systems', 'option', f.field(catalogSchema(c.fuels)),
+    job => job.building.pool.fuel, (job, value) => { job.building.pool.fuel = value }, c.fuels),
+  field('/building/electricallyHeatedHotTub', 'Electrically heated hot tub', 'systems', 'boolean', f.booleanField,
+    job => job.building.electricallyHeatedHotTub, (job, value) => { job.building.electricallyHeatedHotTub = value }),
+  field('/building/solar/present', 'Existing solar PV', 'systems', 'boolean', f.booleanField,
+    job => job.building.solar.present, (job, value) => { job.building.solar.present = value }),
+  ...(['installedYear', 'panelCount'] as const).map((key): BuildingField => ({
+    ...field(`/building/solar/${key}`, key === 'installedYear' ? 'Solar installation year' : 'Solar panel count', 'systems', 'number', f.numberField,
+      job => job.building.solar[key], (job, value) => { job.building.solar[key] = value }), numericMode: 'numeric',
+  })),
+  { ...field('/building/solar/size', 'Solar system size', 'systems', 'number', f.field(f.measurement(['kw'])),
+    job => job.building.solar.size, (job, value) => { job.building.solar.size = value }), measurementUnit: 'kw', unit: 'kW' },
+  field('/building/solar/orientation', 'Solar orientation', 'systems', 'option', f.field(catalogSchema(c.orientations)),
+    job => job.building.solar.orientation, (job, value) => { job.building.solar.orientation = value }, c.orientations),
+  { ...field('/building/solar/pitch', 'Solar roof slope / pitch', 'systems', 'number', f.field(f.measurement(['degrees', 'rise_per_12'])),
+    job => job.building.solar.pitch, (job, value) => { job.building.solar.pitch = value }),
+    measurementUnit: 'degrees', units: [{ code: 'degrees', label: 'Degrees' }, { code: 'rise_per_12', label: 'Rise per 12' }] },
+  field('/building/cooking/fuel', 'Cooking / oven fuel', 'systems', 'option', f.field(catalogSchema(c.fuels)),
+    job => job.building.cooking.fuel, (job, value) => { job.building.cooking.fuel = value }, c.fuels),
+  field('/building/cooking/suspectedFuelLeak', 'Fuel leak observed / suspected', 'systems', 'boolean', f.booleanField,
+    job => job.building.cooking.suspectedFuelLeak, (job, value) => { job.building.cooking.suspectedFuelLeak = value }),
+]
+export const sharedHouseholdIds = ['/household/occupants', '/household/bedrooms', '/household/bathrooms'] as const

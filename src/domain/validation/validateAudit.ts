@@ -73,6 +73,10 @@ export function validateAudit(input: AuditJob, observations?: readonly AuditObse
       if (key === "household.bathrooms" && !Number.isInteger(numeric * 2)) {
         add("bathroom_increment", module, path, "Use whole or half-bath increments.", entityId);
       }
+      if (["building.yearBuilt", "building.solar.installedYear"].includes(key) &&
+          (numeric < 1000 || numeric > new Date().getFullYear())) {
+        add("building_year", module, path, `Enter a year from 1000 through ${new Date().getFullYear()}, or select Unknown.`, entityId);
+      }
     }
     if (value && typeof value === "object" && "kind" in value && "unit" in value) {
       const bounds = "lower" in value && "upper" in value ? [value.lower, value.upper] : [numeric];
@@ -82,6 +86,10 @@ export function validateAudit(input: AuditJob, observations?: readonly AuditObse
       if ((value.unit === "percent" || key.endsWith(".shgc")) &&
           bounds.some((bound) => typeof bound === "number" && bound > (key.endsWith(".shgc") ? 1 : 100))) {
         add("measurement_range", module, path, key.endsWith(".shgc") ? "SHGC must be between 0 and 1." : "Percentage must not exceed 100.", entityId);
+      }
+      if (key === "building.solar.pitch" && value.unit === "degrees" &&
+          bounds.some(bound => typeof bound === "number" && bound > 90)) {
+        add("solar_pitch", module, path, "Solar roof slope must be between 0 and 90 degrees.", entityId);
       }
     }
   }

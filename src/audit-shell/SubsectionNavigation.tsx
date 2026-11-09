@@ -8,16 +8,17 @@ export interface SubsectionTab<Id extends string> {
   icon: IconName
 }
 
-export function SubsectionNavigation<Id extends string>({ items, selected, onSelect, panelId }: {
+export function SubsectionNavigation<Id extends string>({ items, selected, onSelect, panelId, label = 'Job information subsections' }: {
   items: readonly SubsectionTab<Id>[]
   selected: Id
   onSelect: (id: Id) => void
   panelId: string
+  label?: string
 }) {
   const strip = useRef<HTMLDivElement>(null)
   if (!items.some(({ id }) => id === selected)) throw new Error('Unknown subsection.')
   return <nav className="audit-subsection-navigation is-stacked" aria-label="Subsection navigation">
-    <div ref={strip} className="audit-subsection-strip" role="tablist" aria-label="Job information subsections"
+    <div ref={strip} className="audit-subsection-strip" role="tablist" aria-label={label}
       aria-orientation="horizontal">
       {items.map((item, position) => <button key={item.id} type="button" role="tab" id={`${panelId}-tab-${item.id}`}
         data-subsection={item.id} aria-selected={selected === item.id} aria-controls={panelId}

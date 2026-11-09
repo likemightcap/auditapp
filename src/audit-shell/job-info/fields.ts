@@ -1,17 +1,16 @@
 import { parseAuditJob, type AuditJob } from '../../domain/audit/model.ts'
 import * as f from '../../domain/audit/fields.ts'
 import * as s from '../../domain/audit/schema.ts'
-import { catalogs, catalogSchema, type Option } from '../../domain/options/catalogs.ts'
+import { catalogs, catalogSchema } from '../../domain/options/catalogs.ts'
 import { validateAudit } from '../../domain/validation/validateAudit.ts'
 import { ownershipFor, parseFieldOwnership, presentField, type FieldOwnershipContext } from '../../domain/audit/fieldOwnership.ts'
-import type { AuditFieldDefinition } from '../fields/AuditFieldInput'
+import { binding, type BoundField, type BindingContext as Context, type FieldValue as Value } from '../fields/bindings.ts'
+import { buildingFields } from '../building/fields.ts'
 import type { SubsectionTab } from '../SubsectionNavigation'
 import { isNumericInput, type InputCell } from '../fields/fieldInput.ts'
 import { jobInputPresets } from '../../domain/options/inputPresets.ts'
 
-type Value = string | number | boolean | string[]
 export type Cell = InputCell
-type Context = { id: (slot: string) => string; provenance: f.Provenance }
 export type Section = 'customer' | 'property' | 'audit' | 'program' | 'bills' | 'household' | 'concerns' | 'notes'
 export const sections: readonly (SubsectionTab<Section> & { label: string })[] = [
   { id: 'customer', label: 'Customer information', navLabel: 'Customer', icon: 'users' },
@@ -23,23 +22,7 @@ export const sections: readonly (SubsectionTab<Section> & { label: string })[] =
   { id: 'concerns', label: 'Customer concerns', navLabel: 'Concerns', icon: 'message' },
   { id: 'notes', label: 'Optional notes', navLabel: 'Notes', icon: 'notebook' },
 ]
-export interface JobField extends AuditFieldDefinition {
-  section: Section
-  get: (job: AuditJob) => f.Field<Value>
-  set: (job: AuditJob, value: unknown, context: Context) => void
-}
-
-function binding<T extends Value>(
-  id: string, label: string, section: Section, kind: JobField['kind'], schema: s.Schema<f.Field<T>>,
-  get: (job: AuditJob) => f.Field<T>, set: (job: AuditJob, value: f.Field<T>, context: Context) => void,
-  options?: readonly Option[],
-): JobField {
-  return {
-    id, label, section, kind, get, set: (job, value, context) => set(job, schema.parse(value), context), options,
-    observationOptions: section === 'household' || section === 'bills' || section === 'concerns',
-    unknownChoice: section === 'bills' || section === 'household' || section === 'concerns' || kind === 'boolean',
-  }
-}
+export type JobField = BoundField<Section>
 const unanswered = (): f.Field<string> => ({ state: 'unanswered' })
 function owner(index: number, label: string): JobField {
   return binding(`owner-${index}`, label, 'customer', 'text', f.textField,
@@ -121,23 +104,29 @@ export const jobFields: readonly JobField[] = [
       'notes', 'notes', f.textField, (job) => job.notes[key], (job, value) => { job.notes[key] = value })),
 ]
 
-export function cellFrom(field: f.Field<Value>): Cell {
+export function cellFrom(field: f.Field<Value>, definition?: BoundField): Cell {
+  const measurement = field.state === 'answered' && typeof field.value === 'object' && !Array.isArray(field.value) ? field.value : null
+  const inFeet = measurement?.unit === 'in' && definition?.measurementUnit === 'ft'
+  const factor = inFeet ? 1 / 12 : 1
   return {
     state: field.state,
-    input: field.state === 'answered' ? Array.isArray(field.value) ? [...field.value] : String(field.value) : '',
+    input: measurement ? measurement.kind === 'range' ? `${measurement.lower * factor} to ${measurement.upper * factor}` : String(measurement.value * factor) :
+      field.state === 'answered' ? Array.isArray(field.value) ? [...field.value] : String(field.value) : '',
     reason: 'reason' in field ? field.reason : '',
+    ...(measurement ? { unit: inFeet ? 'ft' : measurement.unit, measurementKind: measurement.kind } :
+      definition?.measurementUnit ? { unit: definition.measurementUnit } : {}),
   }
 }
 export function describeCell(cell: Cell): string {
   if (cell.state !== 'answered') return `${cell.state.replaceAll('_', ' ')}${cell.reason ? `: ${cell.reason}` : ''}`
   return Array.isArray(cell.input) ? cell.input.join(', ') || 'None selected' : cell.input || 'Empty value'
 }
-export function fieldById(id: string): JobField {
-  const field = jobFields.find((item) => item.id === id)
-  if (!field) throw new Error(`Unknown Job field: ${id}`)
+export function fieldById(id: string): BoundField {
+  const field = jobFields.find((item) => item.id === id) ?? buildingFields.find((item) => item.id === id)
+  if (!field) throw new Error(`Unknown audit field: ${id}`)
   return field
 }
-export function jobFieldKey(job: AuditJob, field: JobField): string | null {
+export function jobFieldKey(job: AuditJob, field: BoundField): string | null {
   if (field.id.startsWith('/')) return field.id
   const ownerIndex = field.id === 'owner-0' ? 0 : field.id === 'owner-1' ? 1 : null
   if (ownerIndex !== null) {
@@ -148,7 +137,7 @@ export function jobFieldKey(job: AuditJob, field: JobField): string | null {
     contactFor(job, field.kind === 'tel' ? 'phone' : 'email', field.id.endsWith('-primary'))
   return contact ? `/customer/contacts/${encodeURIComponent(contact.id)}/${field.id === 'additional-contact' ? 'name' : 'value'}` : null
 }
-export function jobFieldPresentation(job: AuditJob, field: JobField, ownership: FieldOwnershipContext | null) {
+export function jobFieldPresentation(job: AuditJob, field: BoundField, ownership: FieldOwnershipContext | null) {
   return presentField(field.get(job), ownershipFor(ownership, jobFieldKey(job, field)), ownership?.mode === 'simulation')
 }
 export function applyEdits(base: AuditJob, cells: Readonly<Record<string, Cell>>, id: Context['id'], ownership: FieldOwnershipContext | null = null) {
@@ -161,6 +150,10 @@ export function applyEdits(base: AuditJob, cells: Readonly<Record<string, Cell>>
     try {
       if (cell.inputIssue === 'incomplete_date') {
         errors[key] = 'Choose a complete calendar date or clear the date.'
+        continue
+      }
+      if (cell.inputIssue === 'unit_conversion') {
+        errors[key] = 'Enter a finite exact pitch below 90 degrees before converting units.'
         continue
       }
       const access = jobFieldPresentation(base, field, verifiedOwnership)
@@ -184,7 +177,9 @@ export function applyEdits(base: AuditJob, cells: Readonly<Record<string, Cell>>
           if (field.kind === 'boolean' && input !== 'true' && input !== 'false') {
             throw new s.AuditDataError(key, 'Choose Yes or No.')
           }
-          value = f.answered(field.kind === 'number' ? Number(input) : field.kind === 'boolean' ? input === 'true' : input, provenance)
+          value = f.answered(field.kind === 'number'
+            ? field.measurementUnit ? { kind: 'exact', value: Number(input), unit: cell.unit ?? field.measurementUnit } : Number(input)
+            : field.kind === 'boolean' ? input === 'true' : input, provenance)
         }
       }
       field.set(job, value, { id, provenance })
@@ -194,7 +189,12 @@ export function applyEdits(base: AuditJob, cells: Readonly<Record<string, Cell>>
     }
   }
   for (const issue of validateAudit(job)) {
-    if (issue.module === 'job' && issue.severity === 'error' && jobFields.some((field) => field.id === issue.path)) errors[issue.path] = issue.message
+    if (issue.severity !== 'error') continue
+    if (issue.module === 'job' && jobFields.some(field => field.id === issue.path)) errors[issue.path] = issue.message
+    if (issue.module === 'building' && Object.keys(cells).some(key => key.startsWith('/building/'))) {
+      if (buildingFields.some(field => field.id === issue.path)) errors[issue.path] = issue.message
+      if (issue.path === '/building/foundation') errors['/building/foundation/complete'] = issue.message
+    }
   }
   return { job, errors }
 }

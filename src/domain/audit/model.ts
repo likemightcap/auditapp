@@ -2,7 +2,7 @@ import * as s from "./schema.ts";
 import * as f from "./fields.ts";
 import { catalogs as c, catalogSchema, ductLeakageAssumptions } from "../options/catalogs.ts";
 
-export const AUDIT_SCHEMA_VERSION = 1;
+export const AUDIT_SCHEMA_VERSION = 2;
 const t = f.textField;
 const n = f.numberField;
 const b = f.booleanField;
@@ -204,7 +204,7 @@ export const auditJobSchema = s.object({
       complete: b, basement: n, crawlspace: n, slab: n, frame_floor: n, other: n, otherDescription: t,
     }),
     floorAboveUnconditioned: option(c.unconditionedFloorLocations),
-    garageCapacity: n, garageArea: measured(f.area),
+    garagePresent: b, garageCapacity: n, garageArea: measured(f.area),
     pool: s.object({ present: b, heated: b, fuel: option(c.fuels) }),
     electricallyHeatedHotTub: b,
     solar: s.object({

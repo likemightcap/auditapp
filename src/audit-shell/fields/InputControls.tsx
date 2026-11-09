@@ -26,9 +26,10 @@ export function SegmentedChoice({ id, label, value, choices, describedBy, invali
   </div>
 }
 
-export function PresetWithCustomInput({ id, label, cell, presets, unknownChoice = false, customMode, onCustomMode, onChange, inputProps }: {
+export function PresetWithCustomInput({ id, label, cell, presets, unknownChoice = false, contextualStates, customMode, onCustomMode, onChange, inputProps }: {
   id: string; label: string; cell: InputCell; presets: readonly { code: string; label: string }[]
   unknownChoice?: boolean
+  contextualStates?: readonly ('not_observed' | 'not_applicable')[]
   customMode: boolean; onCustomMode: (custom: boolean) => void
   onChange: (cell: InputCell, immediate: boolean) => void
   inputProps: InputHTMLAttributes<HTMLInputElement>
@@ -52,8 +53,10 @@ export function PresetWithCustomInput({ id, label, cell, presets, unknownChoice 
       <option value="unanswered">Choose...</option>
       {presets.map(({ code, label }) => <option key={code} value={`preset:${code}`}>{label}</option>)}
       {unknownChoice && <option value="unknown">Unknown</option>}
+      {contextualStates?.map(state => <option key={state} value={state}>{state === 'not_observed' ? 'Not observed' : 'Not applicable'}</option>)}
       <option value="custom">Other / Exact</option>
-      {hasObservation(cell) && cell.state !== 'unknown' && <option value={cell.state}>{cell.state.replaceAll('_', ' ')}</option>}
+      {hasObservation(cell) && cell.state !== 'unknown' && !contextualStates?.some(state => state === cell.state) &&
+        <option value={cell.state}>{cell.state.replaceAll('_', ' ')}</option>}
     </select>
     {custom && <input {...inputProps} ref={input} id={`${id}-exact`} aria-label={`${label}: exact value`} type="text"
       onChange={(event) => { onCustomMode(true); inputProps.onChange?.(event) }} />}

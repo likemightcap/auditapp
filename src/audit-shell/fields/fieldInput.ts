@@ -4,7 +4,9 @@ export type InputCell = {
   state: Field<unknown>['state']
   input: string | string[]
   reason: string
-  inputIssue?: 'incomplete_date'
+  inputIssue?: 'incomplete_date' | 'unit_conversion'
+  unit?: string
+  measurementKind?: 'exact' | 'estimate' | 'range'
 }
 export const observationStates = [
   ['unanswered', 'Not entered'], ['unknown', 'Unknown'],
@@ -14,13 +16,26 @@ export const hasObservation = (cell: InputCell) => !['answered', 'unanswered'].i
 
 export function enterText(cell: InputCell, input: string): InputCell {
   if (input.trim() === '' && hasObservation(cell)) return { ...cell, input }
-  return { state: input.trim() === '' ? 'unanswered' : 'answered', input, reason: '' }
+  return { state: input.trim() === '' ? 'unanswered' : 'answered', input, reason: '', ...(cell.unit ? { unit: cell.unit } : {}) }
 }
 
 export function chooseObservation(cell: InputCell, state: string): InputCell {
   const option = observationStates.find(([code]) => code === state)
   if (!option) throw new Error('Unknown observation state.')
-  return { state: option[0], input: '', reason: state === cell.state ? cell.reason : '' }
+  return { state: option[0], input: '', reason: state === cell.state ? cell.reason : '', ...(cell.unit ? { unit: cell.unit } : {}) }
+}
+
+export function convertPitchUnit(cell: InputCell, unit: string): InputCell {
+  if (!['degrees', 'rise_per_12'].includes(unit)) throw new Error('Unsupported pitch unit.')
+  if (cell.state !== 'answered') return { ...cell, unit }
+  if (typeof cell.input !== 'string' || !isNumericInput(cell.input) || Number(cell.input) < 0 ||
+      cell.measurementKind === 'range' || cell.unit === 'degrees' && Number(cell.input) >= 90) {
+    return { ...cell, inputIssue: 'unit_conversion' }
+  }
+  const value = Number(cell.input)
+  const converted = cell.unit === unit ? value : unit === 'degrees' ? Math.atan(value / 12) * 180 / Math.PI : Math.tan(value * Math.PI / 180) * 12
+  if (!Number.isFinite(converted)) return { ...cell, inputIssue: 'unit_conversion' }
+  return { ...enterText(cell, String(Number(converted.toPrecision(12)))), unit }
 }
 
 export function enterDate(cell: InputCell, value: string, badInput: boolean): InputCell {

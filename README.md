@@ -14,7 +14,7 @@ Run all map and audit tests with `npm test`, and the audit-only strict TypeScrip
 checks with `npm run test:audit:types`. IndexedDB tests use a development-only
 `fake-indexeddb` dependency and share contract cases with native browser tests.
 
-## Audit application preview (Phase 5C)
+## Audit application preview (Phase 6)
 
 Run `npm run dev`, then open **`/audit.html`** on the displayed local URL.
 The original map stays at **`/`** (or `/index.html`).
@@ -32,15 +32,23 @@ The persistent **Layout** shortcut opens the map in the same tab, in a separate
 document with a validated internal job ID. Completed edits autosave locally;
 **Return To Job** flushes saves and restores the previous audit section/subsection.
 Opening the original map directly still uses standalone manual JSON Save/Load.
-Completion remains **Not configured**; the
-other audit modules and review workflow are still placeholders.
-Phase 5C provides a saved-layout measurement bridge for those future forms:
+BUILDING now provides General, Configuration, Foundation, and Systems subsections
+using the same controls and autosave session as JOB. Its conditioned area reads
+the current saved Home Layout measurement; an intentional manual override takes
+precedence until **Use Layout Value** is selected. Occupants, bedrooms, and
+bathrooms are shared with JOB, not copied. The approved independent **Garage
+present** field uses a compatible audit-record v1-to-v2 migration; the IndexedDB
+database remains version 3.
+Completion remains **Not configured**; Envelope, HVAC, Testing, and review
+workflows are still placeholders.
+Phase 5C provides the saved-layout measurement bridge:
 authoritative conditioned area, provenance, attic Flat/Slope/Vault unions,
-contained-storage deductions, and independent auditor overrides. It adds no
-Building or Envelope form UI. The database is now version 3; existing jobs and
+contained-storage deductions, and independent auditor overrides. Building is
+its first active form consumer; attic insulation UI is not implemented. Existing jobs and
 layouts are preserved, with a separate store for attic overrides and assembly
 links. Measurements are derived from saved revisions on read, not cached copies
 written over audit observations.
+See [Phase 6 Building fields, shared data, migration, validation, and verification](./docs/phase-6-building-information.md).
 See [Phase 5C measurement contract, geometry rules, overrides, and unresolved cases](./docs/phase-5c-measurement-bridge.md).
 See [Phase 5B storage, navigation, recovery, tests, and future measurement bridge](./docs/phase-5b-job-layout.md).
 See [Phase 5 fields, autosave, recovery, and verification](./docs/phase-5-job-information.md).

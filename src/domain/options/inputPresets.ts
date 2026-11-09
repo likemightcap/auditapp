@@ -12,3 +12,8 @@ export const jobInputPresets = Object.freeze({
   bedrooms: numericPresets([0, 1, 2, 3, 4, 5, 6]),
   bathrooms: numericPresets([1, 1.5, 2, 2.5, 3, 3.5, 4]),
 })
+export const buildingInputPresets = Object.freeze({
+  wallHeight: numericPresets([8, 9, 10]),
+  floorsAboveGrade: numericPresets([1, 1.5, 2, 2.5, 3]),
+  garageCapacity: numericPresets([0, 1, 2, 3, 4]),
+})
