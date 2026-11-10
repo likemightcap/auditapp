@@ -46,10 +46,10 @@ export async function readJobMeasurements(repository: MeasurementRepository, job
   const source = map?.source ?? null
   const assemblies = preferences.assemblyLinks.map(link => {
     const assembly = job.envelope.ceilings.find(ceiling => ceiling.id === link.ceilingId) ?? null
-    const objects = link.objects.map(ref => map?.attic.objects.find(object =>
+    const objects = link.objects.map(ref => (link.category === 'KNEE WALL' ? map?.kneeWall.objects : map?.attic.objects)?.find(object =>
       object.reference.floorId === ref.floorId && object.reference.objectId === ref.objectId) ?? null)
     const status = !assembly || !map || link.layoutId !== map.source.layoutId ||
-      objects.some(object => !object || object.classification !== link.category)
+      objects.some(object => !object || (link.category !== 'KNEE WALL' && (!('classification' in object) || object.classification !== link.category)))
       ? 'reference_missing_or_changed' : link.layoutRevision !== map.source.layoutRevision ? 'layout_changed' : 'current'
     return { link, assembly, objects, status }
   })
@@ -62,6 +62,10 @@ export async function readJobMeasurements(repository: MeasurementRepository, job
       FLAT: resolveArea(map?.attic.netFlatArea ?? null, preferences.overrides.FLAT, source),
       SLOPE: resolveArea(map?.attic.slopeArea ?? null, preferences.overrides.SLOPE, source),
       VAULT: resolveArea(map?.attic.vaultArea ?? null, preferences.overrides.VAULT, source),
+    },
+    kneeWall: {
+      surfaceArea: resolveArea(map?.kneeWall.surfaceArea ?? null, preferences.overrides['KNEE WALL'], source),
+      objects: map?.kneeWall.objects ?? [],
     },
     assemblies,
   }

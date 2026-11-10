@@ -9,7 +9,7 @@ import { parseLayoutDocument, parseLayoutProject, type LayoutDocument, type Layo
 import type { Project } from "../types";
 import { inferFloorPresetFromName, isAtticPreset } from "../constants/floors.ts";
 import {
-  getAtticClassification, measurementSettingsSchema, type MeasurementContext, type MeasurementRepository,
+  decodeMeasurementSettings, getAtticClassification, getKneeWallSubtype, measurementSettingsSchema, type MeasurementContext, type MeasurementRepository,
   type MeasurementSettings, type MeasurementSettingsInput,
 } from "../measurements/model.ts";
 
@@ -345,7 +345,7 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
               const stored = tx.objectStore(AUDIT_MEASUREMENT_STORE).get(jobId);
               stored.onsuccess = () => {
                 try {
-                  const settings = stored.result === undefined ? null : measurementSettingsSchema.parse(stored.result);
+                  const settings = stored.result === undefined ? null : decodeMeasurementSettings(stored.result);
                   if (settings && settings.jobId !== jobId) throw new AuditRepositoryError("invalid_data", "Measurement ownership is inconsistent.");
                   done({ job, layout, settings });
                 } catch (error) { fail(error); }
@@ -361,7 +361,7 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
     let snapshot: MeasurementSettings;
     try {
       if (expectedRevision !== null) revision.parse(expectedRevision);
-      snapshot = measurementSettingsSchema.parse({ ...settings, schemaVersion: 1, jobId,
+      snapshot = measurementSettingsSchema.parse({ ...settings, schemaVersion: 2, jobId,
         revision: expectedRevision ?? 0, updatedAt: new Date().toISOString() });
       if (new Set(snapshot.assemblyLinks.map(link => link.ceilingId)).size !== snapshot.assemblyLinks.length) {
         throw new AuditRepositoryError("invalid_data", "Each ceiling assembly must have one geometry link containing its source objects.");
@@ -382,7 +382,7 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
               const stored = store.get(jobId);
               stored.onsuccess = () => {
                 try {
-                  const current = stored.result === undefined ? null : measurementSettingsSchema.parse(stored.result);
+                  const current = stored.result === undefined ? null : decodeMeasurementSettings(stored.result);
                   if (current ? current.revision !== expectedRevision : expectedRevision !== null) {
                     throw new AuditRepositoryError("conflict", "Measurement overrides changed elsewhere. Reload before saving.");
                   }
@@ -399,9 +399,10 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
                     if (!job.envelope.ceilings.some(ceiling => ceiling.id === link.ceilingId) || !link.objects.length ||
                         new Set(link.objects.map(ref => JSON.stringify(ref))).size !== link.objects.length ||
                         link.objects.some(ref => !layout.project.floors.some(floor => floor.id === ref.floorId &&
-                          isAtticPreset(floor.floorPreset ?? inferFloorPresetFromName(floor.name)) &&
                           floor.entities.some(entity => entity.id === ref.objectId && entity.type === "rectangle" &&
-                            getAtticClassification(entity) === link.category)))) {
+                            (link.category === "KNEE WALL" ? getKneeWallSubtype(entity) !== null :
+                              isAtticPreset(floor.floorPreset ?? inferFloorPresetFromName(floor.name)) &&
+                              getAtticClassification(entity) === link.category))))) {
                       throw new AuditRepositoryError("invalid_data", "New assembly references must identify existing category objects and ceiling assemblies.");
                     }
                   }
@@ -425,7 +426,7 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
       snapshot = parseAuditJob(job);
       if (expectedSettingsRevision !== null) revision.parse(expectedSettingsRevision);
       preferences = measurementSettingsSchema.parse({
-        ...settings, schemaVersion: 1, jobId: job.id, revision: expectedSettingsRevision ?? 0,
+        ...settings, schemaVersion: 2, jobId: job.id, revision: expectedSettingsRevision ?? 0,
         updatedAt: new Date().toISOString(),
       });
       if (new Set(preferences.assemblyLinks.map(link => link.ceilingId)).size !== preferences.assemblyLinks.length) {
@@ -451,14 +452,15 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
               const settingsRequest = measurements.get(snapshot.id);
               settingsRequest.onsuccess = () => {
                 try {
-                  const stored = settingsRequest.result === undefined ? null : measurementSettingsSchema.parse(settingsRequest.result);
+                  const stored = settingsRequest.result === undefined ? null : decodeMeasurementSettings(settingsRequest.result);
                   if (stored ? stored.revision !== expectedSettingsRevision : expectedSettingsRevision !== null) {
                     throw new AuditRepositoryError("conflict", "Attic measurements changed elsewhere. Review before saving.");
                   }
                   for (const link of preferences.assemblyLinks) {
                     if (!layout || link.layoutId !== layout.id || link.layoutRevision > layout.revision ||
                         !snapshot.envelope.ceilings.some(ceiling => ceiling.id === link.ceilingId &&
-                          valueOf(ceiling.type) === ({ FLAT: 'flat', SLOPE: 'sloped', VAULT: 'vaulted' } as const)[link.category])) {
+                          valueOf(ceiling.type) === ({ FLAT: 'flat', SLOPE: 'sloped',
+                            'KNEE WALL': 'knee_wall', VAULT: 'vaulted' } as const)[link.category])) {
                       throw new AuditRepositoryError("invalid_data", "Assembly link does not belong to this audit and attic category.");
                     }
                     const previous = stored?.assemblyLinks.find(item => item.ceilingId === link.ceilingId);
@@ -466,9 +468,10 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
                     if (link.layoutRevision !== layout.revision || link.objects.length === 0 ||
                         new Set(link.objects.map(ref => JSON.stringify(ref))).size !== link.objects.length ||
                         link.objects.some(ref => !layout.project.floors.some(floor => floor.id === ref.floorId &&
-                          isAtticPreset(floor.floorPreset ?? inferFloorPresetFromName(floor.name)) &&
                           floor.entities.some(entity => entity.id === ref.objectId && entity.type === "rectangle" &&
-                            getAtticClassification(entity) === link.category)))) {
+                            (link.category === "KNEE WALL" ? getKneeWallSubtype(entity) !== null :
+                              isAtticPreset(floor.floorPreset ?? inferFloorPresetFromName(floor.name)) &&
+                              getAtticClassification(entity) === link.category))))) {
                       throw new AuditRepositoryError("invalid_data", "New geometry links must reference current mapped attic objects.");
                     }
                   }

@@ -5,8 +5,8 @@ import { catalogs } from '../../domain/options/catalogs.ts'
 import type { AtticCategory, MapMeasurements, MeasurementSettingsInput, ObjectReference } from '../../measurements/model.ts'
 import { resolveArea } from '../../measurements/MeasurementBridge.ts'
 
-export const atticCategories = ['FLAT', 'SLOPE', 'VAULT'] as const
-const ceilingTypes = { FLAT: 'flat', SLOPE: 'sloped', VAULT: 'vaulted' } as const
+export const atticCategories = ['FLAT', 'SLOPE', 'KNEE WALL', 'VAULT'] as const
+const ceilingTypes = { FLAT: 'flat', SLOPE: 'sloped', 'KNEE WALL': 'knee_wall', VAULT: 'vaulted' } as const
 export const thicknessPresets = ['0', '3.5', '5.5', '6', '8', '10', '12', '14', '16'] as const
 export const rValuePresets = ['0', '11', '13', '15', '19', '21', '30', '38', '49', '60'] as const
 export const spacingPresets = ['12', '16', '19.2', '24'] as const
@@ -38,7 +38,8 @@ export function createAtticEntrance(job: AuditJob) {
 }
 
 export function atticArea(map: MapMeasurements | null, settings: MeasurementSettingsInput | null, category: AtticCategory) {
-  const metric = map && { FLAT: map.attic.netFlatArea, SLOPE: map.attic.slopeArea, VAULT: map.attic.vaultArea }[category]
+  const metric = map && { FLAT: map.attic.netFlatArea, SLOPE: map.attic.slopeArea,
+    'KNEE WALL': map.kneeWall.surfaceArea, VAULT: map.attic.vaultArea }[category]
   return resolveArea(metric ?? null, settings?.overrides[category] ?? { state: 'unanswered' }, map?.source ?? null)
 }
 
@@ -64,8 +65,9 @@ export function atticCoverage(job: AuditJob, category: AtticCategory, total: num
 }
 
 export function availableAtticObjects(map: MapMeasurements | null, category: AtticCategory): ObjectReference[] {
-  return map?.attic.objects.filter(item => item.classification === category && item.area.status === 'valid')
-    .map(item => item.reference) ?? []
+  return category === 'KNEE WALL' ? map?.kneeWall.objects.map(item => item.reference) ?? [] :
+    map?.attic.objects.filter(item => item.classification === category && item.area.status === 'valid')
+      .map(item => item.reference) ?? []
 }
 
 export const insulationOptions = catalogs.insulationTypes

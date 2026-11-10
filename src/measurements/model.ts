@@ -6,12 +6,22 @@ import type { MapEntity } from '../types'
 import type { ProjectDetailsReport } from '../utils/calculations.ts'
 import type { BuildingMeasurements } from './BuildingMeasurements.ts'
 
-export const atticCategorySchema = s.choice(['FLAT', 'SLOPE', 'VAULT'])
+export const atticCategorySchema = s.choice(['FLAT', 'SLOPE', 'VAULT', 'KNEE WALL'])
 export type AtticCategory = s.Infer<typeof atticCategorySchema>
-export type AtticClassification = AtticCategory | 'STORAGE SPACE' | 'UNCLASSIFIED'
+export type AtticSurfaceCategory = Exclude<AtticCategory, 'KNEE WALL'>
+export type AtticClassification = AtticSurfaceCategory | 'STORAGE SPACE' | 'UNCLASSIFIED'
 export function getAtticClassification(entity: MapEntity): AtticClassification {
   const label = entity.label.trim().toUpperCase()
   return label === 'FLAT' || label === 'SLOPE' || label === 'VAULT' || label === 'STORAGE SPACE' ? label : 'UNCLASSIFIED'
+}
+export type KneeWallSubtype = 'FLAT' | 'VERTICAL' | 'UNCLASSIFIED'
+export function getKneeWallSubtype(entity: MapEntity): KneeWallSubtype | null {
+  if (entity.type !== 'rectangle') return null
+  const label = entity.label.trim().toUpperCase().replace(/\s+/g, ' ')
+  if (label === 'KNEEWALL' || label === 'KNEE WALL') return 'UNCLASSIFIED'
+  if (label === 'KNEEWALL FLAT' || label === 'KNEE WALL FLAT') return 'FLAT'
+  if (label === 'KNEEWALL VERTICAL' || label === 'KNEE WALL VERTICAL') return 'VERTICAL'
+  return null
 }
 export const areaOverrideSchema = f.field(s.refined(f.area,
   value => value.kind === 'range' ? value.lower >= 0 : value.value >= 0,
@@ -20,19 +30,38 @@ export type AreaField = s.Infer<typeof areaOverrideSchema>
 export type AreaValue = s.Infer<typeof f.area>
 export const objectReferenceSchema = s.object({ floorId: s.identifier, objectId: s.identifier })
 export type ObjectReference = s.Infer<typeof objectReferenceSchema>
-export const measurementSettingsSchema = s.object({
-  schemaVersion: s.literal(1), jobId: s.identifier, revision: s.revision, updatedAt: s.timestamp,
-  overrides: s.object({ FLAT: areaOverrideSchema, SLOPE: areaOverrideSchema, VAULT: areaOverrideSchema }),
-  assemblyLinks: s.array(s.object({
+const assemblyLinksSchema = s.array(s.object({
     ceilingId: s.identifier, category: atticCategorySchema,
     layoutId: s.identifier, layoutRevision: s.refined(s.revision, value => value > 0, 'Expected a saved layout revision'),
     objects: s.array(objectReferenceSchema),
-  })),
+  }))
+const legacyMeasurementSettingsSchema = s.object({
+  schemaVersion: s.literal(1), jobId: s.identifier, revision: s.revision, updatedAt: s.timestamp,
+  overrides: s.object({ FLAT: areaOverrideSchema, SLOPE: areaOverrideSchema, VAULT: areaOverrideSchema }),
+  assemblyLinks: assemblyLinksSchema,
+})
+export const measurementSettingsSchema = s.object({
+  schemaVersion: s.literal(2), jobId: s.identifier, revision: s.revision, updatedAt: s.timestamp,
+  overrides: s.object({
+    FLAT: areaOverrideSchema, SLOPE: areaOverrideSchema, VAULT: areaOverrideSchema,
+    'KNEE WALL': areaOverrideSchema,
+  }),
+  assemblyLinks: assemblyLinksSchema,
 })
 export type MeasurementSettings = s.Infer<typeof measurementSettingsSchema>
 export type MeasurementSettingsInput = Pick<MeasurementSettings, 'overrides' | 'assemblyLinks'>
+export function decodeMeasurementSettings(value: unknown): MeasurementSettings {
+  const record = s.record(value, 'measurementSettings')
+  if (record.schemaVersion === 2) return measurementSettingsSchema.parse(value)
+  const previous = legacyMeasurementSettingsSchema.parse(value)
+  return measurementSettingsSchema.parse({
+    ...previous, schemaVersion: 2,
+    overrides: { ...previous.overrides, 'KNEE WALL': { state: 'unanswered' } },
+  })
+}
 export function createMeasurementSettings(): MeasurementSettingsInput {
-  return { overrides: { FLAT: { state: 'unanswered' }, SLOPE: { state: 'unanswered' }, VAULT: { state: 'unanswered' } }, assemblyLinks: [] }
+  return { overrides: { FLAT: { state: 'unanswered' }, SLOPE: { state: 'unanswered' },
+    VAULT: { state: 'unanswered' }, 'KNEE WALL': { state: 'unanswered' } }, assemblyLinks: [] }
 }
 
 export interface MeasurementProvenance {
@@ -53,10 +82,17 @@ export interface MapMeasurement {
 }
 export interface MeasurementIssue {
   code: 'invalid_dimensions' | 'rotated_attic_object' | 'unclassified_attic_object' |
-    'category_overlap' | 'partial_storage_overlap' | 'storage_outside_flat'
+    'category_overlap' | 'partial_storage_overlap' | 'storage_outside_flat' |
+    'knee_wall_surface_unknown'
   severity: 'review' | 'information'
   message: string
   objects: ObjectReference[]
+}
+export interface KneeWallObjectMeasurement {
+  reference: ObjectReference
+  subtype: KneeWallSubtype
+  geometry: MapEntity
+  surfaceArea: MapMeasurement
 }
 export interface AtticObjectMeasurement {
   reference: ObjectReference
@@ -89,6 +125,10 @@ export interface MapMeasurements {
     vaultArea: MapMeasurement
     objects: AtticObjectMeasurement[]
     storageRelationships: StorageRelationship[]
+  }
+  kneeWall: {
+    surfaceArea: MapMeasurement
+    objects: KneeWallObjectMeasurement[]
   }
   mapReport: ProjectDetailsReport
   issues: MeasurementIssue[]

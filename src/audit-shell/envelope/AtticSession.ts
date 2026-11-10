@@ -1,6 +1,7 @@
 import { parseAuditJob, type AuditJob } from '../../domain/audit/model.ts'
 import { AuditRepositoryError } from '../../repositories/AuditRepository.ts'
 import { extractMapMeasurements } from '../../measurements/MapDataAdapter.ts'
+import type { LayoutDocument } from '../../layout/layoutDocument.ts'
 import { createMeasurementSettings, type AtticRepository, type MapMeasurements, type MeasurementSettings, type MeasurementSettingsInput } from '../../measurements/model.ts'
 
 export interface AtticSnapshot {
@@ -8,6 +9,7 @@ export interface AtticSnapshot {
   job: AuditJob | null
   settings: MeasurementSettings | null
   map: MapMeasurements | null
+  layout: LayoutDocument | null
   draft: AuditJob | null
   preferences: MeasurementSettingsInput
   dirty: boolean
@@ -23,13 +25,14 @@ type PendingText = { value: string; commit: (value: string) => void }
 
 export class AtticSession {
   private snapshot: AtticSnapshot = {
-    status: 'loading', job: null, settings: null, map: null, draft: null, preferences: createMeasurementSettings(),
+    status: 'loading', job: null, settings: null, map: null, layout: null, draft: null, preferences: createMeasurementSettings(),
     dirty: false, saving: false, saved: false, error: null, readError: null, review: null, inputs: {}, errors: {},
   }
   private listeners = new Set<() => void>()
   private pending = new Map<string, PendingText>()
   private timer: ReturnType<typeof setTimeout> | null = null
   private running: Promise<void> | null = null
+  private modalSaving: Promise<void> | null = null
   private epoch = 0
   readonly id: string
   private repository: AtticRepository
@@ -57,11 +60,11 @@ export class AtticSession {
         if (context.job.revision !== this.snapshot.job?.revision ||
             (context.settings?.revision ?? null) !== (this.snapshot.settings?.revision ?? null)) {
           this.publish({ error: new AuditRepositoryError('conflict', 'Audit or attic measurements changed elsewhere. Review before saving.'),
-            review: { job: context.job, settings: context.settings }, map })
-        } else this.publish({ map })
+            review: { job: context.job, settings: context.settings }, map, layout: context.layout })
+        } else this.publish({ map, layout: context.layout })
         return
       }
-      this.publish({ status: 'ready', job: context.job, settings: context.settings, map,
+      this.publish({ status: 'ready', job: context.job, settings: context.settings, map, layout: context.layout,
         draft: context.job, preferences: context.settings ?? createMeasurementSettings(), error: null,
         readError: null, saved: false, review: null, inputs: {}, errors: {} })
     } catch (error) {
@@ -127,6 +130,7 @@ export class AtticSession {
     }
   }
   async flush() {
+    if (this.modalSaving) await this.modalSaving
     for (const id of [...this.pending.keys()]) this.commitText(id)
     if (Object.keys(this.snapshot.errors).length) throw new Error('Correct the highlighted attic entries before leaving.')
     if (this.snapshot.error) throw this.snapshot.error
@@ -135,6 +139,29 @@ export class AtticSession {
       if (this.snapshot.error) throw this.snapshot.error
       if (Object.keys(this.snapshot.errors).length || this.pending.size) throw new Error('Attic entries need attention before leaving.')
     }
+  }
+  async saveModal(mutator: (job: AuditJob, settings: MeasurementSettingsInput) => void) {
+    if (this.modalSaving) throw new Error('An attic change is already saving.')
+    await this.flush()
+    const operation = async () => {
+      const { job, settings, preferences } = this.snapshot
+      if (!job) throw new Error('The active attic job could not be loaded.')
+      const next = structuredClone(job)
+      const nextSettings = structuredClone(preferences)
+      mutator(next, nextSettings)
+      this.publish({ saving: true, saved: false })
+      try {
+        const saved = await this.repository.saveAtticSnapshot(parseAuditJob(next), settings?.revision ?? null, nextSettings)
+        this.publish({ job: saved.job, settings: saved.settings, draft: saved.job,
+          preferences: saved.settings, saving: false, saved: true, error: null })
+        this.onSaved()
+      } catch (error) {
+        this.publish({ saving: false })
+        throw error
+      }
+    }
+    this.modalSaving = operation().finally(() => { this.modalSaving = null })
+    return this.modalSaving
   }
   async retry() {
     if (this.snapshot.error instanceof AuditRepositoryError && this.snapshot.error.code === 'conflict') {

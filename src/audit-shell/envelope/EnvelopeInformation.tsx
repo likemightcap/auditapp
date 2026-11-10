@@ -1,18 +1,16 @@
 import { useRef, useState } from 'react'
-import { answered, valueOf, type Field, type Measurement } from '../../domain/audit/fields'
-import { insulationSchema, type AuditJob } from '../../domain/audit/model'
-import { catalogSchema, catalogs, type Option } from '../../domain/options/catalogs'
-import type { AtticCategory, MeasurementSettingsInput } from '../../measurements/model'
+import { answered, valueOf } from '../../domain/audit/fields'
+import type { AuditJob } from '../../domain/audit/model'
+import { catalogs } from '../../domain/options/catalogs'
+import type { AtticCategory, MeasurementSettingsInput, ObjectReference } from '../../measurements/model'
+import { measureSelectedMapArea } from '../../measurements/MapDataAdapter'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { SubsectionNavigation } from '../SubsectionNavigation'
-import { AuditFieldInput, type AuditFieldDefinition } from '../fields/AuditFieldInput'
 import { LayoutSourceNote } from '../fields/LayoutSourceNote'
 import { formatMeasurement } from '../fields/measurementFormatting'
-import { cellFrom } from '../job-info/fields'
-import type { InputCell } from '../fields/fieldInput'
-import { atticArea, atticCategories, atticCoverage, availableAtticObjects, ceilingCategory,
-  createAtticAssembly, createAtticEntrance, entranceDimensionPresets, insulationOptions, rValuePresets,
-  spacingPresets, thicknessPresets } from './atticModel'
+import { atticArea, atticCategories, atticCoverage, ceilingCategory,
+  createAtticAssembly, createAtticEntrance, insulationOptions } from './atticModel'
+import { AtticEditorModal } from './AtticEditorModal'
 import { AtticSession, type AtticSnapshot } from './AtticSession'
 import '../job-info/job-information.css'
 import './envelope-information.css'
@@ -25,252 +23,187 @@ const sections = [
   { id: 'floors', navLabel: 'Floors', icon: 'layout' },
   { id: 'foundations', navLabel: 'Foundations', icon: 'badge' },
 ] as const
-const access = { editable: true, sourceLabel: null, caption: null }
-const provenance = () => ({ source: 'manual' as const, recordedAt: new Date().toISOString(), reference: null })
-function nonnegative(raw: string): number {
-  const parsed = Number(raw)
-  if (!raw.trim() || !Number.isFinite(parsed) || parsed < 0) throw new Error('Enter a nonnegative number.')
-  return parsed
-}
-function measured<const U extends 'sq_ft' | 'in' | 'r_value'>(unit: U, raw: string): { kind: 'exact'; value: number; unit: U } {
-  return { kind: 'exact', value: nonnegative(raw), unit }
-}
-function asField<T>(cell: InputCell, parse: (raw: string) => T): Field<T> {
-  if (cell.state === 'answered') {
-    if (typeof cell.input !== 'string') throw new Error('Expected one field value.')
-    return answered(parse(cell.input), provenance())
-  }
-  if (cell.state === 'unanswered') return { state: 'unanswered' }
-  return { state: cell.state, reason: cell.reason }
-}
+type Editor = { kind: 'ceiling'; category: AtticCategory; record: AuditJob['envelope']['ceilings'][number] } |
+  { kind: 'entrance'; record: AuditJob['envelope']['entrances'][number] }
 
-function AtticInput<T extends string | number | boolean | Measurement>({ session, snapshot, id, label, value, kind,
-  parse, onCommit, options, presets, unit, format, observationActions = true, automatic }: {
-  session: AtticSession; snapshot: AtticSnapshot; id: string; label: string; value: Field<T>
-  kind: AuditFieldDefinition['kind']; parse: (raw: string) => T; onCommit: (value: Field<T>) => void
-  options?: readonly Option[]; presets?: readonly { code: string; label: string }[]
-  unit?: string; format?: AuditFieldDefinition['measurementFormat']; observationActions?: boolean
-  automatic?: number | null
+function AreaEditor({ category, session, snapshot, onClose }: {
+  category: AtticCategory; session: AtticSession; snapshot: AtticSnapshot; onClose: () => void
 }) {
-  const [customMode, setCustomMode] = useState(false)
-  const field: AuditFieldDefinition = { id, label, kind, options, presets, unit, buttonFirst: true,
-    unknownChoice: true, observationActions, numericMode: 'decimal', measurementFormat: format }
-  const pending = snapshot.inputs[id]
-  const saved = automatic !== null && automatic !== undefined && value.state === 'unanswered'
-    ? { ...cellFrom(value), state: 'answered' as const, input: formatMeasurement(automatic, format ?? 'area', false) }
-    : cellFrom(value)
-  const cell: InputCell = pending === undefined ? saved :
-    { ...saved, state: pending.trim() ? 'answered' : 'unanswered', input: pending }
-  const commit = (next: InputCell) => onCommit(asField(next, parse))
-  return <AuditFieldInput field={field} cell={cell} access={access} error={snapshot.errors[id]}
-    customMode={customMode} onCustomMode={setCustomMode} onFocus={() => {}} onBlur={() => session.commitText(id)}
-    onChange={(next, immediate) => {
-      if (immediate) commit(next)
-      else session.text(id, String(next.input), raw => commit({ ...next, input: raw }))
-    }} />
+  const result = atticArea(snapshot.map, snapshot.preferences, category)
+  const current = snapshot.preferences.overrides[category]
+  const value = valueOf(current)
+  const [input, setInput] = useState(value && value.kind !== 'range' ? String(value.value) : '')
+  const [status, setStatus] = useState<'value' | 'unknown' | 'not_observed' | 'not_applicable'>(
+    current.state === 'unknown' || current.state === 'not_observed' || current.state === 'not_applicable'
+      ? current.state : 'value')
+  const [saving, setSaving] = useState(false)
+  const savingLock = useRef(false)
+  const [touched, setTouched] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [conflict, setConflict] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const mapValue = result.mapCalculated?.status === 'valid' ? result.mapCalculated.value : null
+  const persist = async (reset: boolean) => {
+    if (savingLock.current) return
+    let updated: MeasurementSettingsInput['overrides'][AtticCategory]
+    if (reset) updated = { state: 'unanswered' }
+    else if (status !== 'value') updated = { state: status, reason: '' }
+    else if (!input.trim()) updated = !touched && value?.kind === 'range' ? current : { state: 'unanswered' }
+    else {
+      const number = Number(input)
+      if (!Number.isFinite(number) || number < 0) { setError('Enter a nonnegative area.'); return }
+      updated = answered({ kind: 'exact', value: number, unit: 'sq_ft' })
+    }
+    savingLock.current = true; setSaving(true); setError(null)
+    try {
+      await session.saveModal((_job, settings) => { settings.overrides[category] = updated })
+      onClose()
+    } catch (cause) {
+      setConflict(cause instanceof AuditRepositoryError && cause.code === 'conflict')
+      setError(cause instanceof Error ? cause.message : 'Area could not be saved. Your entry remains here.')
+    } finally { savingLock.current = false; setSaving(false) }
+  }
+  return <dialog ref={element => { dialog.current = element; if (element && !element.open) element.showModal() }}
+    className="audit-attic-modal audit-attic-area-modal" aria-labelledby="audit-attic-area-title"
+    onCancel={event => { if (saving) event.preventDefault(); else onClose() }}>
+    <header className="audit-attic-modal-header"><h2 id="audit-attic-area-title">{category} effective area</h2>
+      <button type="button" className="audit-attic-modal-close" aria-label="Close without saving"
+        disabled={saving} onClick={onClose}>×</button></header>
+    <div className="audit-attic-modal-body">
+      <label className="audit-attic-association">Area (sq ft)
+        <input type="text" inputMode="decimal" value={input} disabled={status !== 'value'}
+          onChange={event => { setInput(event.target.value); setTouched(true) }} />
+      </label>
+      <div className="audit-attic-states" role="group" aria-label="Area observation">
+        {(['value', 'unknown', 'not_observed', 'not_applicable'] as const).map(item =>
+          <button key={item} type="button" aria-pressed={status === item}
+            onClick={() => setStatus(item)}>{item.replace('_', ' ')}</button>)}
+      </div>
+      {value?.kind === 'range' && <p className="audit-attic-muted">Saved range: {formatMeasurement(value.lower, 'area')}–
+        {formatMeasurement(value.upper, 'area')} sq ft. Enter an exact area to replace it.</p>}
+      {mapValue !== null && <LayoutSourceNote value={formatMeasurement(mapValue, 'area')} unit="sq ft"
+        format="area" difference={result.discrepancy?.difference} />}
+      {category === 'FLAT' && snapshot.map?.attic.deductedStorageArea.status === 'valid' &&
+        snapshot.map.attic.deductedStorageArea.value > 0 && <p className="audit-attic-muted">
+          Storage already excluded: {formatMeasurement(snapshot.map.attic.deductedStorageArea.value, 'area')} sq ft.</p>}
+      {error && <p role="alert">{error}
+        {conflict && <button type="button" onClick={() => { void session.load().then(() => {
+          const current = session.getSnapshot()
+          if (current.readError) throw current.readError
+          setConflict(false); setError(null)
+        }).catch(cause => setError(cause instanceof Error ? cause.message : 'Could not load the latest record.')) }}>
+          Load latest version before retrying my area</button>}
+      </p>}
+    </div>
+    <footer className="audit-attic-modal-footer">
+      {current.state !== 'unanswered' && <button type="button" className="audit-attic-link"
+        disabled={saving} onClick={() => { void persist(true) }}>Use Layout Value</button>}
+      <button type="button" className="audit-button audit-button-secondary" disabled={saving} onClick={onClose}>Cancel</button>
+      <button type="button" className="audit-button" disabled={saving} onClick={() => { void persist(false) }}>
+        {saving ? 'Saving...' : 'Save area'}</button>
+    </footer>
+  </dialog>
 }
 
 function AtticWorkspace({ session, snapshot }: { session: AtticSession; snapshot: AtticSnapshot }) {
-  const { draft: job, map, preferences } = snapshot
+  const job = snapshot.draft
   if (!job) throw new Error('Attic editor needs a loaded audit.')
-  const [category, selectCategory] = useState<AtticCategory>('FLAT')
-  const [newCard, setNewCard] = useState<string | null>(null)
-  const edit = (mutator: (draft: AuditJob, data: MeasurementSettingsInput) => void) => session.edit(mutator)
-  const result = atticArea(map, preferences, category)
-  const mapValue = result.mapCalculated?.status === 'valid' ? result.mapCalculated.value : null
-  const effective = valueOf(result.effective)
-  const area = effective?.kind === 'exact' || effective?.kind === 'estimate' ? effective.value : null
-  const range = effective?.kind === 'range' ? effective : null
-  const coverage = atticCoverage(job, category, area, preferences)
-  const ceilings = job.envelope.ceilings.filter(ceiling => ceilingCategory(ceiling.type) === category)
-  const candidates = availableAtticObjects(map, category)
-  const existingOther = job.envelope.ceilings.filter(ceiling => ceilingCategory(ceiling.type) === null)
+  const [editor, setEditor] = useState<Editor | null>(null)
+  const [areaEditor, setAreaEditor] = useState<AtticCategory | null>(null)
+  const other = job.envelope.ceilings.filter(item => ceilingCategory(item.type) === null)
+  const mappedArea = (category: AtticCategory, objects: ObjectReference[]): number | null => {
+    if (!snapshot.layout || !snapshot.map ||
+        snapshot.layout.id !== snapshot.map.source.layoutId ||
+        snapshot.layout.revision !== snapshot.map.source.layoutRevision) return null
+    const result = measureSelectedMapArea(snapshot.layout, category, objects)
+    return result.status === 'valid' ? result.value : null
+  }
   return <>
-    <div className="audit-attic-categories" role="group" aria-label="Attic area categories">
-      {atticCategories.map(item => {
-        const categoryArea = atticArea(map, preferences, item)
-        const areaValue = valueOf(categoryArea.effective)
-        return <button type="button" key={item} aria-pressed={category === item} onClick={() => selectCategory(item)}>
-          <strong>{item}</strong><span>{areaValue
-            ? areaValue.kind === 'range' ? `${formatMeasurement(areaValue.lower, 'area')}–${formatMeasurement(areaValue.upper, 'area')} sq ft`
-              : `${formatMeasurement(areaValue.value, 'area')} sq ft` : 'Not entered'}</span>
-        </button>
+    <section className="audit-attic-entrances" aria-label="Attic entrances">
+      <h3>Attic entrances</h3>
+      <div className="audit-attic-entrance-list">
+        {job.envelope.entrances.map((entrance, index) => {
+          const width = valueOf(entrance.width), length = valueOf(entrance.length)
+          const size = width?.kind !== 'range' && length?.kind !== 'range' && width && length
+            ? `${formatMeasurement(width.value, 'length')}″ × ${formatMeasurement(length.value, 'length')}″` : null
+          return <button type="button" key={entrance.id} className="audit-attic-summary"
+            onClick={() => setEditor({ kind: 'entrance', record: entrance })}>
+            <strong>{catalogs.entranceTypes.find(item => item.code === valueOf(entrance.type))?.label ?? `Entrance ${index + 1}`}</strong>
+            {size && <span>{size}</span>}
+            <span>{valueOf(entrance.location) || 'Location not entered'}</span>
+          </button>
+        })}
+        <button type="button" className="audit-attic-add" onClick={() => {
+          const copy = structuredClone(job)
+          setEditor({ kind: 'entrance', record: createAtticEntrance(copy) })
+        }}>+ Add attic entrance</button>
+      </div>
+    </section>
+    <div className="audit-attic-overview">
+      {atticCategories.map(category => {
+        const result = atticArea(snapshot.map, snapshot.preferences, category)
+        const effective = valueOf(result.effective)
+        const area = effective?.kind === 'exact' || effective?.kind === 'estimate' ? effective.value : null
+        const coverage = atticCoverage(job, category, area, snapshot.preferences)
+        const mapValue = result.mapCalculated?.status === 'valid' ? result.mapCalculated.value : null
+        return <section className="audit-attic-category" key={category} aria-label={`${category} insulation`}>
+          <button type="button" className="audit-attic-category-header" onClick={() => setAreaEditor(category)}
+            aria-label={`Edit ${category} effective area`}>
+            <strong>{category}</strong>
+            <span>{effective ? effective.kind === 'range'
+              ? `${formatMeasurement(effective.lower, 'area')}–${formatMeasurement(effective.upper, 'area')} sq ft`
+              : `${formatMeasurement(effective.value, 'area')} sq ft` : 'Area not entered'}</span>
+            {mapValue !== null && <small>From Home Layout · {formatMeasurement(mapValue, 'area')} sq ft
+              {result.discrepancy?.difference ? ' · Manual area differs' : ''}</small>}
+            {category === 'FLAT' && snapshot.map?.attic.deductedStorageArea.status === 'valid' &&
+              snapshot.map.attic.deductedStorageArea.value > 0 &&
+              <small>Storage excluded · {formatMeasurement(snapshot.map.attic.deductedStorageArea.value, 'area')} sq ft</small>}
+          </button>
+          <div className="audit-attic-category-coverage" role="status">
+            Assigned {formatMeasurement(coverage.assigned, 'area')} sq ft
+            {coverage.remaining !== null && <> · Remaining {formatMeasurement(coverage.remaining, 'area')} sq ft</>}
+            {coverage.overlap && <> · Shared mapped area; review coverage</>}
+            {coverage.exceeds && <> · Coverage exceeds category area</>}
+            {coverage.incomplete && <> · Some areas unanswered</>}
+          </div>
+          {job.envelope.ceilings.filter(item => ceilingCategory(item.type) === category).map((ceiling, index) => {
+            const layer = ceiling.insulation[0]
+            const material = insulationOptions.find(option => option.code === (layer ? valueOf(layer.material) : undefined))?.label
+            const coverageArea = valueOf(ceiling.area)
+            const framing = catalogs.framingSizes.find(option => option.code === valueOf(ceiling.framing.nominalSize))?.label
+            const spacing = valueOf(ceiling.framing.spacing)
+            const thickness = layer ? valueOf(layer.thickness) : undefined
+            const rValue = layer ? valueOf(layer.rValue) : undefined
+            return <button type="button" className="audit-attic-summary audit-attic-assembly-row" key={ceiling.id}
+              onClick={() => setEditor({ kind: 'ceiling', category, record: ceiling })}>
+              <strong>{category === 'KNEE WALL'
+                ? `Knee Wall — ${valueOf(ceiling.kneeWallSubtype)?.toUpperCase() ?? 'Subtype not entered'}`
+                : valueOf(ceiling.locationDescription) || `${category} area ${index + 1}`}</strong>
+              <span>{coverageArea ? coverageArea.kind === 'range'
+                ? `${formatMeasurement(coverageArea.lower, 'area')}–${formatMeasurement(coverageArea.upper, 'area')} sq ft`
+                : `${formatMeasurement(coverageArea.value, 'area')} sq ft` : 'Area not entered'}</span>
+              {framing && <span>{framing}{spacing && spacing.kind !== 'range'
+                ? ` / ${formatMeasurement(spacing.value, 'length')}″ OC` : ''}</span>}
+              <span>{material ?? 'Insulation not recorded'}{ceiling.insulation.length > 1 ? ` · ${ceiling.insulation.length} layers` : ''}</span>
+              {thickness && thickness.kind !== 'range' && <span>{formatMeasurement(thickness.value, 'length')}″</span>}
+              {rValue && rValue.kind !== 'range' && <span>R-{formatMeasurement(rValue.value, 'rValue')}</span>}
+              {layer && valueOf(layer.condition) && <span>{valueOf(layer.condition)}</span>}
+            </button>
+          })}
+          <button type="button" className="audit-attic-add" onClick={() => {
+            const copy = structuredClone(job)
+            setEditor({ kind: 'ceiling', category, record: createAtticAssembly(copy, category) })
+          }}>+ Add insulation area</button>
+        </section>
       })}
     </div>
-    <section className="audit-attic-area" aria-label={`${category} attic area`}>
-      <h3>{category} area</h3>
-      <AtticInput key={`area-${category}`} id={`attic-${category}-area`} session={session} snapshot={snapshot}
-        label={`${category} effective area`} value={preferences.overrides[category]} automatic={mapValue} kind="number" unit="sq ft" format="area"
-        parse={raw => measured('sq_ft', raw)}
-        onCommit={value => edit((_job, data) => { data.overrides[category] = value })} />
-      {range && <p className="audit-attic-muted">Recorded range: {formatMeasurement(range.lower, 'area')}–
-        {formatMeasurement(range.upper, 'area')} sq ft. Enter an exact area to replace the range; coverage remains unallocated until then.</p>}
-      {mapValue !== null && <LayoutSourceNote value={formatMeasurement(mapValue, 'area')} unit="sq ft" format="area"
-        difference={result.discrepancy?.difference}
-        onReset={preferences.overrides[category].state !== 'unanswered'
-          ? () => edit((_job, data) => { data.overrides[category] = { state: 'unanswered' } }) : undefined} />}
-      {map && mapValue === null && <p className="audit-attic-muted">Layout area needs review or has not been measured. Enter a manual area if known.</p>}
-      {category === 'FLAT' && map?.attic.deductedStorageArea.status === 'valid' &&
-        map.attic.deductedStorageArea.value > 0 && <p className="audit-attic-muted">
-          Storage excluded from Flat: {formatMeasurement(map.attic.deductedStorageArea.value, 'area')} sq ft.
-        </p>}
-      {map && map.issues.length > 0 && <p className="audit-attic-muted">Some mapped attic classifications need review in Home Layout.</p>}
-    </section>
-    <section className="audit-attic-coverage" role="status">
-      <strong>Coverage · {category}</strong>
-      <span>Effective {area === null ? 'not entered' : `${formatMeasurement(area, 'area')} sq ft`} ·
-        Assigned {formatMeasurement(coverage.assigned, 'area')} sq ft
-        {coverage.remaining !== null && <> · Remaining {formatMeasurement(coverage.remaining, 'area')} sq ft</>}</span>
-      {coverage.incomplete && <span>Assemblies without area are not counted as zero.</span>}
-      {coverage.exceeds && <span className="audit-attic-warning">Assembly coverage exceeds the effective category area.</span>}
-      {coverage.overlap && <span className="audit-attic-warning">Assemblies share a mapped area. Review their coverage; overlapping areas cannot be allocated automatically.</span>}
-    </section>
-    <div className="audit-attic-heading"><h3>Insulation areas</h3><button type="button" className="audit-button audit-button-secondary"
-      onClick={() => edit(draft => { setNewCard(createAtticAssembly(draft, category).id) })}>Add insulation area</button></div>
-    {ceilings.length === 0 && <p className="audit-attic-muted">No insulation areas recorded for {category}.</p>}
-    {ceilings.map((ceiling, index) => {
-      const link = preferences.assemblyLinks.find(item => item.ceilingId === ceiling.id)
-      const material = valueOf(ceiling.insulation[0]?.material)
-      return <details className="audit-attic-card" key={ceiling.id} open={newCard === ceiling.id || undefined}>
-        <summary><strong>{valueOf(ceiling.locationDescription) || `${category} insulation area ${index + 1}`}</strong>
-          <span>{ceiling.area.state === 'answered' && ceiling.area.value.kind !== 'range'
-            ? `${formatMeasurement(ceiling.area.value.value, 'area')} sq ft` : 'Area not entered'} ·
-            {insulationOptions.find(option => option.code === material)?.label ?? 'Insulation not recorded'}</span></summary>
-        <div className="audit-attic-card-fields">
-          {job.envelope.attics.length > 1 && <label className="audit-attic-association">Attic
-            <select value={valueOf(ceiling.atticId) ?? ''} onChange={event => edit(draft => {
-              draft.envelope.ceilings.find(item => item.id === ceiling.id)!.atticId =
-                event.target.value ? answered(event.target.value) : { state: 'unanswered' }
-            })}>
-              <option value="">Not assigned</option>
-              {job.envelope.attics.map((attic, position) => <option key={attic.id} value={attic.id}>
-                {valueOf(attic.name) || `Attic ${position + 1}`}</option>)}
-            </select>
-          </label>}
-          <AtticInput id={`ceiling-${ceiling.id}-name`} session={session} snapshot={snapshot} label="Location / identifier"
-            value={ceiling.locationDescription} kind="text" observationActions={false} parse={raw => raw}
-            onCommit={value => edit(draft => { draft.envelope.ceilings.find(item => item.id === ceiling.id)!.locationDescription = value })} />
-          <AtticInput id={`ceiling-${ceiling.id}-area`} session={session} snapshot={snapshot} label="Coverage area"
-            value={ceiling.area} kind="number" unit="sq ft" format="area" parse={raw => measured('sq_ft', raw)}
-            onCommit={value => edit(draft => { draft.envelope.ceilings.find(item => item.id === ceiling.id)!.area = value })} />
-          {ceiling.insulation.map((insulation, layer) => <div key={insulation.id} className="audit-attic-layer">
-            <h4>Insulation {layer + 1}</h4>
-            <div className="audit-attic-card-fields">
-              <AtticInput id={`material-${insulation.id}`} session={session} snapshot={snapshot} label="Insulation type"
-                value={insulation.material} kind="option" options={insulationOptions}
-                parse={raw => catalogSchema(insulationOptions).parse(raw)}
-                onCommit={value => edit(draft => { draft.envelope.ceilings.find(item => item.id === ceiling.id)!.insulation.find(item => item.id === insulation.id)!.material = value })} />
-              <AtticInput id={`thickness-${insulation.id}`} session={session} snapshot={snapshot} label="Thickness"
-                value={insulation.thickness} kind="number" unit="in" format="length"
-                presets={thicknessPresets.map(code => ({ code, label: code === '0' ? 'None / 0' : `${code} in` }))}
-                parse={raw => measured('in', raw)}
-                onCommit={value => edit(draft => { draft.envelope.ceilings.find(item => item.id === ceiling.id)!.insulation.find(item => item.id === insulation.id)!.thickness = value })} />
-              <AtticInput id={`rvalue-${insulation.id}`} session={session} snapshot={snapshot} label="R-value"
-                value={insulation.rValue} kind="number" unit="R" format="rValue"
-                presets={rValuePresets.map(code => ({ code, label: `R-${code}` }))}
-                parse={raw => measured('r_value', raw)}
-                onCommit={value => edit(draft => { draft.envelope.ceilings.find(item => item.id === ceiling.id)!.insulation.find(item => item.id === insulation.id)!.rValue = value })} />
-              <AtticInput id={`condition-${insulation.id}`} session={session} snapshot={snapshot} label="Condition"
-                value={insulation.condition} kind="text" observationActions={false} parse={raw => raw}
-                onCommit={value => edit(draft => { draft.envelope.ceilings.find(item => item.id === ceiling.id)!.insulation.find(item => item.id === insulation.id)!.condition = value })} />
-              {(material === 'other' || insulation.notes.state !== 'unanswered') && <AtticInput id={`details-${insulation.id}`}
-                session={session} snapshot={snapshot} label="Material details / notes" value={insulation.notes}
-                kind="notes" observationActions={false} parse={raw => raw}
-                onCommit={value => edit(draft => { draft.envelope.ceilings.find(item => item.id === ceiling.id)!.insulation.find(item => item.id === insulation.id)!.notes = value })} />}
-            </div>
-            <button type="button" className="audit-attic-link" onClick={() => edit(draft => {
-              const parent = draft.envelope.ceilings.find(item => item.id === ceiling.id)!
-              parent.insulation = parent.insulation.filter(item => item.id !== insulation.id)
-            })}>Remove insulation layer</button>
-          </div>)}
-          <button type="button" className="audit-attic-link" onClick={() => edit(draft => {
-            const parent = draft.envelope.ceilings.find(item => item.id === ceiling.id)!
-            const layer = insulationSchema.create()
-            layer.id = crypto.randomUUID()
-            parent.insulation.push(layer)
-          })}>Add insulation layer</button>
-          <details className="audit-attic-secondary"><summary>Framing and mapped area</summary>
-            <div className="audit-attic-card-fields">
-              <AtticInput id={`framing-${ceiling.id}`} session={session} snapshot={snapshot} label="Framing depth"
-                value={ceiling.framing.nominalSize} kind="option" options={catalogs.framingSizes}
-                parse={raw => catalogSchema(catalogs.framingSizes).parse(raw)}
-                onCommit={value => edit(draft => { draft.envelope.ceilings.find(item => item.id === ceiling.id)!.framing.nominalSize = value })} />
-              <AtticInput id={`spacing-${ceiling.id}`} session={session} snapshot={snapshot} label="Framing spacing"
-                value={ceiling.framing.spacing} kind="number" unit="in o.c." format="length"
-                presets={spacingPresets.map(code => ({ code, label: `${code} in` }))}
-                parse={raw => measured('in', raw)}
-                onCommit={value => edit(draft => { draft.envelope.ceilings.find(item => item.id === ceiling.id)!.framing.spacing = value })} />
-            </div>
-            {candidates.length > 0 && <fieldset className="audit-attic-objects"><legend>Mapped area association (optional)</legend>
-              {candidates.map((ref, position) => {
-                const checked = Boolean(link?.objects.some(item => item.floorId === ref.floorId && item.objectId === ref.objectId))
-                return <label key={`${ref.floorId}:${ref.objectId}`}><input type="checkbox" checked={checked}
-                  onChange={() => edit((_draft, data) => {
-                    const selected = data.assemblyLinks.find(item => item.ceilingId === ceiling.id)
-                    const objects = checked ? selected!.objects.filter(item => item.floorId !== ref.floorId || item.objectId !== ref.objectId)
-                      : [...(selected?.objects ?? []), ref]
-                    data.assemblyLinks = data.assemblyLinks.filter(item => item.ceilingId !== ceiling.id)
-                    if (objects.length && map) data.assemblyLinks.push({ ceilingId: ceiling.id, category,
-                      layoutId: map.source.layoutId, layoutRevision: map.source.layoutRevision, objects })
-                  })} />{category} mapped area {position + 1}</label>
-              })}
-            </fieldset>}
-            {link && <p className="audit-attic-muted">{link.objects.length} mapped area{link.objects.length === 1 ? '' : 's'} linked.
-              {map && link.layoutRevision !== map.source.layoutRevision ? ' Layout changed; verify this association.' : ''}</p>}
-          </details>
-          <button type="button" className="audit-attic-remove" onClick={() => edit((draft, data) => {
-            draft.envelope.ceilings = draft.envelope.ceilings.filter(item => item.id !== ceiling.id)
-            data.assemblyLinks = data.assemblyLinks.filter(item => item.ceilingId !== ceiling.id)
-          })}>Delete insulation area</button>
-        </div>
-      </details>
-    })}
-    {existingOther.length > 0 && <p className="audit-attic-warning">{existingOther.length} existing ceiling
-      {existingOther.length === 1 ? '' : 's'} use another classification. Their records remain unchanged and are not included in these category totals.</p>}
-    <div className="audit-attic-heading"><h3>Attic entrances</h3><button type="button" className="audit-button audit-button-secondary"
-      onClick={() => edit(draft => { setNewCard(createAtticEntrance(draft).id) })}>Add attic entrance</button></div>
-    {job.envelope.entrances.map((entrance, index) => <details className="audit-attic-card" key={entrance.id}
-      open={newCard === entrance.id || undefined}>
-      <summary><strong>{valueOf(entrance.location) || `Entrance ${index + 1}`}</strong>
-        <span>{catalogs.entranceTypes.find(item => item.code === valueOf(entrance.type))?.label ?? 'Type not recorded'}</span></summary>
-      <div className="audit-attic-card-fields">
-        {job.envelope.attics.length > 1 && <label className="audit-attic-association">Attic
-          <select value={valueOf(entrance.atticId) ?? ''} onChange={event => edit(draft => {
-            draft.envelope.entrances.find(item => item.id === entrance.id)!.atticId =
-              event.target.value ? answered(event.target.value) : { state: 'unanswered' }
-          })}>
-            <option value="">Not assigned</option>
-            {job.envelope.attics.map((attic, position) => <option key={attic.id} value={attic.id}>
-              {valueOf(attic.name) || `Attic ${position + 1}`}</option>)}
-          </select>
-        </label>}
-        <AtticInput id={`entrance-${entrance.id}-type`} session={session} snapshot={snapshot} label="Entrance type"
-          value={entrance.type} kind="option" options={catalogs.entranceTypes}
-          parse={raw => catalogSchema(catalogs.entranceTypes).parse(raw)}
-          onCommit={value => edit(draft => { draft.envelope.entrances.find(item => item.id === entrance.id)!.type = value })} />
-        <AtticInput id={`entrance-${entrance.id}-location`} session={session} snapshot={snapshot} label="Location"
-          value={entrance.location} kind="text" observationActions={false} parse={raw => raw}
-          onCommit={value => edit(draft => { draft.envelope.entrances.find(item => item.id === entrance.id)!.location = value })} />
-        {(['width', 'length'] as const).map(dimension => <AtticInput key={dimension}
-          id={`entrance-${entrance.id}-${dimension}`} session={session} snapshot={snapshot}
-          label={dimension === 'width' ? 'Width' : 'Length / height'} value={entrance[dimension]}
-          kind="number" unit="in" format="length"
-          presets={entranceDimensionPresets.map(code => ({ code, label: `${code} in` }))}
-          parse={raw => measured('in', raw)}
-          onCommit={value => edit(draft => { draft.envelope.entrances.find(item => item.id === entrance.id)![dimension] = value })} />)}
-        {(['insulated', 'sealed'] as const).map(key => <AtticInput key={key} id={`entrance-${entrance.id}-${key}`}
-          session={session} snapshot={snapshot} label={key === 'sealed' ? 'Weatherstripped / sealed' : 'Insulated'}
-          value={entrance[key]} kind="boolean" parse={raw => raw === 'true'}
-          onCommit={value => edit(draft => { draft.envelope.entrances.find(item => item.id === entrance.id)![key] = value })} />)}
-        <AtticInput id={`entrance-${entrance.id}-notes`} session={session} snapshot={snapshot} label="Optional notes"
-          value={entrance.notes} kind="notes" observationActions={false} parse={raw => raw}
-          onCommit={value => edit(draft => { draft.envelope.entrances.find(item => item.id === entrance.id)!.notes = value })} />
-        <button type="button" className="audit-attic-remove" onClick={() => edit(draft => {
-          draft.envelope.entrances = draft.envelope.entrances.filter(item => item.id !== entrance.id)
-        })}>Delete entrance</button>
-      </div>
-    </details>)}
-    <p className="audit-attic-muted">Recorded entrances: {job.envelope.entrances.length}.</p>
+    {snapshot.map?.issues.length ? <p className="audit-attic-muted">Some mapped classifications need review in Home Layout.</p> : null}
+    {other.length > 0 && <p className="audit-attic-muted">{other.length} other existing ceiling
+      {other.length === 1 ? '' : 's'} retained outside these four categories.</p>}
+    {editor && <AtticEditorModal key={editor.record.id} editor={editor} session={session} snapshot={snapshot}
+      mappedArea={mappedArea} onClose={() => setEditor(null)} />}
+    {areaEditor && <AreaEditor key={areaEditor} category={areaEditor} session={session} snapshot={snapshot}
+      onClose={() => setAreaEditor(null)} />}
   </>
 }
 
@@ -312,7 +245,7 @@ export function EnvelopeInformation({ session, snapshot }: { session: AtticSessi
       Object.keys(snapshot.errors).length ? 'invalid' : snapshot.dirty ? 'dirty' : snapshot.saved ? 'saved' : 'loaded'}>
       <span role="status">{snapshot.saving ? 'Saving attic observations...' : snapshot.error ? 'Save failed. Edits retained.' :
         Object.keys(snapshot.errors).length ? 'Correct attic entries before saving.' :
-        snapshot.dirty ? 'Unsaved edits. Text saves after leaving the field.' : snapshot.saved ? 'Saved locally.' : 'Local record loaded.'}</span>
+          snapshot.dirty ? 'Unsaved edits. Text saves after leaving the field.' : snapshot.saved ? 'Saved locally.' : 'Local record loaded.'}</span>
       <button type="button" className="audit-button" disabled={snapshot.saving} onClick={() => {
         void session.flush().catch(error => setReviewError(error instanceof Error ? error.message : 'Unable to save attic entries.'))
       }}>Save now</button>

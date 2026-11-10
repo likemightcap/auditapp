@@ -24,8 +24,23 @@ export function decodeAuditRecord(value: unknown): AuditJob {
       if (Object.hasOwn(building, "floorAboveGarageArea")) {
         throw new AuditDataError("$.building.floorAboveGarageArea", "Unexpected field in legacy record");
       }
-      input = { ...input, schemaVersion: AUDIT_SCHEMA_VERSION,
+      input = { ...input, schemaVersion: 3,
         building: { ...building, floorAboveGarageArea: { state: "unanswered" } } };
+    }
+    if (input.schemaVersion === 3) {
+      const envelope = record(input.envelope, "$.envelope");
+      if (!Array.isArray(envelope.ceilings)) {
+        throw new AuditDataError("$.envelope.ceilings", "Expected an array");
+      }
+      input = { ...input, schemaVersion: AUDIT_SCHEMA_VERSION, envelope: {
+        ...envelope, ceilings: envelope.ceilings.map((value, index) => {
+          const ceiling = record(value, `$.envelope.ceilings[${index}]`);
+          if (Object.hasOwn(ceiling, "kneeWallSubtype")) {
+            throw new AuditDataError(`$.envelope.ceilings[${index}].kneeWallSubtype`, "Unexpected field in legacy record");
+          }
+          return { ...ceiling, kneeWallSubtype: { state: "unanswered" } };
+        }),
+      } };
     }
     if (input.schemaVersion !== AUDIT_SCHEMA_VERSION) {
       throw new AuditRepositoryError("unsupported_schema",

@@ -4,9 +4,10 @@ import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
 import { createAuditJob, ceilingSchema, insulationSchema } from '../src/domain/audit/model.ts'
 import { answered } from '../src/domain/audit/fields.ts'
 import { calculateProjectMetrics } from '../src/utils/calculations.ts'
-import { extractMapMeasurements } from '../src/measurements/MapDataAdapter.ts'
+import { extractMapMeasurements, measureSelectedMapArea } from '../src/measurements/MapDataAdapter.ts'
 import { readJobMeasurements, resolveArea, restoreLayoutValue, withConditionedAreaOverride } from '../src/measurements/MeasurementBridge.ts'
-import { areaOverrideSchema, createMeasurementSettings } from '../src/measurements/model.ts'
+import { areaOverrideSchema, atticCategorySchema, createMeasurementSettings, decodeMeasurementSettings,
+  getKneeWallSubtype, measurementSettingsSchema } from '../src/measurements/model.ts'
 import { IndexedDbAuditRepository } from '../src/repositories/IndexedDbAuditRepository.ts'
 import { AUDIT_DATABASE_VERSION } from '../src/repositories/auditMigrations.ts'
 
@@ -81,6 +82,131 @@ test('canonical attic sample produces Flat 900, Slope 250, Vault 175 and keeps p
   assert.equal(result.conditionedVolume.unit, 'cu_ft')
   assert.equal(result.averageCeilingHeight.unit, 'ft')
 })
+
+  test('saved Kneewall presets are found on every floor without interpreting floor depth or ceiling height as vertical surface', () => {
+    const first = rect('knee', 'Kneewall', 14, 2, 0, 0, { unconditioned: true, standardHeightFt: 8 })
+    const other = rect('knee', ' Knee Wall ', 9, 1)
+    const doc = layout([floor([first], 'first', 'FIRST_FLOOR'),
+      floor([other], 'second', 'SECOND_FLOOR'), floor([rect('flat', 'FLAT')])])
+    const before = structuredClone(doc)
+    const map = extractMapMeasurements(doc)
+    assert.deepEqual(map.kneeWall.objects.map(object => object.reference),
+      [{ floorId: 'first', objectId: 'knee' }, { floorId: 'second', objectId: 'knee' }])
+    assert.deepEqual(map.kneeWall.objects.map(object => object.subtype), ['UNCLASSIFIED', 'UNCLASSIFIED'])
+    assert.deepEqual(map.kneeWall.objects.map(object => object.geometry), [first, other])
+    assert.equal(map.kneeWall.surfaceArea.value, 0)
+    assert.equal(map.kneeWall.surfaceArea.status, 'review_required')
+    assert.equal(map.kneeWall.surfaceArea.unit, 'sq_ft')
+    assert.equal(map.issues.filter(issue => issue.code === 'knee_wall_surface_unknown').length, 2)
+    assert.equal(measureSelectedMapArea(doc, 'KNEE WALL', 'ALL').status, 'review_required')
+    assert.equal(measureSelectedMapArea(doc, 'KNEE WALL', [{ floorId: 'second', objectId: 'knee' }]).value, 0)
+    assert.deepEqual(doc, before)
+    assert.equal(atticCategorySchema.parse('KNEE WALL'), 'KNEE WALL')
+    assert.deepEqual(Object.keys(createMeasurementSettings().overrides), ['FLAT', 'SLOPE', 'VAULT', 'KNEE WALL'])
+    const saved = { schemaVersion: 2, jobId: 'job', revision: 1, updatedAt: now, ...createMeasurementSettings() }
+    assert.deepEqual(measurementSettingsSchema.parse(saved), saved)
+    saved.assemblyLinks.push({ ceilingId: 'ceiling', category: 'KNEE WALL', layoutId: doc.id,
+      layoutRevision: doc.revision, objects: [{ floorId: 'first', objectId: 'knee' }] })
+    assert.deepEqual(measurementSettingsSchema.parse(saved), saved)
+    assert.equal(getKneeWallSubtype({ ...first, type: 'line' }), null)
+  })
+
+test('measurement settings v1 decoder upgrades only the missing Knee Wall override without losing data', () => {
+  const legacy = { schemaVersion: 1, jobId: 'job', revision: 7, updatedAt: now,
+    overrides: { FLAT: area(60), SLOPE: { state: 'unknown', reason: 'Unmeasured' },
+      VAULT: { state: 'unanswered' } },
+    assemblyLinks: [{ ceilingId: 'ceiling', category: 'KNEE WALL', layoutId: 'layout', layoutRevision: 3,
+      objects: [{ floorId: 'first', objectId: 'knee' }] }] }
+  const original = structuredClone(legacy)
+  const current = decodeMeasurementSettings(legacy)
+  assert.equal(current.schemaVersion, 2)
+  assert.equal(current.revision, 7)
+  assert.equal(current.updatedAt, now)
+  assert.deepEqual(current.overrides.FLAT, legacy.overrides.FLAT)
+  assert.deepEqual(current.overrides.SLOPE, legacy.overrides.SLOPE)
+  assert.deepEqual(current.overrides['KNEE WALL'], { state: 'unanswered' })
+  assert.deepEqual(current.assemblyLinks, legacy.assemblyLinks)
+  assert.deepEqual(legacy, original)
+  assert.deepEqual(decodeMeasurementSettings(current), current)
+  current.overrides['KNEE WALL'] = area(40)
+  assert.deepEqual(decodeMeasurementSettings(current).overrides['KNEE WALL'], area(40))
+  assert.throws(() => measurementSettingsSchema.parse(legacy))
+  assert.throws(() => decodeMeasurementSettings({ ...legacy, schemaVersion: 3 }))
+  assert.throws(() => decodeMeasurementSettings({ ...legacy, overrides: { ...legacy.overrides, FLAT: area(-1) } }))
+  assert.throws(() => decodeMeasurementSettings({ ...current, overrides: { ...current.overrides, 'KNEE WALL': area(-1) } }))
+})
+
+  test('explicit flat Knee Wall surfaces union per floor, while vertical height remains unavailable', () => {
+    const doc = layout([floor([rect('a', 'Kneewall Flat'), rect('b', 'Knee Wall Flat', 10, 10, 5),
+      rect('v', 'Kneewall Vertical', 10, 1, 25)], 'ground', 'FIRST_FLOOR'),
+      floor([rect('a', 'Kneewall Flat', 5, 5)], 'upper', 'SECOND_FLOOR')])
+    const map = extractMapMeasurements(doc)
+    assert.equal(map.kneeWall.surfaceArea.value, 175)
+    assert.equal(map.kneeWall.surfaceArea.status, 'review_required')
+    assert.deepEqual(map.kneeWall.objects.map(object => object.subtype), ['FLAT', 'FLAT', 'VERTICAL', 'FLAT'])
+    const refs = [{ floorId: 'ground', objectId: 'a' }, { floorId: 'ground', objectId: 'b' },
+      { floorId: 'ground', objectId: 'a' }, { floorId: 'upper', objectId: 'a' }]
+    const selected = measureSelectedMapArea(doc, 'KNEE WALL', refs)
+    assert.equal(selected.value, 175)
+    assert.equal(selected.status, 'valid')
+    assert.equal(selected.objects.length, 3)
+    assert.equal(measureSelectedMapArea(doc, 'KNEE WALL', [{ floorId: 'ground', objectId: 'v' }]).status, 'review_required')
+    assert.equal(measureSelectedMapArea(doc, 'KNEE WALL', [{ floorId: 'upper', objectId: 'missing' }]).status, 'review_required')
+  })
+
+  test('selected attic rectangles union with contained Flat storage deduction and all-category shortcut', () => {
+    const doc = layout([floor([rect('flat', 'FLAT', 20, 20), rect('overlap', 'FLAT', 20, 20, 10),
+      rect('storage', 'STORAGE SPACE', 5, 5, 2, 2), rect('slope', 'SLOPE', 10, 10, 100)]),
+      floor([rect('flat', 'FLAT', 10, 10)], 'attic-two')])
+    assert.equal(measureSelectedMapArea(doc, 'FLAT', [{ floorId: 'attic', objectId: 'flat' }]).value, 375)
+    assert.equal(measureSelectedMapArea(doc, 'FLAT', [{ floorId: 'attic', objectId: 'flat' },
+      { floorId: 'attic', objectId: 'overlap' }, { floorId: 'attic-two', objectId: 'flat' }]).value, 675)
+    assert.equal(measureSelectedMapArea(doc, 'FLAT', 'ALL').value, extractMapMeasurements(doc).attic.netFlatArea.value)
+    assert.equal(measureSelectedMapArea(doc, 'SLOPE', 'ALL').value, 100)
+    assert.equal(measureSelectedMapArea(doc, 'VAULT', 'ALL').status, 'valid')
+    assert.equal(measureSelectedMapArea(doc, 'SLOPE', []).status, 'unanswered')
+    assert.equal(measureSelectedMapArea(doc, 'FLAT', [{ floorId: 'attic', objectId: 'storage' }]).status, 'review_required')
+  })
+
+  test('Knee Wall on attic preset does not turn other attic categories into unclassified review', () => {
+    const map = extract([rect('knee', 'Kneewall'), rect('flat', 'FLAT')])
+    assert.equal(map.attic.objects.length, 1)
+    assert.equal(map.attic.netFlatArea.status, 'valid')
+    assert.equal(map.kneeWall.objects.length, 1)
+    assert.equal(map.kneeWall.surfaceArea.status, 'review_required')
+  })
+
+  test('selected Flat area refuses speculative partial-storage deduction and reports missing or rotated references', () => {
+    const partial = layout([floor([rect('flat', 'FLAT'), rect('storage', 'STORAGE SPACE', 10, 10, 5)])])
+    const ref = [{ floorId: 'attic', objectId: 'flat' }]
+    const measured = measureSelectedMapArea(partial, 'FLAT', ref)
+    assert.equal(measured.value, 100)
+    assert.equal(measured.status, 'review_required')
+    assert.equal(measureSelectedMapArea(partial, 'FLAT', [{ floorId: 'other', objectId: 'flat' }]).status, 'review_required')
+    const rotated = layout([floor([{ ...rect('flat', 'FLAT'), rotation: 30 }])])
+    assert.equal(measureSelectedMapArea(rotated, 'FLAT', ref).status, 'review_required')
+  })
+
+  test('bridge exposes Knee Wall review and resolves floor-scoped assembly links without persisted area override', async () => {
+    const job = createAuditJob(), ceiling = ceilingSchema.create()
+    job.envelope.ceilings.push(ceiling)
+    const doc = layout([floor([rect('knee', 'Kneewall')], 'first', 'FIRST_FLOOR')])
+    const settings = createMeasurementSettings()
+    settings.assemblyLinks = [{ ceilingId: ceiling.id, category: 'KNEE WALL', layoutId: doc.id,
+      layoutRevision: doc.revision, objects: [{ floorId: 'first', objectId: 'knee' }] }]
+    const result = await readJobMeasurements({ getMeasurementContext: async () => ({ job, layout: doc,
+      settings: { ...settings, revision: 1 } }) }, job.id)
+    assert.equal(result.assemblies[0].status, 'current')
+    assert.equal(result.assemblies[0].objects[0].subtype, 'UNCLASSIFIED')
+    assert.equal(result.kneeWall.surfaceArea.mapCalculated.status, 'review_required')
+    assert.equal(result.kneeWall.surfaceArea.effective.state, 'unanswered')
+    assert.deepEqual(result.settings.overrides, settings.overrides)
+    settings.overrides['KNEE WALL'] = area(42)
+    const manual = await readJobMeasurements({ getMeasurementContext: async () => ({ job, layout: doc,
+      settings: { ...settings, revision: 2 } }) }, job.id)
+    assert.equal(manual.kneeWall.surfaceArea.effective.value.value, 42)
+    assert.equal(manual.kneeWall.surfaceArea.mapCalculated.status, 'review_required')
+  })
 
 for (const [label, key] of [['FLAT', 'grossFlatArea'], ['SLOPE', 'slopeArea'], ['VAULT', 'vaultArea']]) {
   test(`multiple ${label} objects use a union, never double-counting overlap`, () => {

@@ -14,7 +14,7 @@ Run all map and audit tests with `npm test`, and the audit-only strict TypeScrip
 checks with `npm run test:audit:types`. IndexedDB tests use a development-only
 `fake-indexeddb` dependency and share contract cases with native browser tests.
 
-## Audit application preview (Phase 7A)
+## Audit application preview (Phase 7A refinement)
 
 Run `npm run dev`, then open **`/audit.html`** on the displayed local URL.
 The original map stays at **`/`** (or `/index.html`).
@@ -44,16 +44,23 @@ front direction, positive basement inclusion, garage footprint, floor-over-garag
 overlap, and sufficiently classified foundation shares. Ambiguous geometry
 remains review/manual entry, not an invented value.
 Garage footprint and floor above garage are separate fields; compatible
-record migrations preserve existing observations. Audit record schema and
-IndexedDB database version are both now 3, independently versioned.
+record migrations preserve existing observations. Audit record schema is now
+4 (Knee Wall subtype), measurement settings schema is 2 (Knee Wall override),
+and IndexedDB database version remains 3; old records migrate on read.
 Completion remains **Not configured**; HVAC, Testing, and review workflows
-are still placeholders. Envelope now opens Attics & Ceilings for active jobs:
-Flat, Slope, and Vault use saved Home Layout measurements, with independent
-manual overrides and a Use Layout Value reset. Auditors can record multiple
-insulation areas, layers, framing observations, and attic entrances. Optional
-links to mapped attic objects preserve geometric provenance. Coverage displays
-entered assembly totals without treating unanswered areas as zero; detected
-shared map references require review instead of an invented allocation.
+are still placeholders. Envelope now opens a compact Attics & Ceilings overview
+for active jobs. Attic entrances and four insulation categories (Flat, Slope,
+Knee Wall, Vault) have summary rows; selecting a row or Add opens an editing
+modal. Flat, Slope, and Vault reuse saved Home Layout measurements, with
+independent manual overrides and a Use Layout Value reset. Knee Wall extraction
+also checks regular floors: Flat surfaces are used only when their subtype and
+geometry are verified; unknown or vertical surface area needs manual coverage.
+Auditors can record multiple insulation areas, layers, framing observations,
+and attic entrances. Optional mapped-object checkboxes preserve geometry
+references and populate coverage from the validated union of selected areas.
+Used objects require an explicit reuse choice. Coverage displays entered
+assembly totals without treating unanswered areas as zero; detected shared
+map references require review instead of an invented allocation.
 Walls, Windows & Doors, Floors, and Foundations remain placeholders.
 Phase 5C provides the saved-layout measurement bridge:
 authoritative conditioned area, provenance, attic Flat/Slope/Vault unions,

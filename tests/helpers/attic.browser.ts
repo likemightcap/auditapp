@@ -32,9 +32,13 @@ export async function seedAtticJobs() {
           entities: [
             { id: 'flat', type: 'rectangle', x: 0, y: 0, width: 30, height: 30, rotation: 0, label: 'FLAT', metadata: {} },
             { id: 'storage', type: 'rectangle', x: 0, y: 0, width: 10, height: 10, rotation: 0, label: 'STORAGE SPACE', metadata: {} },
+            { id: 'flat-two', type: 'rectangle', x: 100, y: 0, width: 10, height: 20, rotation: 0, label: 'FLAT', metadata: {} },
             { id: 'slope', type: 'rectangle', x: 40, y: 0, width: 10, height: 25, rotation: 0, label: 'SLOPE', metadata: {} },
             { id: 'vault', type: 'rectangle', x: 60, y: 0, width: 7, height: 25, rotation: 0, label: 'VAULT', metadata: {} },
-          ], wallPoints: [], wallSegments: [] }],
+          ], wallPoints: [], wallSegments: [] },
+          { id: 'main-floor', name: '1ST FLOOR', floorPreset: 'FIRST_FLOOR', unconditioned: false,
+            entities: [{ id: 'knee', type: 'rectangle', x: 0, y: 0, width: 10, height: 5, rotation: 0,
+              label: 'Kneewall', metadata: {} }], wallPoints: [], wallSegments: [] }],
       })
     }
   } finally { repo.close() }

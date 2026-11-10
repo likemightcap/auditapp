@@ -3,14 +3,14 @@ import { parseLayoutDocument, type LayoutDocument } from '../layout/layoutDocume
 import { calculateProjectDetailsReport, calculateProjectMetrics } from '../utils/calculations.ts'
 import { AuditDataError } from '../domain/audit/schema.ts'
 import { extractBuildingMeasurements } from './BuildingMeasurements.ts'
-import { getAtticClassification as classification } from './model.ts'
+import { getAtticClassification as classification, getKneeWallSubtype } from './model.ts'
 import type { FloorData, MapEntity, Project } from '../types'
 import type {
-  AtticCategory, AtticClassification, AtticObjectMeasurement, MapMeasurement, MapMeasurements,
+  AtticSurfaceCategory, AtticClassification, AtticObjectMeasurement, KneeWallObjectMeasurement, MapMeasurement, MapMeasurements,
   MeasurementIssue, ObjectReference, StorageRelationship,
 } from './model.ts'
 
-const categories: AtticCategory[] = ['FLAT', 'SLOPE', 'VAULT']
+const categories: AtticSurfaceCategory[] = ['FLAT', 'SLOPE', 'VAULT']
 const reference = (floor: FloorData, entity: MapEntity): ObjectReference => ({ floorId: floor.id, objectId: entity.id })
 const invalidDimensions = (entity: MapEntity) => entity.width <= 0 || entity.height <= 0
 function metric(value: number, unit: MapMeasurement['unit'], objects: ObjectReference[], present: boolean): MapMeasurement {
@@ -59,14 +59,40 @@ export function extractMapMeasurements(input: LayoutDocument): MapMeasurements {
     ...floor.wallPoints.map(point => ({ floorId: floor.id, objectId: point.id })),
   ])
   const objects: AtticObjectMeasurement[] = []
+  const kneeWallObjects: KneeWallObjectMeasurement[] = []
+  let kneeWallArea = 0
+  let kneeWallReview = false
   const storageRelationships: StorageRelationship[] = []
   const totals = { FLAT: 0, SLOPE: 0, VAULT: 0, storage: 0, deducted: 0 }
-  const review = new Set<AtticCategory>()
+  const review = new Set<AtticSurfaceCategory>()
   let netReview = false
   let storageReview = false
 
   for (const floor of project.floors) {
     const rectangles = floor.entities.filter(entity => entity.type === 'rectangle')
+    const kneeWalls = rectangles.filter(entity => getKneeWallSubtype(entity) !== null)
+    if (kneeWalls.length) {
+      const union = footprintUnion(project, floor)
+      kneeWallArea += union(kneeWalls.filter(entity =>
+        getKneeWallSubtype(entity) === 'FLAT' && !invalidDimensions(entity) && entity.rotation % 360 === 0))
+      for (const entity of kneeWalls) {
+        const subtype = getKneeWallSubtype(entity)!
+        const usable = subtype === 'FLAT' && !invalidDimensions(entity) && entity.rotation % 360 === 0
+        const surfaceArea = metric(usable ? union([entity]) : 0, 'sq_ft', [reference(floor, entity)], true)
+        if (!usable) {
+          surfaceArea.status = 'review_required'
+          kneeWallReview = true
+          issues.push({ code: 'knee_wall_surface_unknown', severity: 'review',
+            message: subtype === 'VERTICAL'
+              ? 'Vertical Knee Wall height is not stored; its footprint is not wall surface area. Enter measured coverage manually.'
+              : subtype === 'FLAT'
+                ? 'Flat Knee Wall geometry is invalid or rotated; confirm the surface area manually.'
+                : 'Knee Wall preset has no Flat/Vertical surface classification or wall height. Enter measured coverage manually.',
+            objects: [reference(floor, entity)] })
+        }
+        kneeWallObjects.push({ reference: reference(floor, entity), subtype, geometry: entity, surfaceArea })
+      }
+    }
     for (const entity of rectangles.filter(invalidDimensions)) {
       issues.push({ code: 'invalid_dimensions', severity: 'review',
         message: 'Nonpositive rectangle dimensions: preserved map output is not an automatically usable audit measurement.',
@@ -74,14 +100,15 @@ export function extractMapMeasurements(input: LayoutDocument): MapMeasurements {
     }
     if (!isAtticPreset(floor.floorPreset ?? inferFloorPresetFromName(floor.name))) continue
     const area = footprintUnion(project, floor)
-    const eligible = rectangles.filter(entity => !entity.metadata.unconditioned)
+    const atticRectangles = rectangles.filter(entity => getKneeWallSubtype(entity) === null)
+    const eligible = atticRectangles.filter(entity => !entity.metadata.unconditioned)
     const groups = {
       FLAT: eligible.filter(entity => classification(entity) === 'FLAT'),
       SLOPE: eligible.filter(entity => classification(entity) === 'SLOPE'),
       VAULT: eligible.filter(entity => classification(entity) === 'VAULT'),
     }
-    const storage = rectangles.filter(entity => classification(entity) === 'STORAGE SPACE')
-    for (const entity of rectangles) {
+    const storage = atticRectangles.filter(entity => classification(entity) === 'STORAGE SPACE')
+    for (const entity of atticRectangles) {
       const kind = classification(entity)
       const uncertain = invalidDimensions(entity) || entity.rotation % 360 !== 0 || kind === 'UNCLASSIFIED'
       const measured = metric(area([entity]), 'sq_ft', [reference(floor, entity)], true)
@@ -141,7 +168,7 @@ export function extractMapMeasurements(input: LayoutDocument): MapMeasurements {
     .filter(object => object.classification === category && (category === 'STORAGE SPACE' || !object.excludedFromMapAtticArea))
     .map(object => object.reference)
   const atticPresent = project.floors.some(floor => isAtticPreset(floor.floorPreset ?? inferFloorPresetFromName(floor.name))) && objects.length > 0
-  const categoryMetric = (category: AtticCategory) => {
+  const categoryMetric = (category: AtticSurfaceCategory) => {
     const result = metric(totals[category], 'sq_ft', categoryRefs(category), atticPresent)
     if (review.has(category)) result.status = 'review_required'
     return result
@@ -158,6 +185,8 @@ export function extractMapMeasurements(input: LayoutDocument): MapMeasurements {
   const conditionedArea = metric(metrics.conditionedAreaFt2, 'sq_ft', geometryRefs, geometryRefs.length > 0)
   const conditionedVolume = metric(metrics.volumeFt3, 'cu_ft', geometryRefs, geometryRefs.length > 0)
   const averageCeilingHeight = metric(metrics.averageCeilingHeightFt, 'ft', geometryRefs, metrics.conditionedAreaFt2 > 0)
+  const kneeWallSurfaceArea = metric(kneeWallArea, 'sq_ft', kneeWallObjects.map(object => object.reference), kneeWallObjects.length > 0)
+  if (kneeWallReview) kneeWallSurfaceArea.status = 'review_required'
   if (issues.some(issue => issue.code === 'invalid_dimensions')) {
     conditionedArea.status = conditionedVolume.status = averageCeilingHeight.status = 'review_required'
   }
@@ -170,6 +199,64 @@ export function extractMapMeasurements(input: LayoutDocument): MapMeasurements {
     building: extractBuildingMeasurements(project, averageCeilingHeight),
     attic: { grossFlatArea, storageArea, deductedStorageArea, netFlatArea,
       slopeArea: categoryMetric('SLOPE'), vaultArea: categoryMetric('VAULT'), objects, storageRelationships },
+    kneeWall: { surfaceArea: kneeWallSurfaceArea, objects: kneeWallObjects },
     mapReport: calculateProjectDetailsReport(project), issues,
   }
+}
+
+export function measureSelectedMapArea(
+  input: LayoutDocument,
+  category: AtticSurfaceCategory | 'KNEE WALL',
+  references: readonly ObjectReference[] | 'ALL',
+): MapMeasurement {
+  const layout = parseLayoutDocument(input)
+  const map = extractMapMeasurements(layout)
+  const all = category === 'KNEE WALL' ? map.kneeWall.objects : map.attic.objects
+  const categoryObjects = all.filter(object => category === 'KNEE WALL'
+    ? 'subtype' in object : !('subtype' in object) && object.classification === category && !object.excludedFromMapAtticArea)
+  const total = category === 'KNEE WALL' ? map.kneeWall.surfaceArea :
+    category === 'FLAT' ? map.attic.netFlatArea : category === 'SLOPE' ? map.attic.slopeArea : map.attic.vaultArea
+  if (references === 'ALL') return { ...total, objects: [...total.objects] }
+  if (!references.length) return metric(0, 'sq_ft', [], false)
+  const selected = new Map(references.map(ref => [`${ref.floorId}\0${ref.objectId}`, ref]))
+  const chosen = categoryObjects.filter(object => selected.delete(`${object.reference.floorId}\0${object.reference.objectId}`))
+  const result = metric(0, 'sq_ft', chosen.map(object => object.reference), true)
+  if (selected.size) result.status = 'review_required'
+  if (!chosen.length) {
+    result.status = 'review_required'
+    return result
+  }
+  if (category === 'KNEE WALL' && chosen.some(object => !('subtype' in object) || object.subtype !== 'FLAT')) result.status = 'review_required'
+  if (chosen.some(object => 'surfaceArea' in object ? object.surfaceArea.status !== 'valid' : object.area.status !== 'valid')) {
+    result.status = 'review_required'
+  }
+  for (const floor of layout.project.floors) {
+    const onFloor = chosen.filter(object => object.reference.floorId === floor.id)
+    if (!onFloor.length) continue
+    const union = footprintUnion(layout.project, floor)
+    const rectangles = onFloor.map(object => object.geometry)
+    const flat = category === 'KNEE WALL'
+      ? onFloor.filter(object => 'subtype' in object && object.surfaceArea.status === 'valid').map(object => object.geometry)
+      : rectangles
+    const footprint = union(flat)
+    if (category !== 'FLAT') {
+      result.value += footprint
+      continue
+    }
+    const relationships = map.attic.storageRelationships.filter(item => item.storage.floorId === floor.id)
+    const storage = relationships.filter(item => item.status === 'contained').map(item =>
+      floor.entities.find(entity => entity.id === item.storage.objectId)!)
+    const deduction = footprint + union(storage) - union([...flat, ...storage])
+    result.value += footprint - deduction
+    if (deduction > 0) result.objects.push(...relationships.filter(item => item.status === 'contained' &&
+      flat.some(entity => item.flats.some(ref => ref.objectId === entity.id))).map(item => item.storage))
+    if (relationships.some(item => item.status === 'ambiguous' &&
+      item.flats.some(ref => onFloor.some(object => object.reference.objectId === ref.objectId)))) {
+      result.status = 'review_required'
+    }
+    if (map.issues.some(issue => issue.code === 'category_overlap' &&
+      issue.objects.some(ref => chosen.some(object =>
+        object.reference.floorId === ref.floorId && object.reference.objectId === ref.objectId)))) result.status = 'review_required'
+  }
+  return result
 }

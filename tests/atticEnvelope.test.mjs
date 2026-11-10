@@ -9,6 +9,7 @@ import { createAuditJob } from '../src/domain/audit/model.ts'
 import { answered } from '../src/domain/audit/fields.ts'
 import { createMeasurementSettings } from '../src/measurements/model.ts'
 import { IndexedDbAuditRepository } from '../src/repositories/IndexedDbAuditRepository.ts'
+import { decodeAuditRecord } from '../src/repositories/auditMigrations.ts'
 import { atticArea, atticCoverage, ceilingCategory, createAtticAssembly, createAtticEntrance,
   thicknessPresets, rValuePresets, spacingPresets, insulationOptions } from '../src/audit-shell/envelope/atticModel.ts'
 import { AtticSession } from '../src/audit-shell/envelope/AtticSession.ts'
@@ -30,12 +31,13 @@ const project = () => ({
 })
 async function setup(t, job = createAuditJob()) {
   const factory = new IDBFactory()
+  const name = `audit-app-audit-records-test-attics-${crypto.randomUUID()}`
   const repo = new IndexedDbAuditRepository({
-    indexedDB: factory, databaseName: `audit-app-audit-records-test-attics-${crypto.randomUUID()}`,
+    indexedDB: factory, databaseName: name,
   })
   await repo.create(job)
   t.after(() => repo.close())
-  return { repo, factory, job }
+  return { repo, factory, name, job }
 }
 async function createSession(t, job = createAuditJob()) {
   const data = await setup(t, job)
@@ -73,6 +75,84 @@ test('new records never invent an attic or silently select the first of several'
   job.envelope.attics.pop()
   assert.equal(createAtticAssembly(job, 'VAULT').atticId.value, job.envelope.attics[0].id)
   assert.equal(createAtticEntrance(job).atticId.value, job.envelope.attics[0].id)
+})
+
+test('version 3 ceilings migrate without changing stable IDs, observations or attic links', () => {
+  const job = createAuditJob()
+  const ceiling = createAtticAssembly(job, 'FLAT')
+  ceiling.area = area(82.25)
+  ceiling.locationDescription = answered('Existing ceiling')
+  const legacy = structuredClone(job)
+  legacy.schemaVersion = 3
+  for (const item of legacy.envelope.ceilings) delete item.kneeWallSubtype
+  const migrated = decodeAuditRecord(legacy)
+  assert.equal(migrated.envelope.ceilings[0].id, ceiling.id)
+  assert.equal(migrated.envelope.ceilings[0].area.value.value, 82.25)
+  assert.equal(migrated.envelope.ceilings[0].locationDescription.value, 'Existing ceiling')
+  assert.equal(migrated.envelope.ceilings[0].kneeWallSubtype.state, 'unanswered')
+  assert.equal(Object.hasOwn(legacy.envelope.ceilings[0], 'kneeWallSubtype'), false)
+})
+
+test('repository reads version 1 measurement settings and writes version 2 without losing overrides', async t => {
+  const { repo, factory, name, job } = await setup(t)
+  const initial = createMeasurementSettings()
+  initial.overrides.FLAT = area(825.25)
+  const saved = await repo.saveMeasurementSettings(job.id, null, initial)
+  const { 'KNEE WALL': _unused, ...oldOverrides } = saved.overrides
+  const legacy = { ...saved, schemaVersion: 1, overrides: oldOverrides }
+  const raw = await new Promise((resolve, reject) => {
+    const request = factory.open(name)
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+  t.after(() => raw.close())
+  await new Promise((resolve, reject) => {
+    const tx = raw.transaction('measurementSettings', 'readwrite')
+    tx.objectStore('measurementSettings').put(legacy)
+    tx.oncomplete = resolve
+    tx.onerror = () => reject(tx.error)
+  })
+  const migrated = (await repo.getMeasurementContext(job.id)).settings
+  assert.equal(migrated.overrides.FLAT.value.value, 825.25)
+  assert.equal(migrated.overrides['KNEE WALL'].state, 'unanswered')
+  assert.equal(migrated.revision, saved.revision)
+  migrated.overrides['KNEE WALL'] = area(44.5)
+  const updated = await repo.saveMeasurementSettings(job.id, migrated.revision, migrated)
+  assert.equal(updated.schemaVersion, 2)
+  assert.equal(updated.overrides.FLAT.value.value, 825.25)
+  assert.equal(updated.overrides['KNEE WALL'].value.value, 44.5)
+})
+
+test('modal save is atomic, retryable after failure and rejects stale revisions without duplicate records', async t => {
+  const { repo, session, job } = await createSession(t)
+  const local = structuredClone(job)
+  const ceiling = createAtticAssembly(local, 'KNEE WALL')
+  ceiling.kneeWallSubtype = answered('vertical')
+  ceiling.area = area(21.75)
+  const put = IDBObjectStore.prototype.put
+  IDBObjectStore.prototype.put = function (value, key) {
+    if (this.name === 'measurementSettings') throw new DOMException('Synthetic quota failure', 'QuotaExceededError')
+    return key === undefined ? put.call(this, value) : put.call(this, value, key)
+  }
+  try {
+    await assert.rejects(session.saveModal(draft => { draft.envelope.ceilings.push(ceiling) }),
+      error => error.code === 'quota_exceeded')
+    assert.equal((await repo.get(job.id)).envelope.ceilings.length, 0)
+    assert.equal(session.getSnapshot().draft.envelope.ceilings.length, 0)
+  } finally { IDBObjectStore.prototype.put = put }
+  await session.saveModal(draft => { draft.envelope.ceilings.push(ceiling) })
+  assert.equal((await repo.get(job.id)).envelope.ceilings[0].kneeWallSubtype.value, 'vertical')
+  const other = await repo.get(job.id)
+  other.building.yearBuilt = answered(1986)
+  await repo.save(other)
+  await assert.rejects(session.saveModal(draft => {
+    draft.envelope.ceilings[0].locationDescription = answered('Stale edit')
+  }), error => error.code === 'conflict')
+  assert.equal((await repo.get(job.id)).envelope.ceilings.length, 1)
+  assert.equal((await repo.get(job.id)).building.yearBuilt.value, 1986)
+  await session.load()
+  await session.saveModal(draft => { draft.envelope.ceilings[0].locationDescription = answered('Reviewed edit') })
+  assert.equal((await repo.get(job.id)).envelope.ceilings[0].locationDescription.value, 'Reviewed edit')
 })
 
 test('category overrides remain independent, survive layout revisions, and reset without changing geometry', async t => {
@@ -235,20 +315,29 @@ test('centralized insulation, thickness, R-value, framing and spacing presets re
   assert.ok(spacingPresets.includes('19.2'))
 })
 
-test('Attics editor renders five wrapping tabs, three categories, compact sources and repeatable cards', async t => {
+test('Attics overview renders five tabs, four compact categories, sources and summary actions', async t => {
   const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true, hmr: false, watch: null } })
   t.after(() => server.close())
   const { EnvelopeInformation } = await server.ssrLoadModule('/src/audit-shell/envelope/EnvelopeInformation.tsx')
+  const { AtticEditorModal } = await server.ssrLoadModule('/src/audit-shell/envelope/AtticEditorModal.tsx')
   const { repo, job, session } = await createSession(t)
   await repo.saveLayout(job.id, null, project())
   await session.load()
   session.edit(draft => { createAtticAssembly(draft, 'FLAT').area = area(600); createAtticEntrance(draft) })
   const html = renderToStaticMarkup(createElement(EnvelopeInformation, { session, snapshot: session.getSnapshot() }))
   assert.equal((html.match(/role="tab"/g) ?? []).length, 5)
-  assert.match(html, /FLAT area|SLOPE|VAULT/)
+  assert.match(html, /FLAT area|SLOPE|KNEE WALL|VAULT/)
   assert.match(html, /From Home Layout/)
-  assert.match(html, /Storage excluded from Flat: 100 sq ft/)
+  assert.match(html, /Storage excluded · 100 sq ft/)
   assert.match(html, /Remaining 300 sq ft/)
-  assert.match(html, /Add insulation area|Attic entrances|Delete insulation area/)
+  assert.match(html, /Add insulation area|Attic entrances/)
+  assert.doesNotMatch(html, /audit-attic-modal|Framing depth|Coverage area/)
   assert.doesNotMatch(html, /Layout Revision|Revision \d|home-layout-metrics-and/)
+  const ceiling = session.getSnapshot().draft.envelope.ceilings[0]
+  const modal = renderToStaticMarkup(createElement(AtticEditorModal, {
+    editor: { kind: 'ceiling', category: 'FLAT', record: ceiling },
+    session, snapshot: session.getSnapshot(), onClose: () => {}, mappedArea: () => 100,
+  }))
+  assert.match(modal, /FLAT · 100 sq ft<small>From Home Layout<\/small>/)
+  assert.doesNotMatch(modal, /Level attic|flat-one|flat-two/)
 })

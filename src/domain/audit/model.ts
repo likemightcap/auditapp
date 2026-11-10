@@ -2,7 +2,7 @@ import * as s from "./schema.ts";
 import * as f from "./fields.ts";
 import { catalogs as c, catalogSchema, ductLeakageAssumptions } from "../options/catalogs.ts";
 
-export const AUDIT_SCHEMA_VERSION = 3;
+export const AUDIT_SCHEMA_VERSION = 4;
 const t = f.textField;
 const n = f.numberField;
 const b = f.booleanField;
@@ -28,7 +28,10 @@ const assembly = {
   ...entity, location: option(c.assemblyLocations), locationDescription: t,
   area: measured(f.area), framing, insulation: s.array(insulationSchema), ...notes,
 };
-export const ceilingSchema = s.object({ ...assembly, type: option(c.ceilingTypes), atticId: idReference });
+export const ceilingSchema = s.object({
+  ...assembly, type: option(c.ceilingTypes), atticId: idReference,
+  kneeWallSubtype: f.field(s.choice(["flat", "vertical"])),
+});
 export const atticSchema = s.object({
   ...entity, name: t, access: option(c.accessStates), ...notes,
 });
