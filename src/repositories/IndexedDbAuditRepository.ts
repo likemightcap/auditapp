@@ -1,4 +1,5 @@
 import { parseAuditJob, type AuditJob } from "../domain/audit/model.ts";
+import { valueOf } from "../domain/audit/fields.ts";
 import { AuditDataError, identifier, revision } from "../domain/audit/schema.ts";
 import { AuditRepositoryError, type AuditRepository } from "./AuditRepository.ts";
 import {
@@ -408,6 +409,76 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
                   snapshot.updatedAt = new Date(Math.max(Date.now(), current ? Date.parse(current.updatedAt) + 1 : 0)).toISOString();
                   store.put(snapshot);
                   done(snapshot);
+                } catch (error) { fail(error); }
+              };
+            } catch (error) { fail(error); }
+          };
+        } catch (error) { fail(error); }
+      };
+    }, [AUDIT_LAYOUT_STORE, AUDIT_MEASUREMENT_STORE]);
+  }
+
+  async saveAtticSnapshot(job: AuditJob, expectedSettingsRevision: number | null, settings: MeasurementSettingsInput) {
+    let snapshot: AuditJob;
+    let preferences: MeasurementSettings;
+    try {
+      snapshot = parseAuditJob(job);
+      if (expectedSettingsRevision !== null) revision.parse(expectedSettingsRevision);
+      preferences = measurementSettingsSchema.parse({
+        ...settings, schemaVersion: 1, jobId: job.id, revision: expectedSettingsRevision ?? 0,
+        updatedAt: new Date().toISOString(),
+      });
+      if (new Set(preferences.assemblyLinks.map(link => link.ceilingId)).size !== preferences.assemblyLinks.length) {
+        throw new AuditRepositoryError("invalid_data", "Each ceiling can have only one geometry link.");
+      }
+    } catch (error) { throw storageError(error); }
+    return this.transaction("readwrite", (jobs, done, fail, tx) => {
+      const request = jobs.get(snapshot.id);
+      request.onsuccess = () => {
+        try {
+          if (!request.result) throw new AuditRepositoryError("not_found", "Audit no longer exists.");
+          const current = decodeAuditRecord(request.result);
+          if (current.revision !== snapshot.revision || current.createdAt !== snapshot.createdAt ||
+              JSON.stringify(current.layoutReference) !== JSON.stringify(snapshot.layoutReference)) {
+            throw new AuditRepositoryError("conflict", "Audit changed elsewhere. Review the latest version before saving.");
+          }
+          const layoutRequest = tx.objectStore(AUDIT_LAYOUT_STORE).index("jobId").get(snapshot.id);
+          layoutRequest.onsuccess = () => {
+            try {
+              const layout = layoutRequest.result === undefined ? null : parseLayoutDocument(layoutRequest.result);
+              this.checkAssociation(current, layout);
+              const measurements = tx.objectStore(AUDIT_MEASUREMENT_STORE);
+              const settingsRequest = measurements.get(snapshot.id);
+              settingsRequest.onsuccess = () => {
+                try {
+                  const stored = settingsRequest.result === undefined ? null : measurementSettingsSchema.parse(settingsRequest.result);
+                  if (stored ? stored.revision !== expectedSettingsRevision : expectedSettingsRevision !== null) {
+                    throw new AuditRepositoryError("conflict", "Attic measurements changed elsewhere. Review before saving.");
+                  }
+                  for (const link of preferences.assemblyLinks) {
+                    if (!layout || link.layoutId !== layout.id || link.layoutRevision > layout.revision ||
+                        !snapshot.envelope.ceilings.some(ceiling => ceiling.id === link.ceilingId &&
+                          valueOf(ceiling.type) === ({ FLAT: 'flat', SLOPE: 'sloped', VAULT: 'vaulted' } as const)[link.category])) {
+                      throw new AuditRepositoryError("invalid_data", "Assembly link does not belong to this audit and attic category.");
+                    }
+                    const previous = stored?.assemblyLinks.find(item => item.ceilingId === link.ceilingId);
+                    if (previous && JSON.stringify(previous) === JSON.stringify(link)) continue;
+                    if (link.layoutRevision !== layout.revision || link.objects.length === 0 ||
+                        new Set(link.objects.map(ref => JSON.stringify(ref))).size !== link.objects.length ||
+                        link.objects.some(ref => !layout.project.floors.some(floor => floor.id === ref.floorId &&
+                          isAtticPreset(floor.floorPreset ?? inferFloorPresetFromName(floor.name)) &&
+                          floor.entities.some(entity => entity.id === ref.objectId && entity.type === "rectangle" &&
+                            getAtticClassification(entity) === link.category)))) {
+                      throw new AuditRepositoryError("invalid_data", "New geometry links must reference current mapped attic objects.");
+                    }
+                  }
+                  snapshot.revision = revision.parse(current.revision + 1);
+                  snapshot.updatedAt = new Date(Math.max(Date.now(), Date.parse(current.updatedAt) + 1)).toISOString();
+                  preferences.revision = revision.parse((stored?.revision ?? 0) + 1);
+                  preferences.updatedAt = new Date(Math.max(Date.now(), stored ? Date.parse(stored.updatedAt) + 1 : 0)).toISOString();
+                  jobs.put(snapshot);
+                  measurements.put(preferences);
+                  done({ job: snapshot, settings: preferences });
                 } catch (error) { fail(error); }
               };
             } catch (error) { fail(error); }

@@ -17,6 +17,8 @@ import { useSidebarPreference } from './useSidebarPreference'
 import { useJobSession } from './job-info/useJobSession'
 import { JobInformation } from './job-info/JobInformation'
 import { BuildingInformation } from './building/BuildingInformation'
+import { EnvelopeInformation } from './envelope/EnvelopeInformation'
+import { useAtticSession } from './envelope/useAtticSession'
 import type { FieldOwnershipResolver } from '../domain/audit/fieldOwnership'
 import { mapHref, parseLayoutReturn, RETURN_KEY } from '../layout/navigation'
 
@@ -42,7 +44,7 @@ function PreviewNote({ children }: { children: React.ReactNode }) {
 const sectionTopics: Record<SectionId, readonly string[]> = {
   job: ['Customer & property', 'Visit details', 'Job notes'],
   building: ['Home characteristics', 'Occupancy', 'Utility context'],
-  envelope: ['Foundation & walls', 'Attic & roof', 'Windows & doors'],
+  envelope: ['Attics & Ceilings', 'Walls', 'Windows & Doors', 'Floors', 'Foundations'],
   'hvac-dhw': ['Heating & cooling', 'Distribution', 'Domestic hot water'],
   testing: ['Diagnostic measurements', 'Test conditions', 'Field observations'],
   layout: ['Standalone map', 'Manual save & load', 'Future workflow'],
@@ -119,6 +121,9 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
   const activeJobId = hasWorkspace && jobId !== 'preview' ? jobId : null
   const onJobSaved = useCallback(() => setCreatedVersion((value) => value + 1), [])
   const { session, snapshot, refresh: refreshJob, unsaved, flushAll } = useJobSession(repository, activeJobId, hash, onJobSaved, resolveOwnership)
+  const editingEnvelope = route.page === 'section' && route.section === 'envelope' && activeJobId !== null
+  const attic = useAtticSession(repository, activeJobId, editingEnvelope,
+    () => { refreshJob(); onJobSaved() })
   const jobState = snapshot.read
   const loadedJobId = snapshot.base?.id
   const currentSection = route.page === 'section' ? route.section : undefined
@@ -126,8 +131,9 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
     !(jobState.status === 'ready' && jobState.data === null && snapshot.dirty.length === 0)
   const editingBuilding = route.page === 'section' && route.section === 'building' && session !== null && snapshot.base !== null &&
     !(jobState.status === 'ready' && jobState.data === null && snapshot.dirty.length === 0)
-  const editingForm = editingJob || editingBuilding
+  const editingForm = editingJob || editingBuilding || editingEnvelope && attic.session !== null
   const attention = unsaved.find((value) => value !== session || !editingForm)
+  const atticAttention = attic.unsaved.find(value => value !== attic.session || !editingEnvelope)
   const openLayout = async () => {
     if (openingLayout) return
     if (!activeJobId || jobState.status !== 'ready' || !jobState.data || jobState.data.id !== activeJobId) {
@@ -139,6 +145,7 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
     try {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
       await flushAll()
+      await attic.flushAll()
       const current = await repository.get(activeJobId)
       if (!current) throw new Error('This job was deleted. No map was opened.')
       if (window.location.hash !== hash) throw new Error('The audit location changed. Open Layout again from the current job.')
@@ -207,6 +214,15 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
   return <div className="audit-shell" ref={shell} data-job-workspace={hasWorkspace} data-sidebar-collapsed={sidebar.collapsed}
     onClickCapture={(event) => {
       const anchor = event.target instanceof Element ? event.target.closest('a') : null
+      const href = anchor?.getAttribute('href')
+      if (attic.session && attic.snapshot?.dirty && href?.startsWith('#/') &&
+          href !== window.location.hash && href !== workspaceHref(activeJobId ?? '', 'layout')) {
+        event.preventDefault()
+        void attic.session.flush().then(() => { window.location.hash = href }).catch(() => {
+          setLayoutError('Attic changes are not saved. Correct the entry or retry before leaving.')
+        })
+        return
+      }
       if (activeJobId && anchor?.getAttribute('href') === workspaceHref(activeJobId, 'layout')) {
         event.preventDefault()
         void openLayout()
@@ -248,6 +264,10 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
       <span>Audit changes remain unsaved in this tab.</span>
       <a className="audit-button audit-button-secondary" href={workspaceHref(attention.id,
         attention.getSnapshot().dirty.some(id => id.startsWith('/building/')) ? 'building' : 'job')}>Return to unsaved edits</a>
+    </div>}
+    {atticAttention && <div className="audit-draft-notice" role="status">
+      <span>Attic edits remain unsaved in this tab.</span>
+      <a className="audit-button audit-button-secondary" href={workspaceHref(atticAttention.id, 'envelope')}>Return to attic edits</a>
     </div>}
     <div className="audit-shell-body">
       {hasWorkspace && <aside id="audit-navigation" className={`audit-sidebar${navigationOpen ? ' audit-sidebar-open' : ''}`}>
@@ -298,6 +318,8 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
             onSaveState={setCreationState} />
           {editingJob && session ? <JobInformation key={session.id} session={session} snapshot={snapshot} /> :
             editingBuilding && session ? <BuildingInformation key={session.id} session={session} snapshot={snapshot} repository={repository} /> :
+            editingEnvelope && attic.session && attic.snapshot ? <EnvelopeInformation session={attic.session} snapshot={attic.snapshot} /> :
+            editingEnvelope ? <section role="alert">Attic editing requires an audit repository with measurement support. No changes were saved.</section> :
             <RouteContent recordsVersion={createdVersion} route={route} repository={repository} jobState={jobState} onRetry={refreshJob} />}
         </div>
         <footer className="audit-footer" data-save-state={creationState}><span>HOME AUDIT</span><span role="status">{creationState === 'saving'

@@ -102,3 +102,8 @@ export interface MeasurementRepository {
   getMeasurementContext(jobId: string): Promise<MeasurementContext>
   saveMeasurementSettings(jobId: string, expectedRevision: number | null, settings: MeasurementSettingsInput): Promise<MeasurementSettings>
 }
+
+export interface AtticRepository extends MeasurementRepository {
+  saveAtticSnapshot(job: AuditJob, expectedSettingsRevision: number | null, settings: MeasurementSettingsInput):
+    Promise<{ job: AuditJob; settings: MeasurementSettings }>
+}

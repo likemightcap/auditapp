@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runBuildingBrowserChecks } from './helpers/buildingBrowserChecks.mjs'
+import { runAtticBrowserChecks } from './helpers/atticBrowserChecks.mjs'
 
 // Run against a disposable Chrome profile and the isolated Vite origin, never the review origin.
 const origin = 'http://127.0.0.1:5193'
@@ -242,8 +243,9 @@ try {
   await navigate('audit.html', '.audit-shell')
   await evaluate(`import('/tests/helpers/jobLayout.browser.ts').then(m=>m.cleanupLayoutJobs())`)
   const buildingChecks = await runBuildingBrowserChecks({ evaluate, wait, click, send, navigate, viewport, screenshot })
+  const atticChecks = await runAtticBrowserChecks({ evaluate, wait, click, send, navigate, viewport, screenshot })
   assert.deepEqual(failures, [], 'Browser runtime exceptions')
-  console.log(JSON.stringify({ result: 'PASS', measurementCheck, mapChecks, auditChecks, buildingChecks, checks: [
+  console.log(JSON.stringify({ result: 'PASS', measurementCheck, mapChecks, auditChecks, buildingChecks, atticChecks, checks: [
     'focused audit save', 'canonical read-only Job', 'pointer preview exclusion', 'committed rectangle autosave',
     'collapsed native Return', 'subsection restoration', 'browser Back/Forward', 'all eight active-job shortcut destinations',
     'focused keyboard fields', 'two-job isolation', 'missing/malformed context', 'standalone compatibility',

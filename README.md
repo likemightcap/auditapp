@@ -14,7 +14,7 @@ Run all map and audit tests with `npm test`, and the audit-only strict TypeScrip
 checks with `npm run test:audit:types`. IndexedDB tests use a development-only
 `fake-indexeddb` dependency and share contract cases with native browser tests.
 
-## Audit application preview (Phase 6B)
+## Audit application preview (Phase 7A)
 
 Run `npm run dev`, then open **`/audit.html`** on the displayed local URL.
 The original map stays at **`/`** (or `/index.html`).
@@ -46,16 +46,24 @@ remains review/manual entry, not an invented value.
 Garage footprint and floor above garage are separate fields; compatible
 record migrations preserve existing observations. Audit record schema and
 IndexedDB database version are both now 3, independently versioned.
-Completion remains **Not configured**; Envelope, HVAC, Testing, and review
-workflows are still placeholders.
+Completion remains **Not configured**; HVAC, Testing, and review workflows
+are still placeholders. Envelope now opens Attics & Ceilings for active jobs:
+Flat, Slope, and Vault use saved Home Layout measurements, with independent
+manual overrides and a Use Layout Value reset. Auditors can record multiple
+insulation areas, layers, framing observations, and attic entrances. Optional
+links to mapped attic objects preserve geometric provenance. Coverage displays
+entered assembly totals without treating unanswered areas as zero; detected
+shared map references require review instead of an invented allocation.
+Walls, Windows & Doors, Floors, and Foundations remain placeholders.
 Phase 5C provides the saved-layout measurement bridge:
 authoritative conditioned area, provenance, attic Flat/Slope/Vault unions,
 contained-storage deductions, and independent auditor overrides. Building is
-its first active form consumer; attic insulation UI is not implemented. Existing jobs and
+its first active form consumer; Phase 7A's attic UI is its second. Existing jobs and
 layouts are preserved, with a separate store for attic overrides and assembly
 links. Measurements are derived from saved revisions on read, not cached copies
 written over audit observations.
 See [Phase 6B controls, calculations, assumptions, migration, and verification](./docs/phase-6b-building-refinement.md).
+See [Phase 7A attic records, save and geometry boundaries](./docs/phase-7a-attics-ceilings.md).
 Final Building polish adds shared display-only measurement formatting, compact
 Layout notes/reset actions, and cleaner ordinary controls. Full stored precision
 and calculations are unchanged. Future modules must follow the
