@@ -37,7 +37,7 @@ function recordArea(record: Ceiling) {
   const area = valueOf(record.area)
   return area?.kind === 'exact' || area?.kind === 'estimate' ? area.value : null
 }
-function ModalField<T extends string | boolean | Measurement>({ id, label, value, kind, parse, onCommit, options,
+export function ModalField<T extends string | number | boolean | Measurement>({ id, label, value, kind, parse, onCommit, options,
   presets, unit, format, inputs, setInputs, errors, setErrors, observationActions = true, buttonFirst = true }: {
   id: string; label: string; value: Field<T>; kind: AuditFieldDefinition['kind']
   parse: (raw: string) => T; onCommit: (value: Field<T>) => void

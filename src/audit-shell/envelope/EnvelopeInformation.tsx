@@ -12,6 +12,10 @@ import { atticArea, atticCategories, atticCoverage, ceilingCategory,
   createAtticAssembly, createAtticEntrance, insulationOptions } from './atticModel'
 import { AtticEditorModal } from './AtticEditorModal'
 import { AtticSession, type AtticSnapshot } from './AtticSession'
+import { WallsSection } from './WallsSection'
+import { OpeningsSection } from './OpeningsSection'
+import { FloorsWorkspace } from './FloorsWorkspace'
+import { FoundationsWorkspace } from './FoundationsWorkspace'
 import '../job-info/job-information.css'
 import './envelope-information.css'
 
@@ -239,7 +243,10 @@ export function EnvelopeInformation({ session, snapshot }: { session: AtticSessi
         {Object.values(snapshot.errors).map((error, index) => <p key={index}>{error}</p>)}
       </div>}
       {section === 'attics' && snapshot.draft && <AtticWorkspace session={session} snapshot={snapshot} />}
-      {section !== 'attics' && <p className="audit-attic-muted">{sections.find(item => item.id === section)?.navLabel} is planned for a later Envelope phase. No fields are edited here.</p>}
+      {section === 'walls' && snapshot.draft && <WallsSection session={session} snapshot={snapshot} />}
+      {section === 'openings' && snapshot.draft && <OpeningsSection session={session} snapshot={snapshot} />}
+      {section === 'floors' && snapshot.draft && <FloorsWorkspace session={session} snapshot={snapshot} />}
+      {section === 'foundations' && snapshot.draft && <FoundationsWorkspace session={session} snapshot={snapshot} />}
     </div>
     <div className="audit-info-savebar" data-save-state={snapshot.saving ? 'saving' : snapshot.error ? 'error' :
       Object.keys(snapshot.errors).length ? 'invalid' : snapshot.dirty ? 'dirty' : snapshot.saved ? 'saved' : 'loaded'}>

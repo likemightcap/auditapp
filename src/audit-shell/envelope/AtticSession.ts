@@ -183,7 +183,8 @@ export class AtticSession {
     merged.envelope = structuredClone(draft.envelope)
     const latest = review.settings ?? createMeasurementSettings()
     const settings = { ...latest, overrides: structuredClone(preferences.overrides),
-      assemblyLinks: structuredClone(preferences.assemblyLinks) }
+      assemblyLinks: structuredClone(preferences.assemblyLinks),
+      envelopeLinks: structuredClone(preferences.envelopeLinks) }
     this.publish({ job: review.job, settings: review.settings, draft: merged, preferences: settings,
       review: null, error: null, dirty: true })
     this.queue()

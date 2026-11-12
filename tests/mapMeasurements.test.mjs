@@ -103,7 +103,7 @@ test('canonical attic sample produces Flat 900, Slope 250, Vault 175 and keeps p
     assert.deepEqual(doc, before)
     assert.equal(atticCategorySchema.parse('KNEE WALL'), 'KNEE WALL')
     assert.deepEqual(Object.keys(createMeasurementSettings().overrides), ['FLAT', 'SLOPE', 'VAULT', 'KNEE WALL'])
-    const saved = { schemaVersion: 2, jobId: 'job', revision: 1, updatedAt: now, ...createMeasurementSettings() }
+    const saved = { schemaVersion: 3, jobId: 'job', revision: 1, updatedAt: now, ...createMeasurementSettings() }
     assert.deepEqual(measurementSettingsSchema.parse(saved), saved)
     saved.assemblyLinks.push({ ceilingId: 'ceiling', category: 'KNEE WALL', layoutId: doc.id,
       layoutRevision: doc.revision, objects: [{ floorId: 'first', objectId: 'knee' }] })
@@ -111,7 +111,7 @@ test('canonical attic sample produces Flat 900, Slope 250, Vault 175 and keeps p
     assert.equal(getKneeWallSubtype({ ...first, type: 'line' }), null)
   })
 
-test('measurement settings v1 decoder upgrades only the missing Knee Wall override without losing data', () => {
+test('measurement settings v1 decoder adds the missing Knee Wall override and envelope links without losing data', () => {
   const legacy = { schemaVersion: 1, jobId: 'job', revision: 7, updatedAt: now,
     overrides: { FLAT: area(60), SLOPE: { state: 'unknown', reason: 'Unmeasured' },
       VAULT: { state: 'unanswered' } },
@@ -119,13 +119,14 @@ test('measurement settings v1 decoder upgrades only the missing Knee Wall overri
       objects: [{ floorId: 'first', objectId: 'knee' }] }] }
   const original = structuredClone(legacy)
   const current = decodeMeasurementSettings(legacy)
-  assert.equal(current.schemaVersion, 2)
+  assert.equal(current.schemaVersion, 3)
   assert.equal(current.revision, 7)
   assert.equal(current.updatedAt, now)
   assert.deepEqual(current.overrides.FLAT, legacy.overrides.FLAT)
   assert.deepEqual(current.overrides.SLOPE, legacy.overrides.SLOPE)
   assert.deepEqual(current.overrides['KNEE WALL'], { state: 'unanswered' })
   assert.deepEqual(current.assemblyLinks, legacy.assemblyLinks)
+  assert.deepEqual(current.envelopeLinks, [])
   assert.deepEqual(legacy, original)
   assert.deepEqual(decodeMeasurementSettings(current), current)
   current.overrides['KNEE WALL'] = area(40)

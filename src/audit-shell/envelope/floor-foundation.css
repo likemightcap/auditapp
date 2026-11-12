@@ -1,0 +1,15 @@
+.audit-ff-workspace { min-width: 0; }
+.audit-ff-workspace .audit-attic-category { gap: 8px; }
+.audit-ff-workspace .audit-attic-category-header { cursor: default; }
+.audit-ff-workspace .audit-attic-assembly-row { box-sizing: border-box; }
+.audit-ff-workspace .audit-attic-category > div > .audit-attic-link { width: 100%; text-align: left; }
+.audit-ff-modal .audit-ff-layers { grid-column: 1 / -1; min-width: 0; }
+.audit-ff-modal .audit-ff-layers .audit-ff-layers { display: grid; gap: 12px; }
+.audit-ff-modal .audit-ff-layers > .audit-attic-summary { width: 100%; margin: 4px 0; }
+.audit-ff-modal .audit-ff-add-assemblies { display: flex; flex-wrap: wrap; gap: 8px; }
+.audit-ff-modal .audit-attic-association textarea { width: 100%; min-height: 78px; font: inherit; }
+.audit-ff-modal .audit-attic-association > span[role="alert"] { color: #9b361f; }
+.audit-ff-presets { display: flex; flex-wrap: wrap; gap: 5px; align-items: start; }
+.audit-ff-presets button { min-height: 44px; padding: 5px 9px; border: 1px solid #c9d8ed;
+  border-radius: 7px; color: #24539c; background: white; font: inherit; cursor: pointer; }
+.audit-ff-modal .audit-attic-modal-body > .audit-attic-modal-note { grid-column: 1 / -1; }

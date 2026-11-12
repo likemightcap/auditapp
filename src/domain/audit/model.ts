@@ -2,7 +2,7 @@ import * as s from "./schema.ts";
 import * as f from "./fields.ts";
 import { catalogs as c, catalogSchema, ductLeakageAssumptions } from "../options/catalogs.ts";
 
-export const AUDIT_SCHEMA_VERSION = 4;
+export const AUDIT_SCHEMA_VERSION = 5;
 const t = f.textField;
 const n = f.numberField;
 const b = f.booleanField;
@@ -46,12 +46,14 @@ export const wallSchema = s.object({
   adjoiningSpace: t, continuousInsulation: s.array(insulationSchema),
 });
 export const windowSchema = s.object({
-  ...entity, glazing: option(c.glazingTypes), frame: option(c.frameTypes), count: n,
+  ...entity, location: t, width: measured(f.length), height: measured(f.length),
+  glazing: option(c.glazingTypes), frame: option(c.frameTypes), count: n,
   area: measured(f.area), orientation: option(c.orientations), overhangDepth: measured(f.length),
   uFactor: measured(f.measurement(["btu_per_hour_sq_ft_deg_f"])), shgc: measured(f.ratio), ...notes,
 });
 export const doorSchema = s.object({
-  ...entity, type: option(c.doorTypes), glassCoverage: option(c.glassCoverage),
+  ...entity, width: measured(f.length), height: measured(f.length),
+  type: option(c.doorTypes), glassCoverage: option(c.glassCoverage),
   count: n, area: measured(f.area), orientation: option(c.orientations), location: t, ...notes,
 });
 export const floorSchema = s.object({

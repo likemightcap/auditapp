@@ -93,13 +93,14 @@ test('version 3 ceilings migrate without changing stable IDs, observations or at
   assert.equal(Object.hasOwn(legacy.envelope.ceilings[0], 'kneeWallSubtype'), false)
 })
 
-test('repository reads version 1 measurement settings and writes version 2 without losing overrides', async t => {
+test('repository reads version 1 measurement settings and writes version 3 without losing overrides', async t => {
   const { repo, factory, name, job } = await setup(t)
   const initial = createMeasurementSettings()
   initial.overrides.FLAT = area(825.25)
   const saved = await repo.saveMeasurementSettings(job.id, null, initial)
   const { 'KNEE WALL': _unused, ...oldOverrides } = saved.overrides
-  const legacy = { ...saved, schemaVersion: 1, overrides: oldOverrides }
+  const { envelopeLinks: _links, ...v2Fields } = saved
+  const legacy = { ...v2Fields, schemaVersion: 1, overrides: oldOverrides }
   const raw = await new Promise((resolve, reject) => {
     const request = factory.open(name)
     request.onsuccess = () => resolve(request.result)
@@ -118,7 +119,8 @@ test('repository reads version 1 measurement settings and writes version 2 witho
   assert.equal(migrated.revision, saved.revision)
   migrated.overrides['KNEE WALL'] = area(44.5)
   const updated = await repo.saveMeasurementSettings(job.id, migrated.revision, migrated)
-  assert.equal(updated.schemaVersion, 2)
+  assert.equal(updated.schemaVersion, 3)
+  assert.deepEqual(updated.envelopeLinks, [])
   assert.equal(updated.overrides.FLAT.value.value, 825.25)
   assert.equal(updated.overrides['KNEE WALL'].value.value, 44.5)
 })

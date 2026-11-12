@@ -40,28 +40,46 @@ const legacyMeasurementSettingsSchema = s.object({
   overrides: s.object({ FLAT: areaOverrideSchema, SLOPE: areaOverrideSchema, VAULT: areaOverrideSchema }),
   assemblyLinks: assemblyLinksSchema,
 })
-export const measurementSettingsSchema = s.object({
+const atticOverridesSchema = s.object({
+  FLAT: areaOverrideSchema, SLOPE: areaOverrideSchema, VAULT: areaOverrideSchema,
+  'KNEE WALL': areaOverrideSchema,
+})
+const measurementSettingsV2Schema = s.object({
   schemaVersion: s.literal(2), jobId: s.identifier, revision: s.revision, updatedAt: s.timestamp,
-  overrides: s.object({
-    FLAT: areaOverrideSchema, SLOPE: areaOverrideSchema, VAULT: areaOverrideSchema,
-    'KNEE WALL': areaOverrideSchema,
-  }),
+  overrides: atticOverridesSchema,
   assemblyLinks: assemblyLinksSchema,
 })
+export const envelopeLinkKindSchema = s.choice(['wall', 'window', 'skylight', 'door'])
+export type EnvelopeLinkKind = s.Infer<typeof envelopeLinkKindSchema>
+export const measurementSettingsSchema = s.object({
+  schemaVersion: s.literal(3), jobId: s.identifier, revision: s.revision, updatedAt: s.timestamp,
+  overrides: atticOverridesSchema,
+  assemblyLinks: assemblyLinksSchema,
+  envelopeLinks: s.array(s.object({
+    recordId: s.identifier, kind: envelopeLinkKindSchema, layoutId: s.identifier,
+    layoutRevision: s.refined(s.revision, value => value > 0, 'Expected a saved layout revision'),
+    objects: s.array(objectReferenceSchema),
+  })),
+})
 export type MeasurementSettings = s.Infer<typeof measurementSettingsSchema>
-export type MeasurementSettingsInput = Pick<MeasurementSettings, 'overrides' | 'assemblyLinks'>
+export type MeasurementSettingsInput = Pick<MeasurementSettings, 'overrides' | 'assemblyLinks' | 'envelopeLinks'>
 export function decodeMeasurementSettings(value: unknown): MeasurementSettings {
   const record = s.record(value, 'measurementSettings')
-  if (record.schemaVersion === 2) return measurementSettingsSchema.parse(value)
-  const previous = legacyMeasurementSettingsSchema.parse(value)
+  if (record.schemaVersion === 3) return measurementSettingsSchema.parse(value)
+  const previous = record.schemaVersion === 2 ? measurementSettingsV2Schema.parse(value) : (() => {
+    const old = legacyMeasurementSettingsSchema.parse(value)
+    return measurementSettingsV2Schema.parse({
+      ...old, schemaVersion: 2, overrides: { ...old.overrides, 'KNEE WALL': { state: 'unanswered' } },
+    })
+  })()
   return measurementSettingsSchema.parse({
-    ...previous, schemaVersion: 2,
-    overrides: { ...previous.overrides, 'KNEE WALL': { state: 'unanswered' } },
+    ...previous, schemaVersion: 3, envelopeLinks: [],
   })
 }
 export function createMeasurementSettings(): MeasurementSettingsInput {
   return { overrides: { FLAT: { state: 'unanswered' }, SLOPE: { state: 'unanswered' },
-    VAULT: { state: 'unanswered' }, 'KNEE WALL': { state: 'unanswered' } }, assemblyLinks: [] }
+    VAULT: { state: 'unanswered' }, 'KNEE WALL': { state: 'unanswered' } },
+    assemblyLinks: [], envelopeLinks: [] }
 }
 
 export interface MeasurementProvenance {

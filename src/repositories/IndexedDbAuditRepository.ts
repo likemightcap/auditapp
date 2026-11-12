@@ -9,8 +9,9 @@ import { parseLayoutDocument, parseLayoutProject, type LayoutDocument, type Layo
 import type { Project } from "../types";
 import { inferFloorPresetFromName, isAtticPreset } from "../constants/floors.ts";
 import {
-  decodeMeasurementSettings, getAtticClassification, getKneeWallSubtype, measurementSettingsSchema, type MeasurementContext, type MeasurementRepository,
-  type MeasurementSettings, type MeasurementSettingsInput,
+  decodeMeasurementSettings, getAtticClassification, getKneeWallSubtype, measurementSettingsSchema,
+  type EnvelopeLinkKind, type MeasurementContext, type MeasurementRepository, type MeasurementSettings,
+  type MeasurementSettingsInput,
 } from "../measurements/model.ts";
 
 function storageError(error: unknown): AuditRepositoryError {
@@ -31,6 +32,28 @@ function storageError(error: unknown): AuditRepositoryError {
 interface RepositoryOptions {
   indexedDB?: IDBFactory;
   databaseName?: string;
+}
+function validateEnvelopeLinks(job: AuditJob, layout: LayoutDocument | null, settings: MeasurementSettings,
+  previous: MeasurementSettings | null): void {
+  const links = settings.envelopeLinks
+  if (new Set(links.map(link => `${link.kind}:${link.recordId}`)).size !== links.length)
+    throw new AuditRepositoryError("invalid_data", "Each envelope record may have one mapped-object selection.");
+  for (const link of links) {
+    const records: Record<EnvelopeLinkKind, readonly { id: string }[]> = {
+      wall: job.envelope.walls, window: job.envelope.windows, skylight: job.envelope.skylights, door: job.envelope.doors,
+    };
+    if (!records[link.kind].some(item => item.id === link.recordId) || !layout ||
+        link.layoutId !== layout.id || link.layoutRevision > layout.revision)
+      throw new AuditRepositoryError("invalid_data", "Envelope map association does not belong to this audit.");
+    const unchanged = previous?.envelopeLinks.some(item => JSON.stringify(item) === JSON.stringify(link));
+    if (unchanged) continue;
+    if (link.layoutRevision !== layout.revision || !link.objects.length ||
+        new Set(link.objects.map(ref => `${ref.floorId}:${ref.objectId}`)).size !== link.objects.length ||
+        link.objects.some(ref => !layout.project.floors.some(floor => floor.id === ref.floorId &&
+          (link.kind === "wall" ? floor.wallSegments.some(segment => segment.id === ref.objectId) :
+            floor.entities.some(entity => entity.id === ref.objectId && entity.type === link.kind)))))
+      throw new AuditRepositoryError("invalid_data", "New envelope links must reference current mapped objects of the selected type.");
+  }
 }
 
 export class IndexedDbAuditRepository implements AuditRepository, LayoutRepository, MeasurementRepository {
@@ -361,7 +384,7 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
     let snapshot: MeasurementSettings;
     try {
       if (expectedRevision !== null) revision.parse(expectedRevision);
-      snapshot = measurementSettingsSchema.parse({ ...settings, schemaVersion: 2, jobId,
+      snapshot = measurementSettingsSchema.parse({ ...settings, schemaVersion: 3, jobId,
         revision: expectedRevision ?? 0, updatedAt: new Date().toISOString() });
       if (new Set(snapshot.assemblyLinks.map(link => link.ceilingId)).size !== snapshot.assemblyLinks.length) {
         throw new AuditRepositoryError("invalid_data", "Each ceiling assembly must have one geometry link containing its source objects.");
@@ -386,6 +409,7 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
                   if (current ? current.revision !== expectedRevision : expectedRevision !== null) {
                     throw new AuditRepositoryError("conflict", "Measurement overrides changed elsewhere. Reload before saving.");
                   }
+                  validateEnvelopeLinks(job, layout, snapshot, current);
                   for (const link of snapshot.assemblyLinks) {
                     if (!layout || link.layoutId !== layout.id || link.layoutRevision > layout.revision) {
                       throw new AuditRepositoryError("invalid_data", "Assembly source must be a saved layout revision belonging to this job.");
@@ -426,7 +450,7 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
       snapshot = parseAuditJob(job);
       if (expectedSettingsRevision !== null) revision.parse(expectedSettingsRevision);
       preferences = measurementSettingsSchema.parse({
-        ...settings, schemaVersion: 2, jobId: job.id, revision: expectedSettingsRevision ?? 0,
+        ...settings, schemaVersion: 3, jobId: job.id, revision: expectedSettingsRevision ?? 0,
         updatedAt: new Date().toISOString(),
       });
       if (new Set(preferences.assemblyLinks.map(link => link.ceilingId)).size !== preferences.assemblyLinks.length) {
@@ -456,6 +480,7 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
                   if (stored ? stored.revision !== expectedSettingsRevision : expectedSettingsRevision !== null) {
                     throw new AuditRepositoryError("conflict", "Attic measurements changed elsewhere. Review before saving.");
                   }
+                  validateEnvelopeLinks(snapshot, layout, preferences, stored);
                   for (const link of preferences.assemblyLinks) {
                     if (!layout || link.layoutId !== layout.id || link.layoutRevision > layout.revision ||
                         !snapshot.envelope.ceilings.some(ceiling => ceiling.id === link.ceilingId &&

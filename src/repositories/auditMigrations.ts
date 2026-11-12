@@ -32,7 +32,7 @@ export function decodeAuditRecord(value: unknown): AuditJob {
       if (!Array.isArray(envelope.ceilings)) {
         throw new AuditDataError("$.envelope.ceilings", "Expected an array");
       }
-      input = { ...input, schemaVersion: AUDIT_SCHEMA_VERSION, envelope: {
+      input = { ...input, schemaVersion: 4, envelope: {
         ...envelope, ceilings: envelope.ceilings.map((value, index) => {
           const ceiling = record(value, `$.envelope.ceilings[${index}]`);
           if (Object.hasOwn(ceiling, "kneeWallSubtype")) {
@@ -41,6 +41,26 @@ export function decodeAuditRecord(value: unknown): AuditJob {
           return { ...ceiling, kneeWallSubtype: { state: "unanswered" } };
         }),
       } };
+    }
+    if (input.schemaVersion === 4) {
+      const envelope = record(input.envelope, "$.envelope");
+      const migrateOpenings = (key: "windows" | "skylights" | "doors") => {
+        const values = envelope[key];
+        if (!Array.isArray(values)) throw new AuditDataError(`$.envelope.${key}`, "Expected an array");
+        return values.map((value, index) => {
+          const opening = record(value, `$.envelope.${key}[${index}]`);
+          const additions = key === "doors"
+            ? ["width", "height"] : ["location", "width", "height"];
+          for (const field of additions) {
+            if (Object.hasOwn(opening, field))
+              throw new AuditDataError(`$.envelope.${key}[${index}].${field}`, "Unexpected field in legacy record");
+          }
+          return { ...opening, ...Object.fromEntries(additions.map(field => [field, { state: "unanswered" }])) };
+        });
+      };
+      input = { ...input, schemaVersion: 5, envelope: { ...envelope,
+        windows: migrateOpenings("windows"), skylights: migrateOpenings("skylights"),
+        doors: migrateOpenings("doors") } };
     }
     if (input.schemaVersion !== AUDIT_SCHEMA_VERSION) {
       throw new AuditRepositoryError("unsupported_schema",

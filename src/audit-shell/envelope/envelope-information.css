@@ -62,6 +62,8 @@
 .audit-attic-thickness select { width: 100%; min-width: 0; min-height: 44px; font: inherit; font-size: 16px; }
 .audit-attic-thickness span[role="alert"] { color: #9b361f; font-size: 13px; }
 .audit-attic-modal-layer { border-top: 1px solid #dce5f2; padding-top: 10px; }
+.audit-envelope-layer { border: 1px solid #dce5f2; border-radius: 8px; padding: 10px; margin-top: 8px; }
+.audit-envelope-layer .audit-attic-modal-grid { margin-top: 8px; }
 .audit-attic-modal-layer-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .audit-attic-modal-layer-title h3 { font-size: 15px; }
 .audit-attic-link, .audit-attic-delete { min-height: 44px; border: 0; background: transparent;
