@@ -4,7 +4,7 @@ import { catalogs } from '../../domain/options/catalogs'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { formatMeasurement } from '../fields/measurementFormatting'
 import { InsulationLayers, OptionalField } from './FloorFoundationFields'
-import { foundationCategories, measuredValue, newFoundation, newFoundationAssembly,
+import { foundationCategories, foundationTitle, foundationAssemblyTitle, measuredValue, newFoundation, newFoundationAssembly,
   newUnclassifiedFoundation,
   type Foundation, type FoundationAssembly } from './floorFoundationModel'
 import type { AtticSession, AtticSnapshot } from './AtticSession'
@@ -14,7 +14,6 @@ type Category = (typeof foundationCategories)[number]['code']
 type Editor = { kind: 'foundation'; record: Foundation; isNew: boolean } |
   { kind: 'assembly'; parent: Foundation; record: FoundationAssembly; isNew: boolean; parentNew?: boolean }
 const foundationType = (record: Foundation) => valueOf(record.type)
-const assemblyTitle = (type: string | undefined) => catalogs.foundationAssemblyTypes.find(item => item.code === type)?.label ?? 'Assembly'
 
 export function FoundationsWorkspace({ session, snapshot }: { session: AtticSession; snapshot: AtticSnapshot }) {
   const [editor, setEditor] = useState<Editor | null>(null)
@@ -35,22 +34,22 @@ export function FoundationsWorkspace({ session, snapshot }: { session: AtticSess
       return <section className="audit-attic-category" key={category.code}>
         <div className="audit-attic-category-header"><strong>{category.label}</strong>
           <small>{category.code === 'rim_joist' ? entries.length : group.length} recorded</small></div>
-        {category.code === 'rim_joist' ? entries.map(({ parent, record }, index) =>
+        {category.code === 'rim_joist' ? entries.map(({ parent, record }) =>
           <button type="button" className="audit-attic-summary audit-attic-assembly-row" key={record.id}
             onClick={() => setEditor({ kind: 'assembly', parent, record, isNew: false })}>
-            <strong>{valueOf(parent.location) || `Rim joist ${index + 1}`}</strong>
+            <strong>{foundationAssemblyTitle(record, parent)}</strong>
             <span>{measuredValue(record.linearLength) === null ? 'Length not entered' :
               `${formatMeasurement(measuredValue(record.linearLength)!, 'length')} linear ft`}</span>
-          </button>) : group.map((item, index) => <div key={item.id}>
+          </button>) : group.map(item => <div key={item.id}>
           <button type="button" className="audit-attic-summary audit-attic-assembly-row"
             onClick={() => setEditor({ kind: 'foundation', record: item, isNew: false })}>
-            <strong>{valueOf(item.location) || `${category.label} ${index + 1}`}</strong>
+            <strong>{foundationTitle(item)}</strong>
             <span>{item.assemblies.length} insulation {item.assemblies.length === 1 ? 'assembly' : 'assemblies'}</span>
           </button>
           {item.assemblies.map(assembly => <button key={assembly.id} type="button"
             className="audit-attic-summary audit-attic-assembly-row"
             onClick={() => setEditor({ kind: 'assembly', parent: item, record: assembly, isNew: false })}>
-            {assemblyTitle(valueOf(assembly.type))} · {assembly.insulation.length} insulation layers
+            {foundationAssemblyTitle(assembly, item)} · {assembly.insulation.length} insulation {assembly.insulation.length === 1 ? 'layer' : 'layers'}
           </button>)}
           {(category.code === 'crawlspace'
             ? [{ type: 'wall', label: 'Crawlspace wall' }, { type: 'floor_over', label: 'Floor above crawlspace' },
@@ -74,7 +73,7 @@ export function FoundationsWorkspace({ session, snapshot }: { session: AtticSess
               if (parent) setEditor({ kind: 'assembly', parent, record: newFoundationAssembly('rim_joist'), isNew: true })
             }}><option value="">Choose foundation...</option>
               {base.map((item, index) => <option key={item.id} value={item.id}>
-                {valueOf(item.location) || `${foundationType(item)} ${index + 1}`}</option>)}
+                {foundationTitle(item)} {index + 1}</option>)}
             </select></label>}
         </>
           : <button type="button" className="audit-attic-add" onClick={() => openNew(category.code)}>
@@ -91,8 +90,6 @@ export function FoundationModal({ editor, session, onClose }: {
 }) {
   const [record, setRecord] = useState(() => structuredClone(editor.record))
   const [activeAssemblyId, setActiveAssemblyId] = useState<string | null>(null)
-  const [rimLocation, setRimLocation] = useState(() => structuredClone(editor.kind === 'assembly'
-    ? editor.parent.location : { state: 'unanswered' as const }))
   const [invalid, setInvalid] = useState<Record<string, boolean>>({})
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -143,7 +140,6 @@ export function FoundationModal({ editor, session, onClose }: {
             foundations.push(parent)
           }
           if (!parent) throw new Error('This foundation was removed. Review the latest audit.')
-          if (parent.type.state === 'unanswered') parent.location = rimLocation
           const index = parent.assemblies.findIndex(item => item.id === record.id)
           if (editor.isNew && index >= 0 || !editor.isNew && index < 0)
             throw new Error('This insulation assembly changed elsewhere. Review the latest audit.')
@@ -175,13 +171,11 @@ export function FoundationModal({ editor, session, onClose }: {
   return <dialog ref={dialog} className="audit-attic-modal audit-ff-modal" aria-labelledby="audit-ff-foundation-title"
     onCancel={event => { if (saving) event.preventDefault(); else onClose() }}>
     <header className="audit-attic-modal-header"><h2 id="audit-ff-foundation-title">
-      {foundation ? catalogs.foundationTypes.find(item => item.code === type)?.label : assemblyTitle(type)} assessment
+      {foundation ? foundationTitle(foundation) : foundationAssemblyTitle(assembly!, editor.kind === 'assembly' ? editor.parent : undefined)}
     </h2><button type="button" className="audit-attic-modal-close" disabled={saving}
       aria-label="Close without saving" onClick={onClose}>×</button></header>
     <div className="audit-attic-modal-body">
       {foundation && <>
-        <OptionalField label="Location / identifier" value={foundation.location}
-          onChange={field => changeFoundation(item => { item.location = field })} />
         <OptionalField label="Area" value={foundation.area} unit="sq_ft" onInvalid={check('area')}
           onChange={field => changeFoundation(item => { item.area = field })} />
         {type !== 'slab' && <>
@@ -205,7 +199,7 @@ export function FoundationModal({ editor, session, onClose }: {
             className="audit-attic-summary audit-attic-assembly-row"
             aria-pressed={activeAssemblyId === part.id}
             onClick={() => setActiveAssemblyId(part.id)}>
-            {assemblyTitle(valueOf(part.type))} {index + 1} · {part.insulation.length} insulation layers
+            {foundationAssemblyTitle(part, foundation)} {index + 1} · {part.insulation.length} insulation {part.insulation.length === 1 ? 'layer' : 'layers'}
           </button>)}
           <div className="audit-ff-add-assemblies">
             {(type === 'crawlspace'
@@ -238,11 +232,8 @@ export function FoundationModal({ editor, session, onClose }: {
             }}>Remove selected insulation assembly</button>}
         </section>
       </>}
-      {assembly && editor.kind === 'assembly' && editor.parent.type.state === 'unanswered' &&
-        <OptionalField label="Rim-joist location / identifier" value={rimLocation}
-          onChange={setRimLocation} />}
       {activeAssembly && <>
-        {foundation && <h3 className="audit-ff-layers">{assemblyTitle(valueOf(activeAssembly.type))} details</h3>}
+        {foundation && <h3 className="audit-ff-layers">{foundationAssemblyTitle(activeAssembly, foundation)} details</h3>}
         <OptionalField label="Insulation assembly location" value={activeAssembly.type}
           options={editor.kind === 'assembly' && editor.parent.type.state === 'unanswered'
             ? catalogs.foundationAssemblyTypes.filter(item => item.code === 'rim_joist')
@@ -262,8 +253,9 @@ export function FoundationModal({ editor, session, onClose }: {
         {valueOf(activeAssembly.type) === 'floor_over' && <p className="audit-attic-modal-note">
           Floor above crawlspace insulation is assessed here; floor assemblies can also be recorded under Floors.</p>}
         <div className="audit-ff-layers">
+          {activeAssembly.insulation.length > 1 && <p className="audit-ff-legacy-note">Existing multiple insulation layers are retained separately. Review each layer before changing this assembly.</p>}
           <InsulationLayers layers={activeAssembly.insulation} onInvalid={(key, bad) => check(key)(bad)}
-            onChange={layers => editActiveAssembly(item => { item.insulation = layers })} />
+            onChange={layers => editActiveAssembly(item => { item.insulation = layers })} singleConfiguration />
         </div>
         <OptionalField key={`${activeAssembly.id}-notes`}
           label={valueOf(activeAssembly.type) === 'slab' ? 'Insulation location / assembly notes' : 'Location / assembly notes'}

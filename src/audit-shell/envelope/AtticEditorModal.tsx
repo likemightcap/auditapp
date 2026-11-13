@@ -246,11 +246,12 @@ export function AtticEditorModal({ editor, session, snapshot, onClose, mappedAre
           unit="in o.c." format="length" presets={spacingPresets.map(code => ({ code, label: `${code} in` }))}
           parse={raw => dimension(raw, 'in')}
           onCommit={value => modify(next => { next.framing.spacing = value })} {...fieldState} />
+        {ceiling.insulation.length > 1 && <p className="audit-attic-modal-note">
+          This saved area has {ceiling.insulation.length} insulation configurations. They remain intact and
+          editable below. Create a separate insulation area for different conditions going forward.</p>}
         {ceiling.insulation.map((layer, index) => <div key={layer.id} className="audit-attic-modal-layer">
-          <div className="audit-attic-modal-layer-title"><h3>Insulation layer {index + 1}</h3>
-            <button type="button" className="audit-attic-link" onClick={() => modify(next => {
-              next.insulation = next.insulation.filter(item => item.id !== layer.id)
-            })}>Remove layer</button></div>
+          <div className="audit-attic-modal-layer-title"><h3>
+            {ceiling.insulation.length > 1 ? `Saved insulation configuration ${index + 1}` : 'Insulation'}</h3></div>
           <div className="audit-attic-modal-grid">
             <ModalField id={`material-${layer.id}`} label="Insulation type" value={layer.material}
               kind="option" buttonFirst={false} options={insulationOptions} parse={raw => catalogSchema(insulationOptions).parse(raw)}
@@ -327,11 +328,12 @@ export function AtticEditorModal({ editor, session, snapshot, onClose, mappedAre
               onCommit={value => modify(next => { next.insulation.find(item => item.id === layer.id)!.notes = value })} {...fieldState} />
           </div>
         </div>)}
-        <button type="button" className="audit-attic-link" onClick={() => modify(next => {
-          const layer = insulationSchema.create()
-          layer.id = crypto.randomUUID()
-          next.insulation.push(layer)
-        })}>Add insulation layer</button>
+        {ceiling.insulation.length === 0 && <button type="button" className="audit-attic-link"
+          onClick={() => modify(next => {
+            const layer = insulationSchema.create()
+            layer.id = crypto.randomUUID()
+            next.insulation.push(layer)
+          })}>Add insulation configuration</button>}
         <ModalField id="area-notes" label="Area notes" value={ceiling.notes} kind="notes"
           parse={raw => raw} observationActions={false}
           onCommit={value => modify(next => { next.notes = value })} {...fieldState} />

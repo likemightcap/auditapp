@@ -6,8 +6,9 @@ import { catalogs } from '../../domain/options/catalogs'
 import type { ObjectReference } from '../../measurements/model'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { formatMeasurement } from '../fields/measurementFormatting'
-import { ChoiceField, ConditionField, MapSelection, MeasureField, NumberField, TextField } from './EnvelopeControls'
+import { ChoiceField, ConditionField, MapSelection, MeasureField, NumberField, TextField, ThicknessField } from './EnvelopeControls'
 import { fieldArea, fieldText, useEnvelopeFields } from './envelopeFieldModel'
+import { rValuePresets } from './atticModel'
 import type { AtticSession, AtticSnapshot } from './AtticSession'
 
 type Wall = AuditJob['envelope']['walls'][number]
@@ -38,27 +39,31 @@ function WallEditor({ initial, snapshot, session, close }: {
   })
   const layer = (key: Layer) => <section className="audit-attic-modal-layer">
     <div className="audit-attic-modal-layer-title"><h3>{key === 'insulation' ? 'Cavity insulation' : 'Continuous insulation'}</h3>
-      <button type="button" className="audit-attic-link" onClick={() => update(next => {
+      {wall[key].length === 0 && <button type="button" className="audit-attic-link" onClick={() => update(next => {
         const item = insulationSchema.create(); item.id = identifier.create(); next[key].push(item)
-      })}>+ Add layer</button></div>
+      })}>+ Add {key === 'insulation' ? 'cavity' : 'continuous'} insulation</button>}</div>
+    {wall[key].length > 1 && <p className="audit-attic-modal-note">This saved wall has {wall[key].length} insulation
+      configurations. All remain available below; new walls use one configuration. Create another wall
+      system for different insulation conditions.</p>}
     {wall[key].map((item, index) => {
       const change = (mutate: (next: Insulation) => void) => update(next => mutate(next[key][index]))
       return <div key={item.id} className="audit-envelope-layer">
-        <div className="audit-attic-modal-layer-title"><strong>Layer {index + 1}</strong>
-          <button type="button" className="audit-attic-link" onClick={() =>
-            update(next => { next[key] = next[key].filter(entry => entry.id !== item.id) })}>Remove</button></div>
+        <div className="audit-attic-modal-layer-title">{wall[key].length > 1 && <strong>Saved configuration {index + 1}</strong>}
+          {key === 'continuousInsulation' && wall[key].length === 1 &&
+            <button type="button" className="audit-attic-link" onClick={() =>
+              update(next => { next[key] = [] })}>Remove continuous insulation</button>}</div>
         <div className="audit-attic-modal-grid">
-          <ChoiceField id={`${item.id}-material`} label="Material" value={item.material} controls={controls}
+          <ChoiceField id={`${item.id}-material`} label="Insulation material" value={item.material} controls={controls}
             options={catalogs.insulationTypes} update={field => change(next => { next.material = field })} />
-          <MeasureField id={`${item.id}-thickness`} label="Thickness (in)" unit="in"
-            value={item.thickness} controls={controls} update={field => change(next => { next.thickness = field })} />
+          <ThicknessField value={item.thickness} update={field => change(next => { next.thickness = field })} />
           <MeasureField id={`${item.id}-r`} label="R-value" unit="r_value"
+            presets={rValuePresets.map(code => ({ code, label: `R-${code}` }))}
             value={item.rValue} controls={controls} update={field => change(next => { next.rValue = field })} />
           <NumberField id={`${item.id}-coverage`} label="Coverage (% of wall area)" controls={controls} max={100}
             value={item.coveragePercent} update={field => change(next => { next.coveragePercent = field })} />
           <ConditionField value={item.condition} update={field => change(next => { next.condition = field })} />
-          <TextField id={`${item.id}-notes`} label="Notes" value={item.notes} controls={controls}
-            update={field => change(next => { next.notes = field })} />
+          {item.notes.state !== 'unanswered' && <TextField id={`${item.id}-notes`} label="Saved insulation notes"
+            value={item.notes} controls={controls} update={field => change(next => { next.notes = field })} />}
         </div>
       </div>
     })}
@@ -96,27 +101,27 @@ function WallEditor({ initial, snapshot, session, close }: {
   const sum = assigned.reduce<number>((value, area) => value + (area ?? 0), 0)
   return <dialog ref={dialog} className="audit-attic-modal" aria-labelledby="audit-wall-modal-title"
     onCancel={event => { if (saving) event.preventDefault(); else close() }}>
-    <header className="audit-attic-modal-header"><h2 id="audit-wall-modal-title">Wall system</h2>
+    <header className="audit-attic-modal-header"><h2 id="audit-wall-modal-title">
+      {valueOf(wall.system) ? `${fieldText(wall.system, catalogs.wallSystems)} Wall` : 'Wall system'}</h2>
       <button type="button" className="audit-attic-modal-close" aria-label="Close without saving"
         disabled={saving} onClick={close}>×</button></header>
     <div className="audit-attic-modal-body">
-      <TextField id="wall-location" label="Location / identifier" value={wall.locationDescription}
-        controls={controls} update={field => update(next => { next.locationDescription = field })} />
       <ChoiceField id="wall-type" label="Wall type" value={wall.system} controls={controls}
         options={catalogs.wallSystems} update={field => update(next => { next.system = field })} />
-      <MeasureField id="wall-area" label="Wall area (sq ft)" value={wall.area} unit="sq_ft"
-        controls={controls} update={field => update(next => { next.area = field })} />
       <ChoiceField id="wall-construction" label="Construction" value={wall.construction}
         controls={controls} options={catalogs.wallConstruction}
         update={field => update(next => { next.construction = field })} />
-      <ChoiceField id="wall-framing" label="Framing" value={wall.framing.nominalSize}
-        controls={controls} options={catalogs.framingSizes}
-        update={field => update(next => { next.framing.nominalSize = field })} />
       <ChoiceField id="wall-siding" label="Exterior finish" value={wall.siding}
         controls={controls} options={catalogs.sidingTypes}
         update={field => update(next => { next.siding = field })} />
+      <MeasureField id="wall-area" label="Wall area (sq ft)" value={wall.area} unit="sq_ft"
+        controls={controls} update={field => update(next => { next.area = field })} />
+      {wall.framing.nominalSize.state !== 'unanswered' && <p className="audit-attic-modal-note">
+        Previously recorded framing: {fieldText(wall.framing.nominalSize, catalogs.framingSizes)}.
+        This observation remains saved separately from Construction.</p>}
       <MapSelection kind="wall" snapshot={snapshot} ownerId={wall.id} selected={selected} onChange={setSelected} />
-      <p className="audit-attic-modal-note">Wall length cannot establish wall surface area, height or opening deductions. Enter the observed wall area above.</p>
+      {selected.length > 0 && <p className="audit-attic-modal-note">
+        Mapped wall length does not establish wall area or opening deductions.</p>}
       {layer('insulation')}{layer('continuousInsulation')}
       <p className="audit-attic-modal-note">Effective area: {total === null ? 'unmeasured' : `${formatMeasurement(total, 'area')} sq ft`}
         {' · '}Assigned cavity area: {!assigned.length ? 'not recorded' :
@@ -147,17 +152,21 @@ export function WallsSection({ session, snapshot }: { session: AtticSession; sna
       <small>Describe each construction or insulation assembly separately.</small></div>
     {walls.map(wall => <button key={wall.id} type="button"
       className="audit-attic-summary audit-attic-assembly-row" onClick={() => setEditor(wall)}>
-      <strong>{valueOf(wall.locationDescription) || 'Wall system'}</strong>
-      <span>{fieldText(wall.system, catalogs.wallSystems)}</span>
+      <strong>{valueOf(wall.system) ? `${fieldText(wall.system, catalogs.wallSystems)} Wall` : 'Wall system'}</strong>
       <span>{fieldArea(wall.area) === null ? 'Area unmeasured' :
         `${formatMeasurement(fieldArea(wall.area)!, 'area')} sq ft`}</span>
-      <span>{fieldText(wall.construction, catalogs.wallConstruction)} · {wall.insulation.length +
-        wall.continuousInsulation.length} insulation layers</span>
+      <span>{valueOf(wall.construction) ? fieldText(wall.construction, catalogs.wallConstruction) : 'Construction unrecorded'}
+        {' · '}{wall.insulation.length ? valueOf(wall.insulation[0].material)
+          ? fieldText(wall.insulation[0].material, catalogs.insulationTypes) : 'Cavity material unrecorded'
+          : 'No cavity observation'}
+        {wall.insulation.length > 1 && ` + ${wall.insulation.length - 1} saved configurations`}
+        {wall.continuousInsulation.length > 0 && ' · Continuous insulation'}</span>
       {snapshot.preferences.envelopeLinks.some(link => link.kind === 'wall' && link.recordId === wall.id) &&
         <small>From Home Layout</small>}
     </button>)}
     <button type="button" className="audit-attic-add" onClick={() => {
       const wall = wallSchema.create(); wall.id = identifier.create()
+      const cavity = insulationSchema.create(); cavity.id = identifier.create(); wall.insulation.push(cavity)
       setEditor(wall)
     }}>+ Add wall system</button>
     {editor && <WallEditor key={editor.id} initial={editor} snapshot={snapshot} session={session}

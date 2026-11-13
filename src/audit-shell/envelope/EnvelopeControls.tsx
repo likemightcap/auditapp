@@ -37,19 +37,78 @@ export function NumberField({ id, label, value, update, controls, integer = fals
     }} onCommit={update} {...controls} />
 }
 export function MeasureField<U extends 'sq_ft' | 'ft' | 'in' | 'r_value' |
-  'ratio' | 'btu_per_hour_sq_ft_deg_f'>({ id, label, value, update, unit, controls }: {
+  'ratio' | 'btu_per_hour_sq_ft_deg_f'>({ id, label, value, update, unit, controls, max, presets }: {
   id: string; label: string; value: Field<Measurement & { unit: U }>;
-  update: (field: Field<Measurement & { unit: U }>) => void; unit: U; controls: Controls
+  update: (field: Field<Measurement & { unit: U }>) => void; unit: U; controls: Controls;
+  max?: number; presets?: readonly { code: string; label: string }[]
 }) {
   return <ModalField id={id} label={label} kind="number" value={value}
     parse={raw => {
       const number = Number(raw)
       if (!raw.trim() || !Number.isFinite(number) || number < 0)
         throw new Error('Enter a nonnegative measurement.')
+      if (max !== undefined && number > max) throw new Error(`Enter a value no greater than ${max}.`)
       return { kind: 'exact' as const, value: number, unit }
-    }} unit={unit === 'sq_ft' ? 'sq ft' : unit === 'r_value' ? 'R' : unit}
+    }} unit={unit === 'sq_ft' ? 'sq ft' : unit === 'r_value' ? 'R' :
+      unit === 'btu_per_hour_sq_ft_deg_f' ? 'Btu/(h·ft²·°F)' : unit === 'ratio' ? undefined : unit}
     format={unit === 'sq_ft' ? 'area' : unit === 'ft' || unit === 'in' ? 'length' : undefined}
-    onCommit={update} {...controls} />
+    presets={presets} buttonFirst={!presets} onCommit={update} {...controls} />
+}
+export function ThicknessField({ value, update }: {
+  value: Field<Measurement & { unit: 'in' }>;
+  update: (next: Field<Measurement & { unit: 'in' }>) => void
+}) {
+  const [exact, setExact] = useState(false)
+  const [input, setInput] = useState('')
+  const [error, setError] = useState('')
+  const current = valueOf(value)
+  const whole = current?.kind === 'exact' && Number.isInteger(current.value) &&
+    current.value >= 0 && current.value <= 18
+  const custom = exact || value.state === 'answered' && !whole
+  const selection = exact ? 'exact' : whole ? String(current.value) :
+    value.state === 'unanswered' ? '' : 'exact'
+  return <div className="audit-attic-thickness">
+    <label>Thickness (in)
+      <select value={selection} onChange={event => {
+        const raw = event.target.value
+        setError('')
+        setExact(raw === 'exact')
+        setInput('')
+        if (raw === '') update({ state: 'unanswered' })
+        else if (raw !== 'exact') update(answered({ kind: 'exact', unit: 'in', value: Number(raw) }))
+      }}>
+        <option value="exact">Other / Exact</option><option value="">Choose...</option>
+        {Array.from({ length: 19 }, (_, number) => <option key={number} value={number}>
+          {number ? `${number} in.` : 'None / 0 in.'}</option>)}
+      </select>
+    </label>
+    {custom && <label>Exact thickness (in)
+      <input type="text" inputMode="decimal" value={exact ? input :
+        current && current.kind !== 'range' ? String(current.value) : ''}
+        onChange={event => {
+          setExact(true)
+          setInput(event.target.value)
+          const number = Number(event.target.value)
+          if (!event.target.value.trim() || !Number.isFinite(number) || number < 0) {
+            setError('Enter a nonnegative thickness.'); return
+          }
+          setError('')
+          update(answered({ kind: 'exact', unit: 'in', value: number }))
+        }} />
+    </label>}
+    {error && <span role="alert">{error}</span>}
+    {value.state !== 'unanswered' && value.state !== 'answered' &&
+      <span className="audit-attic-modal-note">Saved observation: {value.state.replace('_', ' ')}</span>}
+    {current?.kind === 'range' && <span className="audit-attic-modal-note">
+      Saved range retained until you enter an exact thickness.</span>}
+    <details className="audit-envelope-observation"><summary>Other observations</summary>
+      {(['unanswered', 'unknown', 'not_observed', 'not_applicable'] as const).map(state =>
+        <button key={state} type="button" onClick={() => {
+          setExact(false); setError('')
+          update(state === 'unanswered' ? { state } : { state, reason: '' })
+        }}>{state.replace('_', ' ')}</button>)}
+    </details>
+  </div>
 }
 export function MapSelection({ kind, snapshot, selected, onChange, ownerId }: {
   kind: 'wall' | 'window' | 'skylight' | 'door'; snapshot: AtticSnapshot;
@@ -91,7 +150,15 @@ export function MapSelection({ kind, snapshot, selected, onChange, ownerId }: {
 export function ConditionField({ value, update }: { value: Field<string>; update: (field: Field<string>) => void }) {
   return <div className="audit-attic-condition"><span>Condition</span><div>
     {['good', 'fair', 'poor'].map(item => <button key={item} type="button"
-      aria-pressed={valueOf(value) === item} onClick={() => update(answered(item))}>{item}</button>)}
-  </div><button type="button" className="audit-attic-link"
-    onClick={() => update({ state: 'not_observed', reason: '' })}>Not observed</button></div>
+      aria-pressed={valueOf(value)?.toLowerCase() === item} onClick={() =>
+        update(valueOf(value)?.toLowerCase() === item ? { state: 'unanswered' } : answered(item))}>{item}</button>)}
+  </div><details className="audit-envelope-observation"><summary>Other observations</summary>
+    {(['unknown', 'not_observed', 'not_applicable'] as const).map(state =>
+      <button key={state} type="button" onClick={() => update({ state, reason: '' })}>
+        {state.replace('_', ' ')}</button>)}
+  </details>
+  {value.state !== 'unanswered' && value.state !== 'answered' &&
+    <small>Saved observation: {value.state.replace('_', ' ')}</small>}
+  {value.state === 'answered' && !['good', 'fair', 'poor'].includes(value.value.toLowerCase()) &&
+    <small>Previously recorded: {value.value}</small>}</div>
 }

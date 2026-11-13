@@ -13,3 +13,13 @@
 .audit-ff-presets button { min-height: 44px; padding: 5px 9px; border: 1px solid #c9d8ed;
   border-radius: 7px; color: #24539c; background: white; font: inherit; cursor: pointer; }
 .audit-ff-modal .audit-attic-modal-body > .audit-attic-modal-note { grid-column: 1 / -1; }
+.audit-ff-choice { display: flex; flex-wrap: wrap; gap: 5px; }
+.audit-ff-choice button { flex: 1 1 auto; min-height: 44px; padding: 5px 10px; border: 1px solid #c9d8ed;
+  border-radius: 7px; color: #24539c; background: white; font: inherit; cursor: pointer; }
+.audit-ff-choice button[aria-pressed="true"] { background: #dceaff; border-color: #3769ba; font-weight: 700; }
+.audit-ff-legacy-note { margin: 4px 0 10px; color: #526986; font-size: 13px; }
+.audit-ff-modal .audit-attic-modal-layer { min-width: 0; }
+.audit-ff-modal .audit-attic-modal-layer .audit-attic-modal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 700px) {
+  .audit-ff-modal .audit-attic-modal-layer .audit-attic-modal-grid { grid-template-columns: minmax(0, 1fr); }
+}

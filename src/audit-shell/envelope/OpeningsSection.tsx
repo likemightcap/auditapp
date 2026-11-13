@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { answered, valueOf } from '../../domain/audit/fields'
+import { answered } from '../../domain/audit/fields'
 import { doorSchema, windowSchema, type AuditJob } from '../../domain/audit/model'
 import { identifier } from '../../domain/audit/schema'
 import { catalogs } from '../../domain/options/catalogs'
@@ -7,8 +7,9 @@ import type { ObjectReference } from '../../measurements/model'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { formatMeasurement, formatMeasurementDifference } from '../fields/measurementFormatting'
 import { ChoiceField, MapSelection, MeasureField, NumberField, TextField } from './EnvelopeControls'
-import { fieldArea, fieldText, useEnvelopeFields } from './envelopeFieldModel'
+import { fieldArea, useEnvelopeFields } from './envelopeFieldModel'
 import { measuredOpeningArea, openingMapKinds as mapKinds } from './openingArea'
+import { mappedOpeningCount, openingCountSummary, openingTitle } from './openingSystems'
 import type { AtticSession, AtticSnapshot } from './AtticSession'
 
 type Kind = 'windows' | 'skylights' | 'doors'
@@ -41,6 +42,7 @@ function OpeningEditor({ editor, snapshot, session, close }: {
     const next = structuredClone(previous); mutate(next); return next
   })
   const mapArea = measuredOpeningArea(snapshot, kind, selected)
+  const mappedCount = mappedOpeningCount(snapshot, kind)
   const area = fieldArea(record.area)
   const persist = async (remove: boolean) => {
     if (lock.current || Object.keys(controls.errors).length) return
@@ -67,8 +69,10 @@ function OpeningEditor({ editor, snapshot, session, close }: {
           } else if (index < 0) records.push(record as Window)
           else records[index] = record as Window
         }
-        settings.envelopeLinks = settings.envelopeLinks.filter(link => !(link.kind === mapKind && link.recordId === record.id))
-        if (!remove && selected.length) {
+        const selectionChanged = JSON.stringify(selected) !== JSON.stringify(oldLink?.objects ?? [])
+        if (remove || selectionChanged) settings.envelopeLinks = settings.envelopeLinks.filter(link =>
+          !(link.kind === mapKind && link.recordId === record.id))
+        if (!remove && selectionChanged && selected.length) {
           if (!snapshot.layout) throw new Error('Home Layout is unavailable. Save without selecting map objects.')
           settings.envelopeLinks.push({ recordId: record.id, kind: mapKind,
             layoutId: snapshot.layout.id, layoutRevision: snapshot.layout.revision, objects: selected })
@@ -81,25 +85,12 @@ function OpeningEditor({ editor, snapshot, session, close }: {
   }
   const windowRecord = kind !== 'doors' ? record as Window : null
   const door = kind === 'doors' ? record as Door : null
-  return <dialog ref={dialog} className="audit-attic-modal" aria-labelledby="audit-opening-title"
+  return <dialog ref={dialog} className="audit-attic-modal audit-envelope-compact-modal" aria-labelledby="audit-opening-title"
     onCancel={event => { if (saving) event.preventDefault(); else close() }}>
-    <header className="audit-attic-modal-header"><h2 id="audit-opening-title">{titles[kind]} system</h2>
+    <header className="audit-attic-modal-header"><h2 id="audit-opening-title">{openingTitle(kind, record)}</h2>
       <button type="button" className="audit-attic-modal-close" aria-label="Close without saving"
         disabled={saving} onClick={close}>×</button></header>
     <div className="audit-attic-modal-body">
-      <TextField id="opening-location" label="Location / identifier" controls={controls}
-        value={windowRecord ? windowRecord.location : door!.location}
-        update={field => change(next => { if ('glazing' in next) next.location = field; else next.location = field })} />
-      <NumberField id="opening-count" label="Count" controls={controls} integer value={record.count}
-        update={field => change(next => { next.count = field })} />
-      <MeasureField id="opening-width" label="Width (ft)" unit="ft" value={record.width} controls={controls}
-        update={field => change(next => { next.width = field })} />
-      <MeasureField id="opening-height" label="Height (ft)" unit="ft" value={record.height} controls={controls}
-        update={field => change(next => { next.height = field })} />
-      <MeasureField id="opening-area" label="Total area (sq ft)" unit="sq_ft" value={record.area} controls={controls}
-        update={field => change(next => { next.area = field })} />
-      <ChoiceField id="opening-orientation" label="Orientation" value={record.orientation} controls={controls}
-        options={catalogs.orientations} update={field => change(next => { next.orientation = field })} />
       {windowRecord && <>
         <ChoiceField id="opening-glazing" label="Glazing" value={windowRecord.glazing} controls={controls}
           options={catalogs.glazingTypes} update={field => change(next => {
@@ -109,13 +100,10 @@ function OpeningEditor({ editor, snapshot, session, close }: {
           options={catalogs.frameTypes} update={field => change(next => {
             if ('frame' in next) next.frame = field
           })} />
-        {kind === 'windows' && <MeasureField id="opening-overhang" label="Overhang depth (ft)"
-          unit="ft" value={windowRecord.overhangDepth} controls={controls}
-          update={field => change(next => { if ('overhangDepth' in next) next.overhangDepth = field })} />}
         <MeasureField id="opening-u" label="U-factor" unit="btu_per_hour_sq_ft_deg_f"
           value={windowRecord.uFactor} controls={controls}
           update={field => change(next => { if ('uFactor' in next) next.uFactor = field })} />
-        <MeasureField id="opening-shgc" label="SHGC" unit="ratio" value={windowRecord.shgc} controls={controls}
+        <MeasureField id="opening-shgc" label="SHGC" unit="ratio" max={1} value={windowRecord.shgc} controls={controls}
           update={field => change(next => { if ('shgc' in next) next.shgc = field })} />
       </>}
       {door && <>
@@ -126,10 +114,21 @@ function OpeningEditor({ editor, snapshot, session, close }: {
             if ('glassCoverage' in next) next.glassCoverage = field
           })} />
       </>}
+      <NumberField id="opening-count" label="Count" controls={controls} integer value={record.count}
+        update={field => change(next => { next.count = field })} />
       <TextField id="opening-notes" label="Notes" value={record.notes} controls={controls}
         update={field => change(next => { next.notes = field })} />
-      <MapSelection kind={mapKind} snapshot={snapshot} ownerId={record.id} selected={selected}
-        onChange={setSelected} />
+      {mappedCount !== null && <p className="audit-attic-modal-note">
+        From Home Layout · {mappedCount} {kind}
+        {record.count.state === 'answered' && record.count.value !== mappedCount && snapshot.draft?.envelope[kind].length === 0 &&
+          ' · Entered count differs from mapped total'}
+      </p>}
+      {kind === 'doors' && snapshot.layout && <p className="audit-attic-modal-note">
+        Home Layout does not distinguish exterior from interior doors. Enter the exterior-door count manually.</p>}
+      {(oldLink || kind !== 'doors' && snapshot.layout) && <details className="audit-envelope-optional-map">
+        <summary>Mapped opening associations (optional)</summary>
+        <MapSelection kind={mapKind} snapshot={snapshot} ownerId={record.id} selected={selected}
+          onChange={setSelected} />
       {mapArea !== null && <p className="audit-attic-modal-note">From Home Layout · {formatMeasurement(mapArea, 'area')} sq ft
         {area !== null && formatMeasurementDifference(Math.abs(area - mapArea), 'area') !== null &&
           ` · Entered area differs by ${formatMeasurement(Math.abs(area - mapArea), 'area')} sq ft`}
@@ -141,7 +140,8 @@ function OpeningEditor({ editor, snapshot, session, close }: {
           })
         })}>Use Layout Value</button></p>}
       {selected.length > 0 && mapArea === null && <p className="audit-attic-modal-note">
-        From Home Layout · area not verified for this selection. Enter a manual total area.</p>}
+        Mapped geometry needs review. Existing area observations are preserved.</p>}
+      </details>}
       {error && <p role="alert">{error}</p>}
     </div>
     <footer className="audit-attic-modal-footer">
@@ -161,27 +161,34 @@ export function OpeningsSection({ session, snapshot }: { session: AtticSession; 
   const job = snapshot.draft
   if (!job) return null
   return <div className="audit-attic-overview">
-    {(['windows', 'skylights', 'doors'] as const).map(kind => <section key={kind} className="audit-attic-category">
+    {(['windows', 'skylights', 'doors'] as const).map(kind => {
+      const mapped = mappedOpeningCount(snapshot, kind)
+      const summary = openingCountSummary(job.envelope[kind], mapped)
+      return <section key={kind} className="audit-attic-category">
       <div className="audit-attic-category-header"><strong>{titles[kind]}</strong>
-        <small>{job.envelope[kind].length} recorded systems</small></div>
+        <small>{job.envelope[kind].length} recorded systems
+          {mapped !== null && ` · Home Layout: ${mapped}`}</small></div>
+      {mapped !== null && job.envelope[kind].length > 0 &&
+        <p className="audit-attic-category-coverage">Recorded: {summary.recorded}{!summary.complete && ' + unmeasured'}
+          {' · '}From Home Layout: {mapped}
+          {summary.difference !== null && summary.difference !== 0 &&
+            ' · Entered total differs from mapped count'}</p>}
       {job.envelope[kind].map(item => <button key={item.id} type="button"
         className="audit-attic-summary audit-attic-assembly-row" onClick={() =>
           setEditor(kind === 'doors' ? { kind, record: item as Door } : { kind, record: item as Window })}>
-        <strong>{fieldText(item.location) === 'unanswered' ? titles[kind] : fieldText(item.location)}</strong>
-        <span>{valueOf(item.count) ?? 'Count unknown'} openings</span>
-        <span>{fieldArea(item.area) === null ? 'Area unmeasured' :
-          `${formatMeasurement(fieldArea(item.area)!, 'area')} sq ft`}</span>
-        <span>{'glazing' in item ? fieldText(item.glazing, catalogs.glazingTypes) :
-          fieldText(item.type, catalogs.doorTypes)}</span>
+        <strong>{openingTitle(kind, item)}</strong>
         {snapshot.preferences.envelopeLinks.some(link => link.kind === mapKinds[kind] &&
           link.recordId === item.id) && <small>From Home Layout</small>}
       </button>)}
       <button type="button" className="audit-attic-add" onClick={() => {
         const record = kind === 'doors' ? doorSchema.create() : windowSchema.create()
         record.id = identifier.create()
+        if (job.envelope[kind].length === 0 && mapped !== null)
+          record.count = answered(mapped, { source: 'map_geometry', reference: snapshot.layout?.id ?? null,
+            recordedAt: new Date().toISOString() })
         setEditor(kind === 'doors' ? { kind, record: record as Door } : { kind, record: record as Window })
       }}>+ Add {kind === 'doors' ? 'exterior door' : kind === 'windows' ? 'window system' : 'skylight system'}</button>
-    </section>)}
+    </section>})}
     {editor && <OpeningEditor key={editor.record.id} editor={editor} snapshot={snapshot}
       session={session} close={() => setEditor(null)} />}
   </div>

@@ -64,6 +64,14 @@
 .audit-attic-modal-layer { border-top: 1px solid #dce5f2; padding-top: 10px; }
 .audit-envelope-layer { border: 1px solid #dce5f2; border-radius: 8px; padding: 10px; margin-top: 8px; }
 .audit-envelope-layer .audit-attic-modal-grid { margin-top: 8px; }
+.audit-envelope-optional-map { grid-column: 1 / -1; color: #526986; font-size: 13px; }
+.audit-envelope-optional-map summary { min-height: 44px; cursor: pointer; align-content: center; }
+.audit-envelope-optional-map .audit-attic-mapped { margin: 4px 0; }
+.audit-envelope-optional-map .audit-attic-modal-note { padding: 5px 0; }
+.audit-envelope-observation { color: #526986; font-size: 12px; font-weight: 400; }
+.audit-envelope-observation summary { cursor: pointer; min-height: 34px; align-content: center; }
+.audit-envelope-observation button { margin: 3px; min-height: 40px; padding: 5px 8px;
+  border: 1px solid #c9d8ed; border-radius: 6px; background: white; color: #24539c; font: inherit; }
 .audit-attic-modal-layer-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .audit-attic-modal-layer-title h3 { font-size: 15px; }
 .audit-attic-link, .audit-attic-delete { min-height: 44px; border: 0; background: transparent;

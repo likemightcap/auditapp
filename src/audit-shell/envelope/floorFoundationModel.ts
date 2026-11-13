@@ -21,6 +21,26 @@ export const foundationCategories = [
   { code: 'slab', label: 'Slab' },
 ] as const
 
+export function floorTitle(floor: Floor): string {
+  return floorCategories.find(item => item.code === valueOf(floor.type))?.label ??
+    (valueOf(floor.type) ? 'Floor Assembly' : 'Floor Assembly · Type not entered')
+}
+export function foundationTitle(foundation: Foundation): string {
+  const type = valueOf(foundation.type)
+  return type === 'basement' ? 'Basement Assessment' : type === 'crawlspace' ? 'Crawlspace Assessment' :
+    type === 'slab' ? 'Slab Assessment' : 'Foundation Type Not Entered'
+}
+export function foundationAssemblyTitle(assembly: FoundationAssembly, foundation?: Foundation): string {
+  switch (valueOf(assembly.type)) {
+    case 'rim_joist': return 'Rim Joist Insulation'
+    case 'slab': return 'Slab Insulation'
+    case 'floor_over': return 'Floor Above Crawlspace Insulation'
+    case 'wall': return foundation && valueOf(foundation.type) === 'basement' ? 'Basement Wall Insulation' :
+      foundation && valueOf(foundation.type) === 'crawlspace' ? 'Crawlspace Wall Insulation' : 'Foundation Wall Insulation'
+    default: return 'Foundation Insulation Assembly'
+  }
+}
+
 export const measuredValue = (field: Field<{ kind: 'exact' | 'estimate'; value: number; unit: string } |
   { kind: 'range'; lower: number; upper: number; unit: string }>) => {
   const value = valueOf(field)

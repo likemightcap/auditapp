@@ -10,7 +10,8 @@ import { createAuditJob, parseAuditJob } from '../src/domain/audit/model.ts'
 import { IndexedDbAuditRepository } from '../src/repositories/IndexedDbAuditRepository.ts'
 import { AtticSession } from '../src/audit-shell/envelope/AtticSession.ts'
 import { floorCategories, foundationCategories, garageCoverage, garageOverlap,
-  newFloor, newFoundation, newFoundationAssembly, newUnclassifiedFoundation } from '../src/audit-shell/envelope/floorFoundationModel.ts'
+  floorTitle, foundationTitle, foundationAssemblyTitle, newFloor, newFoundation, newFoundationAssembly,
+  newInsulation, newUnclassifiedFoundation } from '../src/audit-shell/envelope/floorFoundationModel.ts'
 
 const area = value => answered({ kind: 'exact', value, unit: 'sq_ft' })
 test('floor and foundation records use canonical arrays, stable IDs and exact units', () => {
@@ -90,7 +91,7 @@ test('floor and foundation workspaces render their focused categories without mu
   const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true },
     appType: 'custom' })
   t.after(() => server.close())
-  const { FloorsWorkspace } = await server.ssrLoadModule('/src/audit-shell/envelope/FloorsWorkspace.tsx')
+  const { FloorsWorkspace, FloorModal } = await server.ssrLoadModule('/src/audit-shell/envelope/FloorsWorkspace.tsx')
   const { FoundationsWorkspace } = await server.ssrLoadModule('/src/audit-shell/envelope/FoundationsWorkspace.tsx')
   const { FoundationModal } = await server.ssrLoadModule('/src/audit-shell/envelope/FoundationsWorkspace.tsx')
   const { OptionalField, InsulationLayers } = await server.ssrLoadModule('/src/audit-shell/envelope/FloorFoundationFields.tsx')
@@ -98,12 +99,31 @@ test('floor and foundation workspaces render their focused categories without mu
   job.envelope.floors.push(newFloor('over_garage'))
   job.envelope.foundations.push(newFoundation('basement'))
   const snapshot = { draft: job, map: null, layout: null }
+  job.envelope.floors[0].locationDescription = answered('Legacy floor label')
+  job.envelope.foundations[0].location = answered('Legacy foundation label')
   const floors = renderToStaticMarkup(createElement(FloorsWorkspace, { session: {}, snapshot }))
   const foundations = renderToStaticMarkup(createElement(FoundationsWorkspace, { session: {}, snapshot }))
   assert.match(floors, /Floor Above Garage/)
   assert.match(floors, /Floor Above Unconditioned Crawlspace/)
   assert.match(foundations, /Rim Joists/)
   assert.match(foundations, /Foundation distribution percentages/)
+  assert.doesNotMatch(floors + foundations, /Legacy floor label|Legacy foundation label/)
+  const floorModal = renderToStaticMarkup(createElement(FloorModal, {
+    initial: job.envelope.floors[0], isNew: false, snapshot, mapped: null, session: {}, onClose: () => {},
+  }))
+  assert.match(floorModal, /Effective area|Framing depth|Framing spacing/)
+  assert.match(floorModal, /Floor Above Garage/)
+  assert.doesNotMatch(floorModal, /Location \/ identifier|Legacy floor label|Add insulation layer/)
+  assert.equal((floorModal.match(/aria-label="Effective area observation"/g) ?? []).length, 1)
+  const legacyFloor = structuredClone(job.envelope.floors[0])
+  legacyFloor.insulation.push(newInsulation())
+  const legacyModal = renderToStaticMarkup(createElement(FloorModal, {
+    initial: legacyFloor, isNew: false, snapshot, mapped: null, session: {}, onClose: () => {},
+  }))
+  assert.match(legacyModal, /Existing multiple insulation layers are retained separately/)
+  assert.match(legacyModal, /Insulation layer 1/)
+  assert.match(legacyModal, /Insulation layer 2/)
+  assert.doesNotMatch(legacyModal, /Add insulation layer/)
   assert.equal(job.envelope.floors[0].area.state, 'unanswered')
   const modal = renderToStaticMarkup(createElement(FoundationModal, {
     editor: { kind: 'foundation', record: newFoundation('basement'), isNew: true },
@@ -111,7 +131,8 @@ test('floor and foundation workspaces render their focused categories without mu
   }))
   assert.match(modal, /Add basement wall insulation/)
   assert.match(modal, /Add rim joist insulation/)
-  assert.doesNotMatch(modal, /Location \/ identifier observation/)
+  assert.doesNotMatch(modal, /Location \/ identifier|Legacy foundation label/)
+  assert.match(modal, /Basement Assessment/)
   assert.doesNotMatch(modal, /Foundation notes observation/)
   const text = renderToStaticMarkup(createElement(OptionalField, {
     label: 'Location', value: answered('North'), onChange: () => {},
@@ -121,11 +142,37 @@ test('floor and foundation workspaces render their focused categories without mu
     label: 'Conditioning', value: { state: 'unknown', reason: '' }, observations: true,
     options: [{ code: 'conditioned', label: 'Conditioned' }], onChange: () => {},
   }))
-  assert.equal((choice.match(/<select/g) ?? []).length, 1)
+  assert.equal((choice.match(/<select/g) ?? []).length, 0)
+  assert.match(choice, /role="group" aria-label="Conditioning"/)
   assert.match(choice, /Unknown/)
   const layers = renderToStaticMarkup(createElement(InsulationLayers, {
     layers: [newFoundationAssembly('wall').insulation[0]], onChange: () => {}, onInvalid: () => {},
   }))
   assert.doesNotMatch(layers, /Condition observation observation/)
   assert.match(layers, /Other observations/)
+  assert.doesNotMatch(layers, /Thickness observation.*<select/s)
+})
+
+test('type-derived titles and legacy multi-layer records survive canonical reload without duplicate names', () => {
+  const floor = newFloor('cantilever')
+  const basement = newFoundation('basement')
+  const wall = newFoundationAssembly('wall')
+  floor.locationDescription = answered('Original floor identifier')
+  basement.location = answered('Original foundation identifier')
+  floor.insulation.push(newInsulation())
+  wall.insulation.push(newInsulation())
+  basement.assemblies.push(wall)
+  const job = createAuditJob()
+  job.envelope.floors.push(floor)
+  job.envelope.foundations.push(basement)
+  const restored = parseAuditJob(JSON.parse(JSON.stringify(job)))
+  assert.equal(floorTitle(restored.envelope.floors[0]), 'Cantilever / Overhang')
+  assert.equal(foundationTitle(restored.envelope.foundations[0]), 'Basement Assessment')
+  assert.equal(foundationAssemblyTitle(restored.envelope.foundations[0].assemblies[0],
+    restored.envelope.foundations[0]), 'Basement Wall Insulation')
+  assert.equal(restored.envelope.floors[0].locationDescription.value, 'Original floor identifier')
+  assert.equal(restored.envelope.foundations[0].location.value, 'Original foundation identifier')
+  assert.deepEqual(restored.envelope.floors[0].insulation.map(layer => layer.id), floor.insulation.map(layer => layer.id))
+  assert.deepEqual(restored.envelope.foundations[0].assemblies[0].insulation.map(layer => layer.id),
+    wall.insulation.map(layer => layer.id))
 })

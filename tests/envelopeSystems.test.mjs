@@ -13,6 +13,7 @@ import { IndexedDbAuditRepository } from '../src/repositories/IndexedDbAuditRepo
 import { AtticSession } from '../src/audit-shell/envelope/AtticSession.ts'
 import { extractMapMeasurements } from '../src/measurements/MapDataAdapter.ts'
 import { measuredOpeningArea } from '../src/audit-shell/envelope/openingArea.ts'
+import { mappedOpeningCount, openingCountSummary, openingTitle } from '../src/audit-shell/envelope/openingSystems.ts'
 
 const area = value => answered({ kind: 'exact', value, unit: 'sq_ft' })
 const entity = (id, type) => ({
@@ -148,4 +149,37 @@ test('opening area reuses verified Home Layout report and never infers skylight 
   const markup = renderToStaticMarkup(createElement(WallsSection, { session,
     snapshot: { draft: createAuditJob(), preferences: { envelopeLinks: [] } } }))
   assert.match(markup, /Add wall system/)
+})
+
+test('opening counts use only the current saved layout and never infer exterior doors', async t => {
+  const { repo, job } = await setup(t)
+  const layout = await repo.saveLayout(job.id, null, project())
+  const map = extractMapMeasurements(layout)
+  const snapshot = { layout, map }
+  assert.equal(mappedOpeningCount(snapshot, 'windows'), map.mapReport.totals.totalWindowCount)
+  assert.equal(mappedOpeningCount(snapshot, 'windows'), 1)
+  assert.equal(mappedOpeningCount(snapshot, 'skylights'), 1)
+  assert.equal(mappedOpeningCount(snapshot, 'doors'), null)
+  assert.equal(mappedOpeningCount({ layout: null, map }, 'windows'), null)
+  assert.equal(mappedOpeningCount({ layout, map: null }, 'skylights'), null)
+  assert.equal(mappedOpeningCount({ layout, map: { ...map,
+    source: { ...map.source, layoutRevision: map.source.layoutRevision + 1 } } }, 'windows'), null)
+  const first = windowSchema.create(), second = windowSchema.create()
+  first.count = answered(1)
+  assert.deepEqual(openingCountSummary([first, second], 1),
+    { recorded: 1, complete: false, difference: null })
+  second.count = answered(2)
+  assert.deepEqual(openingCountSummary([first, second], 1),
+    { recorded: 3, complete: true, difference: 2 })
+})
+
+test('system titles derive from saved selections without invented properties', () => {
+  const window = windowSchema.create(), skylight = windowSchema.create(), door = doorSchema.create()
+  window.glazing = answered('double'); window.frame = answered('vinyl'); window.count = answered(14)
+  skylight.glazing = answered('triple'); skylight.frame = answered('fiberglass'); skylight.count = answered(2)
+  door.type = answered('insulated_steel'); door.glassCoverage = answered('partial'); door.count = answered(2)
+  assert.equal(openingTitle('windows', window), 'Double Pane / Vinyl — 14 Windows')
+  assert.equal(openingTitle('skylights', skylight), 'Triple Pane / Fiberglass — 2 Skylights')
+  assert.equal(openingTitle('doors', door), 'Insulated Steel / Partial — 2 Doors')
+  assert.equal(openingTitle('windows', windowSchema.create()), 'Windows')
 })

@@ -4,7 +4,7 @@ import { catalogs } from '../../domain/options/catalogs'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { formatMeasurement } from '../fields/measurementFormatting'
 import { InsulationLayers, OptionalField } from './FloorFoundationFields'
-import { floorCategories, garageCoverage, garageOverlap, measuredValue, newFloor, type Floor } from './floorFoundationModel'
+import { floorCategories, floorTitle, garageCoverage, garageOverlap, measuredValue, newFloor, type Floor } from './floorFoundationModel'
 import type { AtticSession, AtticSnapshot } from './AtticSession'
 import './floor-foundation.css'
 
@@ -28,14 +28,14 @@ export function FloorsWorkspace({ session, snapshot }: { session: AtticSession; 
               Math.abs(coverage.difference) > 0.01 && ` · recorded area differs by ${formatMeasurement(Math.abs(coverage.difference), 'area')} sq ft`}
             {coverage.difference !== null && coverage.difference > 0.01 && ' · check overlapping assemblies'}
           </p>}
-        {entries.map((item, index) => <button key={item.id} type="button" className="audit-attic-summary audit-attic-assembly-row"
+        {entries.map(item => <button key={item.id} type="button" className="audit-attic-summary audit-attic-assembly-row"
           onClick={() => { setIsNew(false); setRecord(item) }}>
-          <strong>{valueOf(item.locationDescription) || `Assembly ${index + 1}`}</strong>
+          <strong>{floorTitle(item)}</strong>
           <span>{measuredValue(item.area) === null ? 'Area not entered' : `${formatMeasurement(measuredValue(item.area)!, 'area')} sq ft`}</span>
           <span>{item.insulation.length} insulation {item.insulation.length === 1 ? 'layer' : 'layers'}</span>
         </button>)}
         <button type="button" className="audit-attic-add" onClick={() => { setIsNew(true); setRecord(newFloor(category.code)) }}>
-          Add insulation area</button>
+          Add floor assembly</button>
       </section>
     })}</div>
     {record && <FloorModal key={record.id} initial={record} isNew={isNew} session={session} snapshot={snapshot}
@@ -43,7 +43,7 @@ export function FloorsWorkspace({ session, snapshot }: { session: AtticSession; 
   </section>
 }
 
-function FloorModal({ initial, isNew, session, snapshot, mapped, onClose }: {
+export function FloorModal({ initial, isNew, session, snapshot, mapped, onClose }: {
   initial: Floor; isNew: boolean; session: AtticSession; snapshot: AtticSnapshot
   mapped: number | null; onClose: () => void
 }) {
@@ -84,22 +84,19 @@ function FloorModal({ initial, isNew, session, snapshot, mapped, onClose }: {
         : cause instanceof Error ? cause.message : 'Saving failed. Your entries remain here.')
     } finally { lock.current = false; setSaving(false) }
   }
-  const category = floorCategories.find(item => item.code === valueOf(record.type))
   const elsewhere = snapshot.draft?.envelope.floors.filter(item =>
     item.id !== record.id && valueOf(item.type) === 'over_garage')
     .reduce((sum, item) => sum + (measuredValue(item.area) ?? 0), 0) ?? 0
   const remaining = mapped === null ? null : Math.max(0, mapped - elsewhere)
   return <dialog ref={dialog} className="audit-attic-modal audit-ff-modal" aria-labelledby="audit-ff-floor-title"
     onCancel={event => { if (saving) event.preventDefault(); else onClose() }}>
-    <header className="audit-attic-modal-header"><h2 id="audit-ff-floor-title">{category?.label ?? 'Floor'} insulation area</h2>
+    <header className="audit-attic-modal-header"><h2 id="audit-ff-floor-title">{floorTitle(record)}</h2>
       <button type="button" className="audit-attic-modal-close" disabled={saving} aria-label="Close without saving"
         onClick={onClose}>×</button></header>
     <div className="audit-attic-modal-body">
-      <OptionalField label="Location / identifier" value={record.locationDescription}
-        onChange={field => change(item => { item.locationDescription = field })} />
       <OptionalField label="Assembly type" value={record.type} options={catalogs.floorTypes}
         onChange={field => change(item => { item.type = field })} />
-      <OptionalField label="Area" value={record.area} unit="sq_ft" onInvalid={check('area')}
+      <OptionalField label="Effective area" value={record.area} unit="sq_ft" onInvalid={check('area')}
         onChange={field => change(item => { item.area = field })} />
       {valueOf(record.type) === 'over_garage' && mapped !== null && <div className="audit-attic-modal-note">
         From Home Layout · {formatMeasurement(mapped, 'area')} sq ft conditioned floor over garage
@@ -115,8 +112,9 @@ function FloorModal({ initial, isNew, session, snapshot, mapped, onClose }: {
       <OptionalField label="Framing spacing" value={record.framing.spacing} unit="in"
         onInvalid={check('spacing')} onChange={field => change(item => { item.framing.spacing = field })} />
       <div className="audit-ff-layers">
+        {record.insulation.length > 1 && <p className="audit-ff-legacy-note">Existing multiple insulation layers are retained separately. Review each layer before changing this assembly.</p>}
         <InsulationLayers layers={record.insulation} onInvalid={(key, bad) => check(key)(bad)}
-          onChange={layers => change(item => { item.insulation = layers })} />
+          onChange={layers => change(item => { item.insulation = layers })} singleConfiguration />
       </div>
       <OptionalField label="Assembly notes" value={record.notes} multiline
         onChange={field => change(item => { item.notes = field })} />

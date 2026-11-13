@@ -32,3 +32,30 @@ Foundation assemblies describe basement, crawlspace, rim-joist and slab insulati
 linear length is never treated as area without dimensions. Slab insulation location is currently
 captured in assembly notes; a dedicated canonical location field would require a subsequent
 schema change. Observation states remain distinct from measured zero.
+
+## Field-entry refinement
+
+The assessment modals now use type-derived headings and summaries rather than asking auditors
+to duplicate a location/identifier. Existing identifiers and observations remain in saved
+records. The wall Construction selection replaces the redundant Framing control; previously
+recorded framing remains stored separately, with an in-form note so a conflicting value is
+not silently treated as Construction.
+
+New wall systems have one cavity insulation configuration and may have one continuous
+configuration. New attic insulation-area and floor-assembly records similarly use one
+configuration; auditors create separate records for differing conditions. Older records with
+multiple saved configurations remain editable and intact, with an explicit compatibility
+notice. No schema migration or deletion of historical insulation observations is needed.
+Short choices use buttons; long choices use dropdowns. Special field observations remain
+available contextually rather than through persistent state selectors.
+
+Windows and skylights use Glazing/Frame, U-factor/SHGC, and Count/Notes rows; exterior doors
+use Door type/Glass coverage and Count/Notes. Historical opening dimensions, orientation,
+area, overhang, location and map references are preserved without being shown in the normal
+assessment form. A current, matching job layout provides the mapped window count from the
+existing Home Layout report and the skylight count from saved skylight objects. The first
+whole-home record can start with this count; subsequent systems remain unallocated until
+entered, and the overview compares the recorded total with the mapped total without blocking
+completion. Manual count edits remain authoritative. The map schema does not distinguish
+exterior from interior doors, so exterior-door counts always require auditor entry; its
+unqualified total door count is **not** prefilled.
