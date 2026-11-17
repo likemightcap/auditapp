@@ -17,7 +17,6 @@ export const floorCategories = [
 export const foundationCategories = [
   { code: 'basement', label: 'Basement' },
   { code: 'crawlspace', label: 'Crawlspace' },
-  { code: 'rim_joist', label: 'Rim Joists' },
   { code: 'slab', label: 'Slab' },
 ] as const
 
@@ -69,16 +68,51 @@ export function newUnclassifiedFoundation(): Foundation {
   record.id = identifier.create()
   return record
 }
-export function newFoundationAssembly(type: (typeof foundationCategories)[number]['code'] | 'wall' | 'floor_over'): FoundationAssembly {
+export function newFoundationAssembly(type: 'wall' | 'floor_over' | 'rim_joist' | 'slab'): FoundationAssembly {
   const record = foundationAssemblyFactory()
   record.id = identifier.create()
   record.type = answered(type === 'rim_joist' ? 'rim_joist' : type === 'floor_over' ? 'floor_over' : type === 'slab' ? 'slab' : 'wall')
   record.insulation.push(newInsulation())
   return record
 }
+export function foundationAssemblyApplicable(foundation: Foundation, assembly: FoundationAssembly): boolean {
+  const foundationType = valueOf(foundation.type)
+  const assemblyType = valueOf(assembly.type)
+  if (assemblyType === 'rim_joist') return foundationType === 'basement' || foundationType === 'crawlspace'
+  if (foundationType === 'basement') return assemblyType === 'wall' &&
+    ['finished_insulated', 'fiberglass_blanket'].includes(valueOf(foundation.wallCondition) ?? '')
+  if (foundationType === 'crawlspace') return assemblyType === 'wall'
+    ? valueOf(foundation.crawlInsulationConfiguration) === 'exterior_wall'
+    : assemblyType === 'floor_over' && valueOf(foundation.crawlInsulationConfiguration) === 'living_floor'
+  return foundationType === 'slab' && assemblyType === 'slab' &&
+    valueOf(foundation.slabInsulation) === 'insulated'
+}
+export function foundationAssemblyActions(foundation: Foundation) {
+  const type = valueOf(foundation.type)
+  const actions: { type: 'wall' | 'floor_over' | 'rim_joist' | 'slab'; label: string }[] = []
+  if (type === 'basement' && ['finished_insulated', 'fiberglass_blanket'].includes(valueOf(foundation.wallCondition) ?? ''))
+    actions.push({ type: 'wall', label: 'Basement wall' })
+  if (type === 'crawlspace' && valueOf(foundation.crawlInsulationConfiguration) === 'exterior_wall')
+    actions.push({ type: 'wall', label: 'Crawlspace wall' })
+  if (type === 'crawlspace' && valueOf(foundation.crawlInsulationConfiguration) === 'living_floor')
+    actions.push({ type: 'floor_over', label: 'Floor above crawlspace' })
+  if (type === 'slab' && valueOf(foundation.slabInsulation) === 'insulated')
+    actions.push({ type: 'slab', label: 'Slab' })
+  if (type === 'basement' || type === 'crawlspace') actions.push({ type: 'rim_joist', label: 'Rim joist' })
+  return actions
+}
+export function foundationLayoutArea(snapshot: AtticSnapshot, type: 'basement' | 'crawlspace'): number | null {
+  const { layout, map } = snapshot
+  if (!layout || !map || layout.id !== map.source.layoutId || layout.revision !== map.source.layoutRevision ||
+    !map.building.foundation.completeCoverage || map.building.values[`foundation.${type}`].status !== 'valid') return null
+  return map.building.foundation.areas[type]
+}
 function foundationAssemblyFactory(): FoundationAssembly {
   return { id: identifier.create(), type: { state: 'unanswered' }, linearLength: { state: 'unanswered' },
-    floorArea: { state: 'unanswered' }, insulation: [], notes: { state: 'unanswered' } } satisfies FoundationAssembly
+    floorArea: { state: 'unanswered' }, framing: { nominalSize: { state: 'unanswered' },
+      depth: { state: 'unanswered' }, spacing: { state: 'unanswered' } },
+    slabInsulationLocation: { state: 'unanswered' },
+    insulation: [], notes: { state: 'unanswered' } } satisfies FoundationAssembly
 }
 export function garageOverlap(snapshot: AtticSnapshot): number | null {
   const map = snapshot.map

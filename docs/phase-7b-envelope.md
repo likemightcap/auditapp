@@ -23,15 +23,54 @@ Verified Home Layout window and door opening-area reports can be selected and ex
 applied to the total area field; manual values remain distinct. Skylight area, missing or
 ambiguous opening geometry, and energy characteristics require auditor observation. The
 conditioned floor area **above** a garage (not garage footprint) is the only automatically
-supported floor-insulation area. Other floor adjacency and foundation dimensions need manual
-measurements. The Building module remains the authority for foundation distribution percentages.
+supported floor-insulation area. Other floor adjacency and foundation perimeter/height need manual
+measurements; verified foundation category areas are described below. The Building module remains
+the authority for foundation distribution percentages.
 Mapped objects can be intentionally reused with explicit opt-in; previously used objects are
 indicated in selection lists. No new geometry or Snugg Pro mapping assumptions are introduced.
 
 Foundation assemblies describe basement, crawlspace, rim-joist and slab insulation. Rim-joist
-linear length is never treated as area without dimensions. Slab insulation location is currently
-captured in assembly notes; a dedicated canonical location field would require a subsequent
-schema change. Observation states remain distinct from measured zero.
+linear length is never treated as area without dimensions. Observation states remain distinct
+from measured zero.
+
+## Final Floors and Foundations refinement
+
+Schema 6 adds distinct basement conditioning, crawlspace insulation configuration, and slab
+insulation-status observations, plus optional framing and slab-placement observations on
+foundation insulation assemblies. Schema 5 records migrate on read with these new fields
+unanswered: their previous conditioning, finish, measurements, insulation layers, IDs, notes,
+special observation states and reasons stay unchanged. Legacy unassigned rim-joist records
+remain accessible below the three main foundation categories and can be explicitly associated
+with a basement or crawlspace in a revision-checked save. Existing foundation-level conditioning
+is retained separately from the new basement-specific choices.
+
+Basement wall insulation is offered for "Finished Wall With Insulation" and "Fiberglass Blanket".
+Crawlspace wall and floor-above insulation are offered only for the corresponding insulation
+configuration; rim joists remain available regardless of configuration. Slab insulation details
+are offered only when "Insulated" is selected. Changing a classification never deletes
+previously saved insulation; non-applicable observations are labeled for review and excluded
+from the active assembly count. Selecting a classification never invents insulation values.
+All fields retain the canonical distinction between unanswered, unknown, not observed,
+not applicable, and measured zero. Framing and insulation presets share the existing catalogs
+and attic spacing presets. Historical records with multiple insulation layers remain editable.
+
+The existing map bridge supplies union-based Basement and Crawlspace **category areas** in
+square feet only when the current job's saved layout matches the measurement revision and
+foundation coverage is complete and conflict-free. It uses the bridge's category cell areas,
+not summed rectangle sizes (which could count overlaps twice). The category total is offered
+as an effective Home Layout value for a single assessment when its manual area is unanswered.
+An auditor's saved area remains authoritative until "Use Layout Value" removes that override;
+manual differences are informational. Multiple assessments of the same category must allocate
+the mapped total manually. Unverified or stale layout measurements are not offered.
+
+The existing floor-above-garage overlap remains unchanged. Map overhang output cannot prove
+an exposed conditioned cantilever assembly, and the geometric overlap above unconditioned
+regions cannot prove a directly adjacent *unconditioned crawlspace*. Therefore both floor
+categories remain manual. The map has a combined BASEMENT/CRAWLSPACE floor preset and
+label-based area classification, but does not store exterior/solid versus interior/dotted
+foundation wall semantics or a verified foundation-level wall height. Basement and crawlspace
+perimeters and heights remain manual rather than fabricating a source value. These limits
+require explicit map-model changes and separate approval before further automation.
 
 ## Field-entry refinement
 

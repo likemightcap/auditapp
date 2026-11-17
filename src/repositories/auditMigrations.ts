@@ -62,6 +62,36 @@ export function decodeAuditRecord(value: unknown): AuditJob {
         windows: migrateOpenings("windows"), skylights: migrateOpenings("skylights"),
         doors: migrateOpenings("doors") } };
     }
+    if (input.schemaVersion === 5) {
+      const envelope = record(input.envelope, "$.envelope");
+      if (!Array.isArray(envelope.foundations)) {
+        throw new AuditDataError("$.envelope.foundations", "Expected an array");
+      }
+      const empty = { state: "unanswered" };
+      input = { ...input, schemaVersion: 6, envelope: {
+        ...envelope, foundations: envelope.foundations.map((value, index) => {
+          const foundation = record(value, `$.envelope.foundations[${index}]`);
+          for (const key of ["basementConditioning", "crawlInsulationConfiguration", "slabInsulation"]) {
+            if (Object.hasOwn(foundation, key)) throw new AuditDataError(
+              `$.envelope.foundations[${index}].${key}`, "Unexpected field in legacy record");
+          }
+          if (!Array.isArray(foundation.assemblies)) throw new AuditDataError(
+            `$.envelope.foundations[${index}].assemblies`, "Expected an array");
+          return { ...foundation, basementConditioning: empty,
+            crawlInsulationConfiguration: empty, slabInsulation: empty,
+            assemblies: foundation.assemblies.map((entry, assemblyIndex) => {
+              const assembly = record(entry, `$.envelope.foundations[${index}].assemblies[${assemblyIndex}]`);
+              if (Object.hasOwn(assembly, "framing") || Object.hasOwn(assembly, "slabInsulationLocation")) {
+                throw new AuditDataError(`$.envelope.foundations[${index}].assemblies[${assemblyIndex}]`,
+                  "Unexpected field in legacy record");
+              }
+              return { ...assembly, framing: { nominalSize: empty, depth: empty, spacing: empty },
+                slabInsulationLocation: empty };
+            }),
+          };
+        }),
+      } };
+    }
     if (input.schemaVersion !== AUDIT_SCHEMA_VERSION) {
       throw new AuditRepositoryError("unsupported_schema",
         `Unsupported audit record schema ${String(input.schemaVersion)}; original data has not been changed.`);

@@ -2,7 +2,7 @@ import * as s from "./schema.ts";
 import * as f from "./fields.ts";
 import { catalogs as c, catalogSchema, ductLeakageAssumptions } from "../options/catalogs.ts";
 
-export const AUDIT_SCHEMA_VERSION = 5;
+export const AUDIT_SCHEMA_VERSION = 6;
 const t = f.textField;
 const n = f.numberField;
 const b = f.booleanField;
@@ -64,11 +64,15 @@ export const foundationSchema = s.object({
   ...entity, type: option(c.foundationTypes), location: t, area: measured(f.area),
   wallLength: measured(f.length), wallHeight: measured(f.length),
   conditioning: option(c.conditioning), crawlCondition: option(c.crawlConditions),
+  basementConditioning: option(c.basementConditioningModes),
+  crawlInsulationConfiguration: option(c.crawlInsulationConfigurations),
+  slabInsulation: f.field(s.choice(["insulated", "uninsulated"])),
   access: option(c.accessStates),
   wallCondition: option(c.basementWallConditions),
   assemblies: s.array(s.object({
     ...entity, type: option(c.foundationAssemblyTypes),
-    linearLength: measured(f.length), floorArea: measured(f.area), insulation: s.array(insulationSchema), ...notes,
+    linearLength: measured(f.length), floorArea: measured(f.area), framing,
+    slabInsulationLocation: t, insulation: s.array(insulationSchema), ...notes,
   })), ...notes,
 });
 

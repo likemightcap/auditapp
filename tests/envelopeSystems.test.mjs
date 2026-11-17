@@ -39,7 +39,7 @@ async function setup(t) {
   return { repo, job, session }
 }
 
-test('legacy audit schema 4 opening observations migrate to 5 without losing identity or precision', () => {
+test('legacy audit schema 4 opening observations migrate to current schema without losing identity or precision', () => {
   const record = createAuditJob()
   const window = windowSchema.create(), skylight = windowSchema.create(), door = doorSchema.create()
   window.id = 'existing-window'; skylight.id = 'existing-skylight'; door.id = 'existing-door'
@@ -52,7 +52,7 @@ test('legacy audit schema 4 opening observations migrate to 5 without losing ide
     if ('glazing' in opening) delete opening.location
   }
   const migrated = decodeAuditRecord(old)
-  assert.equal(migrated.schemaVersion, 5)
+  assert.equal(migrated.schemaVersion, 6)
   assert.equal(migrated.envelope.windows[0].id, 'existing-window')
   assert.equal(migrated.envelope.windows[0].area.value.value, 19.345)
   assert.equal(migrated.envelope.doors[0].area.value.value, 21.33)

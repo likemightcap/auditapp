@@ -143,6 +143,19 @@ try {
     for (const [width, height] of viewports) {
       await viewport(width, height)
       if (section === 'Windows & Doors' && width === 768) await capture('phase7b-refine-windows-portrait.png')
+      if (section === 'Floors' && (width === 1024 || width === 768))
+        await capture(`phase7b-final-floors-${width}x${height}.png`)
+      if (section === 'Foundations' && (width === 1024 || width === 768))
+        await capture(`phase7b-final-foundations-${width}x${height}.png`)
+    }
+    if (section === 'Foundations') {
+      assert.equal(await evaluate(`document.querySelector('dialog[open]')?.textContent?.includes('Add basement wall insulation')`), false)
+      assert.ok(await evaluate(`document.querySelector('dialog[open]')?.textContent?.includes('Add rim joist insulation')`))
+      await evaluate(`Array.from(document.querySelectorAll('dialog[open] [role=group][aria-label="Wall finish / construction"] button'))
+        .find(item=>item.textContent?.trim()==='Finished Wall With Insulation')?.click()`)
+      await waitFor(`document.querySelector('dialog[open]')?.textContent?.includes('Add basement wall insulation')`)
+      await viewport(820, 1180)
+      await capture('phase7b-final-foundations-conditioned-820x1180.png')
     }
     if (section === 'Windows & Doors') {
       await evaluate(`Array.from(document.querySelectorAll('dialog[open] button'))

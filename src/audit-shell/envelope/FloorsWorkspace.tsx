@@ -3,7 +3,7 @@ import { answered, valueOf } from '../../domain/audit/fields'
 import { catalogs } from '../../domain/options/catalogs'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { formatMeasurement } from '../fields/measurementFormatting'
-import { InsulationLayers, OptionalField } from './FloorFoundationFields'
+import { FramingFields, InsulationLayers, OptionalField } from './FloorFoundationFields'
 import { floorCategories, floorTitle, garageCoverage, garageOverlap, measuredValue, newFloor, type Floor } from './floorFoundationModel'
 import type { AtticSession, AtticSnapshot } from './AtticSession'
 import './floor-foundation.css'
@@ -107,10 +107,8 @@ export function FloorModal({ initial, isNew, session, snapshot, mapped, onClose 
           onClick={() => change(item => { item.area = answered({ kind: 'exact', value: remaining, unit: 'sq_ft' }) })}>
           Use remaining mapped overlap</button>}
       </div>}
-      <OptionalField label="Framing depth" value={record.framing.nominalSize} options={catalogs.framingSizes}
-        onChange={field => change(item => { item.framing.nominalSize = field })} />
-      <OptionalField label="Framing spacing" value={record.framing.spacing} unit="in"
-        onInvalid={check('spacing')} onChange={field => change(item => { item.framing.spacing = field })} />
+      <FramingFields framing={record.framing} onInvalid={(field, bad) => check(`framing-${field}`)(bad)}
+        onChange={mutate => change(item => { mutate(item.framing) })} />
       <div className="audit-ff-layers">
         {record.insulation.length > 1 && <p className="audit-ff-legacy-note">Existing multiple insulation layers are retained separately. Review each layer before changing this assembly.</p>}
         <InsulationLayers layers={record.insulation} onInvalid={(key, bad) => check(key)(bad)}

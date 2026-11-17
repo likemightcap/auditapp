@@ -126,6 +126,16 @@ export const crawlConditions = catalog({
   unvented_unconditioned: "Unvented / Unconditioned", vented_year_round: "Vented Year Round",
   vented_summer: "Vented Summer Only", conditioned: "Conditioned",
 });
+export const basementConditioningModes = catalog({
+  intentional: "Intentional", continuous_circulation: "Intentional with Continuous Circulation",
+  incidental_desired: "Incidental — Desired (e.g., Leaky Ducts)",
+  none_or_undesired: "None or Undesired Incidental",
+}, "application");
+export const crawlInsulationConfigurations = catalog({
+  exterior_wall: "Insulation on Exterior Crawlspace Walls",
+  living_floor: "Insulation Under Only the Living-Space Floor",
+  uninsulated: "Crawlspace Is Uninsulated",
+}, "application");
 export const equipmentCategories = catalog({
   heating_cooling: "Heating + Cooling", heating_only: "Heating Only", cooling_only: "Cooling Only",
 });
@@ -200,7 +210,8 @@ export const catalogs = Object.freeze({
   programs, jobTypes, auditStages, jobStatuses, billAvailability, retrievalMethods, concerns, homeTypes,
   orientations, foundationTypes, locations, assemblyLocations, fuels, insulationTypes, ceilingTypes,
   entranceTypes, wallConstruction, framingSizes, sidingTypes, glazingTypes, frameTypes, doorTypes,
-  conditioning, crawlConditions, equipmentCategories, equipmentTypes, ventingTypes, flowDirections,
+  conditioning, crawlConditions, basementConditioningModes, crawlInsulationConfigurations,
+  equipmentCategories, equipmentTypes, ventingTypes, flowDirections,
   waterHeaterTypes, replacements, ventilationTypes, safetyObservations, thermostatTypes, billModes,
   accessStates, wallSystems, glassCoverage, floorTypes, basementWallConditions, foundationAssemblyTypes,
   componentRoles, distributionBases, leakageMethods, leakageContexts, ductInsulationTypes, operatingSchedules,
