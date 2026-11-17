@@ -1,0 +1,17 @@
+.audit-mechanical .audit-subsection-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.audit-mechanical-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.audit-mechanical-heading h2 { margin: 0; }
+.audit-mechanical-overview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px;
+  margin: 12px 0; padding: 12px; border: 1px solid #c9d8ed; border-radius: 9px; background: #f3f7fd; }
+.audit-mechanical-overview span { color: #526986; }
+.audit-mechanical-list { display: grid; gap: 8px; }
+.audit-mechanical-list .audit-attic-summary { width: 100%; }
+.audit-mechanical-wide { grid-column: 1 / -1; }
+.audit-mechanical-location { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+  padding: 8px 0; border-top: 1px solid #dce5f2; }
+.audit-mechanical-location .audit-attic-delete { justify-self: start; }
+.audit-mechanical-modal .audit-attic-modal-body > div { min-width: 0; }
+@media (max-width: 600px) {
+  .audit-mechanical .audit-subsection-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .audit-mechanical-location { grid-template-columns: minmax(0, 1fr); }
+}

@@ -151,7 +151,7 @@ test('schema 5 foundation migration retains legacy conditioning, rim joists, exa
     }
   }
   const migrated = decodeAuditRecord(old)
-  assert.equal(migrated.schemaVersion, 6)
+  assert.equal(migrated.schemaVersion, 7)
   assert.equal(migrated.envelope.foundations[0].id, 'existing-basement')
   assert.equal(migrated.envelope.foundations[0].conditioning.value, 'incidental')
   assert.equal(migrated.envelope.foundations[0].basementConditioning.state, 'unanswered')

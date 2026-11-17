@@ -92,6 +92,39 @@ export function decodeAuditRecord(value: unknown): AuditJob {
         }),
       } };
     }
+    if (input.schemaVersion === 6) {
+      const empty = { state: "unanswered" };
+      const hvacSystems = input.hvacSystems;
+      const distributionSystems = input.distributionSystems;
+      const waterHeaters = input.waterHeaters;
+      if (!Array.isArray(hvacSystems) || !Array.isArray(distributionSystems) || !Array.isArray(waterHeaters))
+        throw new AuditDataError("$", "Expected mechanical equipment arrays");
+      input = { ...input, schemaVersion: 7,
+        hvacSystems: hvacSystems.map((entry, index) => {
+          const system = record(entry, `$.hvacSystems[${index}]`);
+          const heating = record(system.heating, `$.hvacSystems[${index}].heating`);
+          const cooling = record(system.cooling, `$.hvacSystems[${index}].cooling`);
+          const category = record(system.category, `$.hvacSystems[${index}].category`);
+          const source = category.state === "answered" && category.value === "cooling_only"
+            ? cooling.identity : heating.identity;
+          return { ...system, identity: source, equipmentLocation: empty,
+            condition: empty, marker: null,
+            heating: { ...heating, inputCapacity: empty },
+            cooling: { ...cooling, eer2: empty, ceer: empty } };
+        }),
+        distributionSystems: distributionSystems.map((entry, index) => {
+          const system = record(entry, `$.distributionSystems[${index}]`);
+          return { ...system, type: empty, material: empty, supplyLocations: [],
+            returnLocations: [], insulation: [], supplyWidth: empty, supplyHeight: empty };
+        }),
+        waterHeaters: waterHeaters.map((entry, index) => {
+          const heater = record(entry, `$.waterHeaters[${index}]`);
+          return { ...heater, equipmentLocation: empty, condition: empty, marker: null,
+            boilerId: empty, inputCapacity: empty, thermalEfficiency: empty,
+            tankInsulation: [], pipeInsulation: [] };
+        }),
+      };
+    }
     if (input.schemaVersion !== AUDIT_SCHEMA_VERSION) {
       throw new AuditRepositoryError("unsupported_schema",
         `Unsupported audit record schema ${String(input.schemaVersion)}; original data has not been changed.`);

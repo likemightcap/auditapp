@@ -2,7 +2,7 @@ import * as s from "./schema.ts";
 import * as f from "./fields.ts";
 import { catalogs as c, catalogSchema, ductLeakageAssumptions } from "../options/catalogs.ts";
 
-export const AUDIT_SCHEMA_VERSION = 6;
+export const AUDIT_SCHEMA_VERSION = 7;
 const t = f.textField;
 const n = f.numberField;
 const b = f.booleanField;
@@ -81,11 +81,16 @@ export const loadGroupSchema = s.object({
 });
 export const hvacSchema = s.object({
   ...entity, name: t, zone: t, location: option(c.locations), category: option(c.equipmentCategories),
+  equipmentLocation: option(c.mechanicalLocations), identity: equipmentIdentity,
+  condition: option(c.equipmentConditions),
+  marker: s.nullable(s.object({ layoutId: s.identifier, floorId: s.identifier,
+    objectId: s.identifier, type: s.choice(["heater", "condenser"]) })),
   type: option(c.equipmentTypes), flow: option(c.flowDirections), loadGroupId: idReference,
   heatingLoadPercent: n, coolingLoadPercent: n, zoneArea: measured(f.area),
   distributionIds: s.array(s.identifier),
   heating: s.object({
     fuel: option(c.fuels), identity: equipmentIdentity, outputCapacity: measured(f.capacity),
+    inputCapacity: measured(f.capacity),
     condensing: b, venting: option(c.ventingTypes), afue: measured(f.percent),
     hspf: measured(f.measurement(["btu_per_wh"])), hspf2: measured(f.measurement(["btu_per_wh"])),
     cop: measured(f.ratio),
@@ -93,7 +98,8 @@ export const hvacSchema = s.object({
   cooling: s.object({
     identity: equipmentIdentity, capacity: measured(f.capacity),
     seer: measured(f.measurement(["btu_per_wh"])), seer2: measured(f.measurement(["btu_per_wh"])),
-    eer: measured(f.measurement(["btu_per_wh"])),
+    eer: measured(f.measurement(["btu_per_wh"])), eer2: measured(f.measurement(["btu_per_wh"])),
+    ceer: measured(f.measurement(["btu_per_wh"])),
   }),
   components: s.array(s.object({
     ...entity, role: option(c.componentRoles),
@@ -104,6 +110,15 @@ export const hvacSchema = s.object({
 
 export const distributionSchema = s.object({
   ...entity, name: t,
+  type: option(c.distributionTypes), material: option(c.ductMaterials),
+  supplyLocations: s.array(s.object({
+    ...entity, location: option(c.locations), conditioning: option(c.conditioning), percent: n,
+  })),
+  returnLocations: s.array(s.object({
+    ...entity, location: option(c.locations), conditioning: option(c.conditioning), percent: n,
+  })),
+  insulation: s.array(insulationSchema),
+  supplyWidth: measured(f.length), supplyHeight: measured(f.length),
   distributionBasis: option(c.distributionBases),
   locations: s.array(s.object({
     ...entity, location: option(c.locations), conditioning: option(c.conditioning), percent: n,
@@ -126,6 +141,11 @@ export const distributionSchema = s.object({
 
 export const waterHeaterSchema = s.object({
   ...entity, name: t, zone: t, type: option(c.waterHeaterTypes), fuel: option(c.fuels),
+  equipmentLocation: option(c.mechanicalLocations), condition: option(c.equipmentConditions),
+  marker: s.nullable(s.object({ layoutId: s.identifier, floorId: s.identifier,
+    objectId: s.identifier, type: s.literal("dhw") })),
+  boilerId: idReference, inputCapacity: measured(f.capacity), thermalEfficiency: measured(f.percent),
+  tankInsulation: s.array(insulationSchema), pipeInsulation: s.array(insulationSchema),
   location: option(c.locations), venting: option(c.ventingTypes), identity: equipmentIdentity,
   hasStorageTank: b, tankCapacity: measured(f.measurement(["us_gallons"])),
   ef: measured(f.ratio), uef: measured(f.ratio), dimensions,
@@ -310,6 +330,20 @@ export function parseAuditJob(value: unknown): AuditJob {
     for (const [key, item] of Object.entries(obj)) visit(item, `${path}.${key}`);
   }
   visit(job, "$");
+  const distributions = new Set(job.distributionSystems.map(item => item.id));
+  for (const system of job.hvacSystems) {
+    for (const id of system.distributionIds) {
+      if (!distributions.has(id)) throw new s.AuditDataError("$.hvacSystems.distributionIds", "Missing distribution system");
+    }
+  }
+  const hvacIds = new Set(job.hvacSystems.map(item => item.id));
+  for (const heater of job.waterHeaters) {
+    const boiler = f.valueOf(heater.boilerId);
+    if (boiler && (!hvacIds.has(boiler) ||
+      f.valueOf(job.hvacSystems.find(item => item.id === boiler)!.type) !== "boiler")) {
+      throw new s.AuditDataError("$.waterHeaters.boilerId", "Missing boiler equipment");
+    }
+  }
   if (job.updatedAt < job.createdAt) throw new s.AuditDataError("$.updatedAt", "Predates creation");
   return job;
 }

@@ -148,6 +148,9 @@ export const equipmentTypes = catalog({
   hydronic: "Hydronic System", wood_stove: "Wood Stove", pellet_stove: "Pellet Stove",
   central_ac: "Central AC", ductless_ac: "Ductless Mini-Split AC", room_ac: "Window / Room AC",
   packaged_ac: "Packaged AC", evaporative: "Evaporative Cooler", other: "Other",
+  electric_furnace: "Electric Furnace", wall_heater: "Wall / Floor Heater",
+  fireplace: "Fireplace / Supplemental Heat", through_wall_ac: "Through-Wall AC",
+  portable_ac: "Portable AC",
 });
 export const ventingTypes = catalog({
   atmospheric: "Atmospheric", induced_draft: "Induced Draft", power_vented: "Power Vented",
@@ -157,7 +160,27 @@ export const flowDirections = catalog({ upflow: "Upflow", downflow: "Downflow", 
 export const waterHeaterTypes = catalog({
   tank: "Tank - Standard", tankless: "Tankless / On-Demand", heat_pump: "Heat Pump Water Heater",
   indirect: "Sidearm / Indirect", combi: "Combination / Combi", other: "Other",
+  boiler_coil: "Boiler Tankless Coil", solar_assisted: "Solar-Assisted",
 });
+export const distributionTypes = catalog({
+  ducted: "Ducted Forced Air", hydronic_baseboard: "Hydronic Baseboard",
+  hydronic_radiators: "Hydronic Radiators", steam: "Steam Radiators",
+  radiant_floor: "Radiant Floor", ductless: "Ductless",
+  electric_baseboard: "Electric Baseboard / Direct", other: "Other",
+}, "application");
+export const ductMaterials = catalog({
+  sheet_metal: "Sheet Metal", flex: "Flexible Duct", duct_board: "Duct Board",
+  mixed: "Mixed", other: "Other",
+}, "application");
+export const equipmentConditions = catalog({
+  good: "Good", fair: "Fair", poor: "Poor", not_operating: "Not Operating",
+}, "application");
+export const mechanicalLocations = catalog({
+  basement: "Basement", crawlspace: "Crawlspace", attic: "Attic", garage: "Garage",
+  utility_room: "Utility Room", mechanical_closet: "Mechanical Closet",
+  first_floor: "First Floor", second_floor: "Second Floor", third_floor: "Third Floor",
+  exterior: "Exterior", other: "Other",
+}, "application");
 export const replacements = catalog({
   same: "Same as Existing", tankless: "On-Demand", heat_pump: "Heat Pump Water Heater",
   bradford_high_input: "Bradford High Input", other: "Other",
@@ -216,7 +239,8 @@ export const catalogs = Object.freeze({
   accessStates, wallSystems, glassCoverage, floorTypes, basementWallConditions, foundationAssemblyTypes,
   componentRoles, distributionBases, leakageMethods, leakageContexts, ductInsulationTypes, operatingSchedules,
   cazTestingStates, billingPeriodKinds, thermostatModes, thermostatPeriods, contactKinds,
-  unconditionedFloorLocations, leakTestStates, shieldingTypes,
+  unconditionedFloorLocations, leakTestStates, shieldingTypes, distributionTypes, ductMaterials,
+  equipmentConditions, mechanicalLocations,
 });
 
 // These are paper-form modeling assumptions, never measured test results or equipment defaults.

@@ -14,7 +14,7 @@ Run all map and audit tests with `npm test`, and the audit-only strict TypeScrip
 checks with `npm run test:audit:types`. IndexedDB tests use a development-only
 `fake-indexeddb` dependency and share contract cases with native browser tests.
 
-## Audit application preview (Phase 7A refinement)
+## Audit application preview (Phase 8)
 
 Run `npm run dev`, then open **`/audit.html`** on the displayed local URL.
 The original map stays at **`/`** (or `/index.html`).
@@ -45,10 +45,10 @@ overlap, and sufficiently classified foundation shares. Ambiguous geometry
 remains review/manual entry, not an invented value.
 Garage footprint and floor above garage are separate fields; compatible
 record migrations preserve existing observations. Audit record schema is now
-4 (Knee Wall subtype), measurement settings schema is 2 (Knee Wall override),
+7 (mechanical additions), measurement settings schema is 3 (Envelope links),
 and IndexedDB database version remains 3; old records migrate on read.
-Completion remains **Not configured**; HVAC, Testing, and review workflows
-are still placeholders. Envelope now opens a compact Attics & Ceilings overview
+Completion remains **Not configured**; Testing and review workflows
+are still placeholders. Envelope opens a compact Attics & Ceilings overview
 for active jobs. Attic entrances and four insulation categories (Flat, Slope,
 Knee Wall, Vault) have summary rows; selecting a row or Add opens an editing
 modal. Flat, Slope, and Vault reuse saved Home Layout measurements, with
@@ -61,7 +61,10 @@ references and populate coverage from the validated union of selected areas.
 Used objects require an explicit reuse choice. Coverage displays entered
 assembly totals without treating unanswered areas as zero; detected shared
 map references require review instead of an invented allocation.
-Walls, Windows & Doors, Floors, and Foundations remain placeholders.
+Walls, Windows & Doors, Floors, and Foundations also use modal assessment forms.
+HVAC + DHW now provides repeatable Heating, Cooling, Distribution and Water Heating
+subsections, linked physical equipment and map markers, separate replacement
+planning, and atomic local saving. See [Phase 8 mechanical assessment](./docs/phase-8-mechanical.md).
 Phase 5C provides the saved-layout measurement bridge:
 authoritative conditioned area, provenance, attic Flat/Slope/Vault unions,
 contained-storage deductions, and independent auditor overrides. Building is

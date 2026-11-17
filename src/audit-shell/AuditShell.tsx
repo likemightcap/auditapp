@@ -19,6 +19,7 @@ import { JobInformation } from './job-info/JobInformation'
 import { BuildingInformation } from './building/BuildingInformation'
 import { EnvelopeInformation } from './envelope/EnvelopeInformation'
 import { useAtticSession } from './envelope/useAtticSession'
+import { MechanicalInformation } from './mechanical/MechanicalInformation'
 import type { FieldOwnershipResolver } from '../domain/audit/fieldOwnership'
 import { mapHref, parseLayoutReturn, RETURN_KEY } from '../layout/navigation'
 
@@ -122,7 +123,8 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
   const onJobSaved = useCallback(() => setCreatedVersion((value) => value + 1), [])
   const { session, snapshot, refresh: refreshJob, unsaved, flushAll } = useJobSession(repository, activeJobId, hash, onJobSaved, resolveOwnership)
   const editingEnvelope = route.page === 'section' && route.section === 'envelope' && activeJobId !== null
-  const attic = useAtticSession(repository, activeJobId, editingEnvelope,
+  const editingMechanical = route.page === 'section' && route.section === 'hvac-dhw' && activeJobId !== null
+  const attic = useAtticSession(repository, activeJobId, editingEnvelope || editingMechanical,
     () => { refreshJob(); onJobSaved() })
   const jobState = snapshot.read
   const loadedJobId = snapshot.base?.id
@@ -131,7 +133,7 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
     !(jobState.status === 'ready' && jobState.data === null && snapshot.dirty.length === 0)
   const editingBuilding = route.page === 'section' && route.section === 'building' && session !== null && snapshot.base !== null &&
     !(jobState.status === 'ready' && jobState.data === null && snapshot.dirty.length === 0)
-  const editingForm = editingJob || editingBuilding || editingEnvelope && attic.session !== null
+  const editingForm = editingJob || editingBuilding || (editingEnvelope || editingMechanical) && attic.session !== null
   const attention = unsaved.find((value) => value !== session || !editingForm)
   const atticAttention = attic.unsaved.find(value => value !== attic.session || !editingEnvelope)
   const openLayout = async () => {
@@ -319,7 +321,8 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
           {editingJob && session ? <JobInformation key={session.id} session={session} snapshot={snapshot} /> :
             editingBuilding && session ? <BuildingInformation key={session.id} session={session} snapshot={snapshot} repository={repository} /> :
             editingEnvelope && attic.session && attic.snapshot ? <EnvelopeInformation session={attic.session} snapshot={attic.snapshot} /> :
-            editingEnvelope ? <section role="alert">Attic editing requires an audit repository with measurement support. No changes were saved.</section> :
+            editingMechanical && attic.session && attic.snapshot ? <MechanicalInformation session={attic.session} snapshot={attic.snapshot} /> :
+            (editingEnvelope || editingMechanical) ? <section role="alert">Editing requires an audit repository with measurement support. No changes were saved.</section> :
             <RouteContent recordsVersion={createdVersion} route={route} repository={repository} jobState={jobState} onRetry={refreshJob} />}
         </div>
         <footer className="audit-footer" data-save-state={creationState}><span>HOME AUDIT</span><span role="status">{creationState === 'saving'

@@ -481,6 +481,18 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
                     throw new AuditRepositoryError("conflict", "Attic measurements changed elsewhere. Review before saving.");
                   }
                   validateEnvelopeLinks(snapshot, layout, preferences, stored);
+                  for (const [next, previous] of [
+                    ...snapshot.hvacSystems.map(item => [item, current.hvacSystems.find(old => old.id === item.id)] as const),
+                    ...snapshot.waterHeaters.map(item => [item, current.waterHeaters.find(old => old.id === item.id)] as const),
+                  ]) {
+                    if (!next.marker || JSON.stringify(next.marker) === JSON.stringify(previous?.marker)) continue;
+                    if (!layout || next.marker.layoutId !== layout.id ||
+                        !layout.project.floors.some(floor => floor.id === next.marker!.floorId &&
+                          floor.entities.some(entity => entity.id === next.marker!.objectId &&
+                            entity.type === next.marker!.type))) {
+                      throw new AuditRepositoryError("invalid_data", "Equipment marker must reference a current Home Layout object.");
+                    }
+                  }
                   for (const link of preferences.assemblyLinks) {
                     if (!layout || link.layoutId !== layout.id || link.layoutRevision > layout.revision ||
                         !snapshot.envelope.ceilings.some(ceiling => ceiling.id === link.ceilingId &&

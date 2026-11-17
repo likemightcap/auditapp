@@ -52,7 +52,7 @@ test('legacy audit schema 4 opening observations migrate to current schema witho
     if ('glazing' in opening) delete opening.location
   }
   const migrated = decodeAuditRecord(old)
-  assert.equal(migrated.schemaVersion, 6)
+  assert.equal(migrated.schemaVersion, 7)
   assert.equal(migrated.envelope.windows[0].id, 'existing-window')
   assert.equal(migrated.envelope.windows[0].area.value.value, 19.345)
   assert.equal(migrated.envelope.doors[0].area.value.value, 21.33)
