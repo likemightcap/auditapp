@@ -5,6 +5,7 @@ import { valueOf } from '../../domain/audit/fields'
 import type { AuditRepository } from '../../repositories/AuditRepository'
 import { Icon } from '../Icon'
 import { SubsectionNavigation } from '../SubsectionNavigation'
+import { StatusMarker } from '../DesignSystem'
 import { FieldEditor, SessionMessages, SessionSaveBar } from '../fields/SessionControls'
 import { jobFields, jobFieldPresentation } from '../job-info/fields'
 import type { JobSession, JobSnapshot } from '../job-info/JobSession'
@@ -64,11 +65,12 @@ export function BuildingInformation({ session, snapshot, repository }: {
       : <FieldEditor key={field.id} field={field} session={session} snapshot={snapshot} />
   return <section className="audit-job-information audit-building-information" aria-label="Building information editor" data-job-id={session.id}>
     <SubsectionNavigation items={buildingSections} selected={section.id} panelId="audit-building-subsection"
-      label="Building information subsections" onSelect={select} />
+      label="Building information subsections" onSelect={select} contextual />
     <div ref={body} id="audit-building-subsection" className="audit-info-body audit-scroll-region" role="tabpanel"
       aria-labelledby={`audit-building-subsection-tab-${section.id}`} tabIndex={0}>
       <SessionMessages session={session} snapshot={snapshot} module="building" />
-      <h2>{section.label}</h2>
+      <div className="audit-panel-heading"><h2><Icon name={section.icon} />{section.id === 'general' ? 'General Building Information' : section.label}</h2>
+        <StatusMarker state="not_configured" compact /></div>
       {sourceCaptions.length > 0 && <aside className="audit-source-summary" aria-label="Field sources">
         {sourceCaptions.map(caption => <p key={caption}>{caption}</p>)}
         <p>Shaded values are read-only. Other fields remain editable.</p>
@@ -96,9 +98,9 @@ export function BuildingInformation({ session, snapshot, repository }: {
     <SessionSaveBar session={session} snapshot={snapshot}>
       <nav className="audit-building-pager" aria-label="Building subsection navigation">
         <button type="button" className="audit-button audit-button-secondary" disabled={sectionIndex === 0}
-          onClick={() => select(buildingSections[sectionIndex - 1].id)}><Icon name="previous" /><span>Previous</span></button>
+          aria-label="Previous Building subsection" onClick={() => select(buildingSections[sectionIndex - 1].id)}><Icon name="previous" /><span>Previous</span></button>
         <button type="button" className="audit-button audit-button-secondary" disabled={sectionIndex === buildingSections.length - 1}
-          onClick={() => select(buildingSections[sectionIndex + 1].id)}><span>Next</span><Icon name="next" /></button>
+          aria-label="Next Building subsection" onClick={() => select(buildingSections[sectionIndex + 1].id)}><span>Next</span><Icon name="next" /></button>
       </nav>
     </SessionSaveBar>
   </section>

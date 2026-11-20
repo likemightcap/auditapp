@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState } from 'react'
 
 export const sidebarPreferenceKey = 'audit-app.audit-ui.sidebar.v1'
 
@@ -14,12 +14,6 @@ export function writeSidebarPreference(storage: Pick<Storage, 'setItem'>, collap
   storage.setItem(sidebarPreferenceKey, collapsed ? 'collapsed' : 'expanded')
 }
 
-function subscribeToPortrait(onChange: () => void) {
-  const query = window.matchMedia('(max-width: 900px)')
-  query.addEventListener('change', onChange)
-  return () => query.removeEventListener('change', onChange)
-}
-const isPortraitWidth = () => window.matchMedia('(max-width: 900px)').matches
 const preferenceError = 'Sidebar preference could not be remembered. Navigation still works for this session.'
 
 function loadPreference() {
@@ -33,8 +27,7 @@ function loadPreference() {
 
 export function useSidebarPreference() {
   const [preference, setPreference] = useState<{ value: boolean | null; error: string | null }>(loadPreference)
-  const portrait = useSyncExternalStore(subscribeToPortrait, isPortraitWidth)
-  const collapsed = preference.value ?? portrait
+  const collapsed = preference.value ?? true
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {

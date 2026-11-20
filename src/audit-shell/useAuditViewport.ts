@@ -17,7 +17,7 @@ export function useAuditViewport(shell: RefObject<HTMLDivElement | null>) {
       element.dataset.compactHeight = String(height < 560)
       const active = document.activeElement
       if (active instanceof HTMLElement && active.matches('input, textarea, select')) {
-        const panel = active.closest<HTMLElement>('.audit-scroll-region')
+        const panel = active.closest<HTMLElement>('.audit-attic-modal-body, .audit-scroll-region')
         if (panel) {
           const field = active.getBoundingClientRect()
           const bounds = panel.getBoundingClientRect()

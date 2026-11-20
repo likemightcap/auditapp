@@ -1,6 +1,7 @@
 import { controls, repository } from './auditJobs.repository.ts'
 import { buildNewJob, emptyNewJob } from '../../src/audit-shell/jobs/jobDetails.ts'
 import { checkAuditViewport } from './auditShell.browser.mjs'
+import { parseAuditRoute } from '../../src/audit-shell/routes.ts'
 export { controls, repository }
 
 const assert = (condition, message) => { if (!condition) throw new Error(message) }
@@ -13,8 +14,13 @@ async function wait(check, label) {
   }
 }
 async function navigate(hash) {
+  const requested = parseAuditRoute(hash)
   location.hash = hash
-  await wait(() => location.hash === hash && document.activeElement?.tagName === 'H1', hash)
+  await wait(() => {
+    const actual = parseAuditRoute(location.hash)
+    return (requested.page === 'dashboard' ? actual.page === 'section' && actual.jobId === requested.jobId :
+      location.hash === hash) && document.activeElement?.tagName === 'H1'
+  }, hash)
   await tick()
 }
 async function fill(name, value) {
@@ -66,7 +72,7 @@ export async function runAuditJobsFlow() {
   await wait(() => document.querySelector('.audit-record-summary'), 'saved job A')
   const first = (await repository.list())[0]
   assert(controls.attemptIds[0] === controls.attemptIds[1], 'Retry changed the stable job ID')
-  assert(location.hash === `#/jobs/${first.id}`, 'Create did not open the committed job')
+  await wait(() => location.hash === `#/jobs/${first.id}/job`, 'created job default workspace')
   assert(first.property.postalCode.value === '00123' && first.customer.owners[0].name.value === 'Browser Test Customer A', 'Wrong canonical data')
   passed.push('Atomic create, stable-ID retry, duplicate-click guard, and open')
 

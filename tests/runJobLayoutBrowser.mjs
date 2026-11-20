@@ -196,7 +196,7 @@ try {
           documentOverflow:document.documentElement.scrollWidth>innerWidth||document.documentElement.scrollHeight>innerHeight};
       })()`)
       assert.equal(state.tabsVisible, true); assert.equal(state.shortcutVisible, true)
-      assert.equal(state.documentOverflow, false); assert.ok(state.panelHeight >= 60)
+      assert.equal(state.documentOverflow, false); assert.ok(state.panelHeight >= 60, JSON.stringify({ ...state, collapsed }))
       auditChecks.push({ ...state, collapsed })
     }
   }
@@ -215,14 +215,19 @@ try {
   await viewport(1024,768)
   for (const section of ['', 'job', 'building', 'envelope', 'hvac-dhw', 'testing', 'layout', 'review']) {
     const path = `audit.html#/jobs/phase5b-browser-a${section ? `/${section}` : ''}`
-    await navigate(path, '[aria-label="Open job layout"]')
+    if (section) await navigate(path, '[aria-label="Open job layout"]')
+    else {
+      await send('Page.navigate', { url: `${origin}/${path}` })
+      await wait(`location.hash.startsWith('#/jobs/phase5b-browser-a/') && document.querySelector('[aria-label="Open job layout"]')!==null`)
+    }
+    const returnUrl = await evaluate('location.href')
     await click('[aria-label="Open job layout"]')
     await saved()
     await click('.return-btn')
-    await wait(`location.href === ${JSON.stringify(`${origin}/${path}`)} && document.querySelector('[aria-label="Open job layout"]') !== null`)
+    await wait(`location.href === ${JSON.stringify(returnUrl)} && document.querySelector('[aria-label="Open job layout"]') !== null`)
   }
   await navigate('audit.html#/jobs/phase5b-browser-b/building', '[aria-label="Open job layout"]')
-  await click('.audit-nav-link[href$="/layout"]')
+  await click('.audit-workflow-step[href$="/layout"]')
   await wait(`document.querySelector('.create-layout-btn') !== null`)
   assert.equal((await record('phase5b-browser-b')).layout, null)
   assert.equal(await evaluate(`document.querySelector('.details-project-name').textContent`), '101 Integration Avenue-Trenton-NJ')

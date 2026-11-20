@@ -1,6 +1,7 @@
 export type IconName = 'home' | 'recent' | 'plus' | 'dashboard' | 'job' | 'building'
   | 'envelope' | 'hvac-dhw' | 'testing' | 'layout' | 'review' | 'arrow' | 'external' | 'menu' | 'collapse' | 'expand'
   | 'users' | 'household' | 'badge' | 'receipt' | 'message' | 'notebook' | 'previous' | 'next'
+  | 'camera' | 'settings' | 'storage' | 'check' | 'attention' | 'location' | 'close' | 'water-heater'
 
 const paths: Record<IconName, string> = {
   home: 'M3 10 12 3l9 7M5 9v12h14V9M9 21v-8h6v8',
@@ -10,7 +11,7 @@ const paths: Record<IconName, string> = {
   job: 'M9 5V3h6v2M8 5H5v16h14V5h-3M8 5h8v4H8zM8 13h8m-8 4h5',
   building: 'M5 21V3h14v18M3 21h18M9 7h1m4 0h1M9 11h1m4 0h1M10 21v-5h4v5',
   envelope: 'm3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5',
-  'hvac-dhw': 'M12 3v18M4 7l16 10M4 17 20 7M9 5l3 3 3-3M9 19l3-3 3 3',
+  'hvac-dhw': 'M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0M11 10C4 3 13 0 15 5c1 2-1 4-2 5M14 11c7-7 10 2 5 4-2 1-4-1-5-2M13 14c7 7-2 10-4 5-1-2 1-4 2-5M10 13C3 20 0 11 5 9c2-1 4 1 5 2',
   testing: 'M9 3h6m-5 0v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3M7 15h10',
   layout: 'M3 3h18v18H3zM3 11h8V3m0 8v10m0-5h10M16 3v5',
   review: 'M14 3H5v18h14V8zM14 3v5h5M8 14l3 3 5-6',
@@ -27,6 +28,14 @@ const paths: Record<IconName, string> = {
   notebook: 'M6 3h14v18H6zM3 6h5m-5 6h5m-5 6h5M11 7h5m-5 4h5m-5 4h3',
   previous: 'm14 6-6 6 6 6',
   next: 'm10 6 6 6-6 6',
+  camera: 'M3 6h5l2-3h4l2 3h5v15H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+  settings: 'm9 3-1 3-3 1-2 4 2 2v3l4 3 3-1 3 1 4-3v-3l2-2-2-4-3-1-1-3zM16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+  storage: 'M3 6c0-4 18-4 18 0s-18 4-18 0v12c0 4 18 4 18 0V6M3 12c0 4 18 4 18 0',
+  check: 'm5 12 4 4L19 6',
+  attention: 'm12 3 10 18H2zM12 9v5m0 3v1',
+  location: 'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0M14 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
+  close: 'm6 6 12 12M6 18 18 6',
+  'water-heater': 'M6 5c0-3 12-3 12 0v14c0 3-12 3-12 0zM6 5c0 3 12 3 12 0M9 22v1m6-1v1M12 10v5',
 }
 
 export function Icon({ name }: { name: IconName }) {

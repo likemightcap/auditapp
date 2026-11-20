@@ -3,6 +3,7 @@ import { answered } from '../../src/domain/audit/fields'
 import { IndexedDbAuditRepository } from '../../src/repositories/IndexedDbAuditRepository'
 import { readJobMeasurements } from '../../src/measurements/MeasurementBridge'
 import type { Project } from '../../src/types'
+import { workspacePreferenceKey } from '../../src/audit-shell/workspacePreference'
 
 export const buildingTestJobs = ['phase6-browser-a', 'phase6-browser-b', 'phase6-browser-none',
   'phase6-browser-empty', 'phase6-browser-zero', 'phase6-browser-invalid', 'phase6-browser-derived'] as const
@@ -14,6 +15,7 @@ export async function seedBuildingJobs() {
   const repo = repository()
   try {
     for (const [index, id] of buildingTestJobs.entries()) {
+      localStorage.removeItem(workspacePreferenceKey(id))
       const current = await repo.get(id)
       if (current) await repo.delete(id, current.revision)
       const job = createAuditJob()

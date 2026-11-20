@@ -14,21 +14,27 @@ Run all map and audit tests with `npm test`, and the audit-only strict TypeScrip
 checks with `npm run test:audit:types`. IndexedDB tests use a development-only
 `fake-indexeddb` dependency and share contract cases with native browser tests.
 
-## Audit application preview (Phase 8)
+## Audit application preview (Phase 8B, Stages A and B)
 
 Run `npm run dev`, then open **`/audit.html`** on the displayed local URL.
 The original map stays at **`/`** (or `/index.html`).
 Recent Jobs and New Job now create, persist, and reopen local audit records.
-Opening a job displays six dashboard cards, a separate Review Audit action,
-and a persistent property/customer header. Recent Jobs and New Job use the full
-width without a sidebar. Inside a job, navigation collapses to a 68px icon rail
-and remembers explicit preferences across reloads.
+Opening a job restores its last section/subsection, or opens Job by default.
+Legacy dashboard URLs redirect without changing job IDs. A persistent property
+header and seven-step chevron workflow replace the dashboard detour. Recent Jobs
+and New Job retain their full-width workspaces. The dark application-level rail
+defaults to 68px and remembers explicit expanded/collapsed preferences.
+The Building prototype has contextual landscape navigation, compact portrait
+tabs, refined controls, and a fixed Layout/workflow footer. The HVAC equipment
+editor demonstrates the near-fullscreen modal standard. Other module-specific
+visual rollouts remain **Stage C, awaiting approval**.
+See [Phase 8B design contracts, scope, file inventory, and verification](./docs/phase-8b-design-system.md).
 JOB now opens an editable customer/property workspace with eight compact
 subsections, normal text inputs, inline Unknown choices, local autosave, validation, and reviewed
 revision-conflict recovery. Successfully saved edits update the same canonical
 record used by the header and Recent Jobs. Unsaved drafts remain in the current
 tab only; wait for **Saved locally** before closing or reloading.
-The persistent **Layout** shortcut opens the map in the same tab, in a separate
+The persistent bottom-left **Layout** shortcut and workflow Layout step open the map in the same tab, in a separate
 document with a validated internal job ID. Completed edits autosave locally;
 **Return To Job** flushes saves and restores the previous audit section/subsection.
 Opening the original map directly still uses standalone manual JSON Save/Load.

@@ -11,7 +11,6 @@ import { NewJob } from './jobs/NewJob'
 import { JobRecord } from './jobs/JobRecord'
 import { JobContext } from './jobs/JobContext'
 import type { ReadState } from './jobs/useAuditRead'
-import { Dashboard } from './Dashboard'
 import { LayoutWorkspace } from './LayoutWorkspace'
 import { useSidebarPreference } from './useSidebarPreference'
 import { useJobSession } from './job-info/useJobSession'
@@ -22,6 +21,13 @@ import { useAtticSession } from './envelope/useAtticSession'
 import { MechanicalInformation } from './mechanical/MechanicalInformation'
 import type { FieldOwnershipResolver } from '../domain/audit/fieldOwnership'
 import { mapHref, parseLayoutReturn, RETURN_KEY } from '../layout/navigation'
+import { PhotoAction } from './DesignSystem'
+import { presentWorkflowProgress } from './progress'
+import { WorkflowFooter, WorkflowNavigation } from './WorkflowNavigation'
+import { readWorkspacePreference, rememberWorkspace } from './workspacePreference'
+import { sections as jobSubsections } from './job-info/fields'
+import { buildingSections } from './building/fields'
+import './design-system.css'
 
 function subscribeToHash(onChange: () => void) {
   window.addEventListener('hashchange', onChange)
@@ -55,8 +61,6 @@ const sectionTopics: Record<SectionId, readonly string[]> = {
 function SectionPlaceholder({ sectionId, jobId }: { sectionId: SectionId; jobId: string }) {
   const index = auditSections.findIndex(({ id }) => id === sectionId)
   const section = auditSections[index]
-  const next = auditSections[index + 1]
-  const previous = auditSections[index - 1]
   return <>
     {sectionId === 'layout' ? <LayoutWorkspace jobId={jobId} /> : <>
     <PreviewNote>This section is a placeholder. Audit fields, validation, and saving are not connected.</PreviewNote>
@@ -70,12 +74,6 @@ function SectionPlaceholder({ sectionId, jobId }: { sectionId: SectionId; jobId:
       </ul>
     </section>
     </>}
-    <nav className="audit-section-pager" aria-label="Section navigation">
-      <a className="audit-button audit-button-secondary"
-        href={workspaceHref(jobId, previous?.id)}>{previous ? previous.title : 'Job Dashboard'}</a>
-      {next && <a className="audit-button audit-button-secondary" href={workspaceHref(jobId, next.id)}>
-        {next.title}<Icon name="arrow" /></a>}
-    </nav>
   </>
 }
 
@@ -85,13 +83,13 @@ function RouteContent({ route, repository, jobState, onRetry, recordsVersion }: 
   if ((route.page === 'dashboard' || route.page === 'section') && route.jobId !== 'preview') {
     return <JobRecord state={jobState} onRetry={onRetry}>
       {(job) => route.page === 'dashboard'
-        ? <Dashboard jobId={job.id} />
+        ? <p role="status">Restoring your audit workspace...</p>
         : <SectionPlaceholder jobId={job.id} sectionId={route.section} />}
     </JobRecord>
   }
   switch (route.page) {
     case 'recent': return <RecentJobs key={recordsVersion} repository={repository} />
-    case 'dashboard': return <Dashboard jobId={route.jobId} />
+    case 'dashboard': return <p role="status">Restoring your audit workspace...</p>
     case 'section': return <SectionPlaceholder jobId={route.jobId} sectionId={route.section} />
     case 'new': return null
     case 'not-found': return <section className="audit-placeholder">
@@ -113,6 +111,8 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
   const [creationState, setCreationState] = useState<'idle' | 'saving' | 'error' | 'saved'>('idle')
   const [openingLayout, setOpeningLayout] = useState(false)
   const [layoutError, setLayoutError] = useState<string | null>(null)
+  const [restoredJob, setRestoredJob] = useState<string | null>(null)
+  const navigating = useRef(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const shell = useRef<HTMLDivElement>(null)
   const workspace = useRef<HTMLDivElement>(null)
@@ -129,15 +129,60 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
   const jobState = snapshot.read
   const loadedJobId = snapshot.base?.id
   const currentSection = route.page === 'section' ? route.section : undefined
+  const progress = presentWorkflowProgress(null)
   const editingJob = route.page === 'section' && route.section === 'job' && session !== null && snapshot.base !== null &&
     !(jobState.status === 'ready' && jobState.data === null && snapshot.dirty.length === 0)
   const editingBuilding = route.page === 'section' && route.section === 'building' && session !== null && snapshot.base !== null &&
     !(jobState.status === 'ready' && jobState.data === null && snapshot.dirty.length === 0)
   const editingForm = editingJob || editingBuilding || (editingEnvelope || editingMechanical) && attic.session !== null
   const attention = unsaved.find((value) => value !== session || !editingForm)
-  const atticAttention = attic.unsaved.find(value => value !== attic.session || !editingEnvelope)
+  const atticAttention = attic.unsaved.find(value => value !== attic.session || !(editingEnvelope || editingMechanical))
+  const saveState = snapshot.saving || attic.snapshot?.saving ? 'saving' :
+    snapshot.error || Object.keys(snapshot.errors).length || attic.snapshot?.error ? 'error' :
+      snapshot.dirty.length || attic.snapshot?.dirty ? 'dirty' :
+        snapshot.saved || attic.snapshot?.saved ? 'saved' : 'loaded'
+  const saveLabel = saveState === 'saving' ? 'Saving locally...' : saveState === 'error' ? 'Not saved - review edits' :
+    saveState === 'dirty' ? 'Unsaved changes' : saveState === 'saved' ? 'Saved locally' : 'Local record loaded'
+
+  useEffect(() => {
+    if (route.page !== 'dashboard') return
+    let section: SectionId = 'job'
+    try { section = readWorkspacePreference(localStorage, jobId)?.section ?? 'job' }
+    catch (error) {
+      console.warn('Unable to restore audit location.', error)
+      setLayoutError('The saved location could not be restored. Job information was opened; audit data is unchanged.')
+    }
+    window.location.replace(workspaceHref(jobId, section))
+  }, [route.page, jobId])
+
+  useEffect(() => {
+    if (!session || loadedJobId !== activeJobId || restoredJob === activeJobId) return
+    try {
+      const saved = readWorkspacePreference(localStorage, session.id)
+      const jobSection = jobSubsections.find(item => item.id === saved?.subsections.job)
+      const buildingSection = buildingSections.find(item => item.id === saved?.subsections.building)
+      if (jobSection) session.selectSection(jobSection.id)
+      if (buildingSection) session.selectBuildingSection(buildingSection.id)
+    } catch (error) {
+      console.warn('Unable to restore audit subsections.', error)
+      setLayoutError('Saved subsections could not be restored. Your audit data is unchanged.')
+    }
+    setRestoredJob(session.id)
+  }, [session, loadedJobId, activeJobId, restoredJob])
+
+  useEffect(() => {
+    if (!activeJobId || restoredJob !== activeJobId || !currentSection) return
+    try {
+      rememberWorkspace(localStorage, activeJobId, currentSection,
+        { job: snapshot.section, building: snapshot.buildingSection })
+    } catch (error) {
+      console.warn('Unable to remember audit location.', error)
+      setLayoutError('Audit location could not be remembered. Navigation still works in this tab.')
+    }
+  }, [activeJobId, restoredJob, currentSection, snapshot.section, snapshot.buildingSection])
   const openLayout = async () => {
     if (openingLayout) return
+    if (document.querySelector('dialog[open]')) return
     if (!activeJobId || jobState.status !== 'ready' || !jobState.data || jobState.data.id !== activeJobId) {
       setLayoutError('Load a valid audit job before opening Layout.')
       return
@@ -155,7 +200,7 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
         jobId: activeJobId, section: route.page === 'section' ? route.section : undefined,
         subsection: session?.getSnapshot().section,
         buildingSubsection: editingBuilding ? session?.getSnapshot().buildingSection : undefined,
-        scrollTop: (editingForm ? document.querySelector('.audit-info-body') : workspace.current)?.scrollTop ?? 0,
+        scrollTop: (document.querySelector('.audit-info-body') ?? workspace.current)?.scrollTop ?? 0,
       })
       sessionStorage.setItem(RETURN_KEY, JSON.stringify(context))
       window.location.assign(mapHref(activeJobId))
@@ -166,7 +211,8 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
   }
 
   useEffect(() => {
-    if (openingLayout || !session || !loadedJobId || loadedJobId !== activeJobId) return
+    if (openingLayout || !session || !loadedJobId || loadedJobId !== activeJobId || restoredJob !== activeJobId) return
+    if ((currentSection === 'envelope' || currentSection === 'hvac-dhw') && attic.snapshot?.status !== 'ready') return
     try {
       const raw = sessionStorage.getItem(RETURN_KEY)
       if (!raw) return
@@ -177,13 +223,13 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
       if (context.buildingSubsection) session.selectBuildingSection(context.buildingSubsection)
       sessionStorage.removeItem(RETURN_KEY)
       requestAnimationFrame(() => {
-        const panel = section === 'job' || section === 'building' ? document.querySelector('.audit-info-body') : workspace.current
+        const panel = document.querySelector('.audit-info-body') ?? workspace.current
         if (panel) panel.scrollTop = context.scrollTop
       })
     } catch (error) {
       setLayoutError(error instanceof Error ? error.message : 'Unable to restore the prior audit position.')
     }
-  }, [session, loadedJobId, activeJobId, currentSection, hash, openingLayout])
+  }, [session, loadedJobId, activeJobId, currentSection, hash, openingLayout, restoredJob, attic.snapshot?.status])
 
   useEffect(() => {
     const restored = (event: PageTransitionEvent) => {
@@ -217,17 +263,25 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
     onClickCapture={(event) => {
       const anchor = event.target instanceof Element ? event.target.closest('a') : null
       const href = anchor?.getAttribute('href')
-      if (attic.session && attic.snapshot?.dirty && href?.startsWith('#/') &&
-          href !== window.location.hash && href !== workspaceHref(activeJobId ?? '', 'layout')) {
-        event.preventDefault()
-        void attic.session.flush().then(() => { window.location.hash = href }).catch(() => {
-          setLayoutError('Attic changes are not saved. Correct the entry or retry before leaving.')
-        })
-        return
-      }
       if (activeJobId && anchor?.getAttribute('href') === workspaceHref(activeJobId, 'layout')) {
         event.preventDefault()
         void openLayout()
+        return
+      }
+      if (href?.startsWith('#/') && href !== hash && (unsaved.length || attic.unsaved.length || snapshot.saving)) {
+        event.preventDefault()
+        if (navigating.current) return
+        navigating.current = true
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+        void (async () => {
+          try {
+            await flushAll()
+            await attic.flushAll()
+            if (window.location.hash === hash) window.location.hash = href
+          } catch (error) {
+            setLayoutError(error instanceof Error ? error.message : 'Changes are not saved. Correct the entry or retry before leaving.')
+          } finally { navigating.current = false }
+        })()
       }
     }}
     onKeyDown={(event) => {
@@ -242,22 +296,16 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
       setNavigationOpen(false)
       requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }))
     }}>Skip to content</a>
-    <header className="audit-header">
+    {!hasWorkspace && <header className="audit-header">
       <a className="audit-brand" href="#/" aria-label="Home Audit, Recent Jobs">
         <span className="audit-brand-mark"><Icon name="home" /></span>
         <span><strong>HOME AUDIT</strong><span className="audit-brand-subtitle">Field workspace</span></span>
       </a>
       <span className="audit-shell-badge">Local audit workspace</span>
-      {hasWorkspace && <button ref={menuButton} className="audit-menu-button" type="button" aria-controls="audit-navigation"
-        aria-label={navigationOpen ? 'Close navigation' : 'Navigation'}
-        aria-expanded={navigationOpen} onClick={() => setNavigationOpen(!navigationOpen)}>
-        <Icon name="menu" />{navigationOpen ? 'Close' : 'Navigation'}
-      </button>}
-    </header>
+    </header>}
     {sidebar.error && <div className="audit-preference-notice" role="status">
       <span>{sidebar.error}</span><button className="audit-button audit-button-secondary" type="button" onClick={sidebar.dismissError}>Dismiss</button>
     </div>}
-    {hasWorkspace && <JobContext preview={jobId === 'preview'} state={jobState} onLayout={() => { void openLayout() }} openingLayout={openingLayout} />}
     {layoutError && <div className="audit-draft-notice" role="alert">
       <span>{layoutError}</span><button type="button" className="audit-button audit-button-secondary" onClick={() => setLayoutError(null)}>Dismiss</button>
     </div>}
@@ -273,6 +321,7 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
     </div>}
     <div className="audit-shell-body">
       {hasWorkspace && <aside id="audit-navigation" className={`audit-sidebar${navigationOpen ? ' audit-sidebar-open' : ''}`}>
+        <a className="audit-rail-brand" href="#/" aria-label="Home Audit, My Jobs" title="My Jobs"><Icon name="home" /><span>HOME AUDIT</span></a>
         <div className="audit-sidebar-toolbar">
           <span className="audit-nav-label">Navigation</span>
           <button className="audit-sidebar-toggle" type="button" aria-controls="audit-section-links"
@@ -281,38 +330,49 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
             <Icon name={sidebar.collapsed ? 'expand' : 'collapse'} />
           </button>
         </div>
-        <nav id="audit-section-links" aria-label="Audit navigation" onClick={(event) => {
+        <nav id="audit-section-links" aria-label="Application navigation" onClick={(event) => {
           if (event.target instanceof Element && event.target.closest('a')) {
             setNavigationOpen(false)
             heading.current?.focus({ preventScroll: true })
           }
         }}>
-          <p className="audit-nav-label">Workspace</p>
-          <NavigationLink href="#/" active={false} icon="recent" title="Recent Jobs" />
-          <NavigationLink href="#/new" active={false} icon="plus" title="New Job" />
+          <NavigationLink href={workspaceHref(jobId, currentSection ?? 'job')} active icon="job" title="Active Job" />
+          <NavigationLink href="#/" active={false} icon="recent" title="My Jobs" />
           <div className="audit-nav-divider" />
-          <p className="audit-nav-label">Audit sections</p>
-          <NavigationLink href={workspaceHref(jobId)} active={route.page === 'dashboard'} icon="dashboard" title="Job Dashboard" />
-          {auditSections.map(({ id, title: sectionTitle }) =>
-            <NavigationLink key={id} href={workspaceHref(jobId, id)}
-              active={route.page === 'section' && route.section === id} icon={id} title={sectionTitle} />)}
+          <button type="button" className="audit-nav-link" title="Local storage only. Cloud sync is not available."
+            aria-label="Storage status: local only, no cloud sync" onClick={() => setLayoutError('Jobs and layouts are stored in this browser. Cloud synchronization is not available. Do not clear browser storage.')}>
+            <Icon name="storage" /><span>Local storage</span></button>
+          <button type="button" className="audit-nav-link" disabled title="Settings is not available yet"
+            aria-label="Settings: not available yet"><Icon name="settings" /><span>Settings · Later</span></button>
         </nav>
       </aside>}
       <main className="audit-main" id="audit-content">
+        {hasWorkspace && <>
+          <button ref={menuButton} className="audit-menu-button" type="button" aria-controls="audit-navigation"
+            aria-label={navigationOpen ? 'Close navigation' : 'Navigation'} aria-expanded={navigationOpen}
+            onClick={() => setNavigationOpen(!navigationOpen)}><Icon name="menu" /></button>
+          <JobContext preview={jobId === 'preview'} state={jobState} saveState={saveState} saveLabel={saveLabel} progress={progress.overall} />
+          <WorkflowNavigation jobId={jobId} section={currentSection ?? 'job'} progress={progress} />
+        </>}
         {!hasWorkspace && <div className="audit-context"><span>Your local workspace</span><span className="audit-context-detail">No cloud sync</span></div>}
         <div className="audit-page-heading">
+          {hasWorkspace && <span className="audit-section-emblem"><Icon name={currentSection ?? 'job'} /></span>}
           <div><p className="audit-eyebrow">{hasWorkspace ? 'Audit workspace' : 'Your workspace'}</p>
             <h1 ref={heading} tabIndex={-1}>{title}</h1>
             <p className="audit-page-description">{route.page === 'recent'
               ? 'An organized start to every home assessment.'
               : route.page === 'dashboard'
                 ? 'A clear path through the home, one section at a time.'
-                : 'A dedicated space for the next part of your audit.'}</p>
+                : auditSections.find(item => item.id === currentSection)?.description ?? 'A dedicated space for your audit.'}</p>
           </div>
           {route.page === 'recent' && <a className="audit-button" href="#/new"><Icon name="plus" />New Job</a>}
           {route.page === 'new' && <a className="audit-button audit-button-secondary" href="#/">Recent Jobs</a>}
-          {route.page === 'section' && <a className="audit-button audit-button-secondary" href={workspaceHref(jobId)}>
-            <Icon name="dashboard" />Dashboard</a>}
+          {route.page === 'section' && <div className="audit-section-actions">
+            <PhotoAction scope={title} />
+            <a className="audit-button audit-button-secondary" href={workspaceHref(jobId, 'job')}
+              title="Open existing Job notes" onClick={() => session?.selectSection('notes')}>
+              <Icon name="notebook" /><span>Add Note</span></a>
+          </div>}
         </div>
         <div ref={workspace} className={`audit-workspace ${route.page === 'new' || route.page === 'recent' || editingForm ? 'audit-workspace-panel' : 'audit-scroll-region'}`}
           role="region" aria-label={`${title} content`} tabIndex={0}>
@@ -320,15 +380,19 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
             onSaveState={setCreationState} />
           {editingJob && session ? <JobInformation key={session.id} session={session} snapshot={snapshot} /> :
             editingBuilding && session ? <BuildingInformation key={session.id} session={session} snapshot={snapshot} repository={repository} /> :
-            editingEnvelope && attic.session && attic.snapshot ? <EnvelopeInformation session={attic.session} snapshot={attic.snapshot} /> :
-            editingMechanical && attic.session && attic.snapshot ? <MechanicalInformation session={attic.session} snapshot={attic.snapshot} /> :
+            editingEnvelope && attic.session && attic.snapshot ? <EnvelopeInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
+            editingMechanical && attic.session && attic.snapshot ? <MechanicalInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
             (editingEnvelope || editingMechanical) ? <section role="alert">Editing requires an audit repository with measurement support. No changes were saved.</section> :
             <RouteContent recordsVersion={createdVersion} route={route} repository={repository} jobState={jobState} onRetry={refreshJob} />}
         </div>
+        {hasWorkspace ? <WorkflowFooter jobId={jobId} section={currentSection ?? 'job'} progress={progress} /> :
         <footer className="audit-footer" data-save-state={creationState}><span>HOME AUDIT</span><span role="status">{creationState === 'saving'
           ? 'Saving new job locally...' : creationState === 'error' ? 'New Job was not saved. Return to New Job to retry.'
-            : creationState === 'saved' ? 'New job saved locally. No map data was changed.' : 'Local jobs and layouts. No cloud synchronization.'}</span></footer>
+            : creationState === 'saved' ? 'New job saved locally. No map data was changed.' : 'Local jobs and layouts. No cloud synchronization.'}</span></footer>}
       </main>
+      {hasWorkspace && <button className="audit-layout-dock" type="button" aria-label="Open job layout"
+        disabled={!activeJobId || jobState.status !== 'ready' || !jobState.data || openingLayout}
+        onClick={() => { void openLayout() }}><Icon name="layout" /><span>Layout</span></button>}
     </div>
   </div>
 }

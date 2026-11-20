@@ -70,11 +70,11 @@ test('Layout uses the guarded job route and explains local saves without claimin
   assert.doesNotMatch(render(LayoutWorkspace, { jobId: 'preview' }), /<a /)
 })
 
-test('persistent Layout shortcut is exposed only for a real loaded job', () => {
+test('property header leaves Layout to the persistent shell dock and never fabricates save or progress', () => {
   const job = createAuditJob()
-  const onLayout = () => {}
-  assert.match(render(JobContext, { preview: false, state: { status: 'ready', data: job }, onLayout }), /aria-label="Open job layout"/)
-  for (const state of [{ status: 'loading' }, { status: 'ready', data: null }]) {
-    assert.doesNotMatch(render(JobContext, { preview: false, state, onLayout }), /Open job layout/)
-  }
+  const html = render(JobContext, { preview: false, state: { status: 'ready', data: job } })
+  assert.doesNotMatch(html, /Open job layout|Saved locally|aria-valuenow|<img /)
+  assert.match(html, /No property photo/)
+  assert.match(html, /Progress not configured/)
+  assert.match(html, /photo capture not available yet/)
 })

@@ -4,6 +4,21 @@ This is a project requirement for every current and future audit screen. It
 supersedes earlier scrolling-page guidance. It does **not** authorize any changes
 to the protected standalone map.
 
+### Phase 8B visual direction and staged adoption
+
+The [Phase 8B design system](./phase-8b-design-system.md) extends this permanent
+contract with the approved reference direction: navy application rail, canonical
+property overview, seven-step chevron workflow, cool layered surfaces, royal-blue
+selected controls, gold progress accents and the stationary bottom-left Layout
+dock. Only the shell, Building prototype and representative HVAC equipment modal
+have been rolled out; Stage C requires visual approval.
+
+The integrated workflow replaces the separate dashboard stop. Opening a job
+restores its last section/subsection or Job, without changing stable routes or
+the map integration. Completion is **Progress not configured** until an actual
+approved versioned policy is resolved. Photos/settings remain explicitly
+unavailable; no synchronization or identity is invented.
+
 ## Layout ownership
 
 - The audit document never scrolls horizontally or vertically. The shell occupies
@@ -97,11 +112,16 @@ Reuse the audit-only [SVG icon set](../src/audit-shell/Icon.tsx) and
 competing icon library, emoji, or dependencies just for cosmetic consistency.
 Never change or borrow implementation from the protected map.
 
-All subsection destinations must remain visible in a stationary, wrapping grid.
+All subsection destinations must remain available in stationary navigation.
+For the Phase 8B Building prototype, landscape uses a contextual card with
+icon-and-label rows; its list may scroll internally only when height demands it.
+Portrait uses a compact wrapping grid. Keyboard-height views use a compact grid
+and move Save now into the top bar, preserving usable form space.
+Modules awaiting Stage C retain their existing stationary, wrapping grids.
 Do not introduce a horizontally scrolling strip or arrows that hide tabs.
 Optional Previous/Next actions in a module footer may supplement, never replace,
 the always-visible tab grid.
-Use compact icons above short labels and adapt the column count at narrower
+Use compact icons beside or above short labels and adapt the column count at narrower
 widths. Neither the tab grid nor the document may scroll sideways.
 
 Every destination retains its icon, readable label and 44px touch target.

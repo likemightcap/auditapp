@@ -4,6 +4,9 @@ import { hvacSchema, improvementSchema, type DistributionSystem, type HvacSystem
 import { catalogs, ductLeakageAssumptions } from '../../domain/options/catalogs'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { SubsectionNavigation } from '../SubsectionNavigation'
+import { ModalHeading } from '../DesignSystem'
+import { Icon } from '../Icon'
+import { useSubsectionPreference } from '../useSubsectionPreference'
 import { formatMeasurement } from '../fields/measurementFormatting'
 import { OptionalField, InsulationLayers } from '../envelope/FloorFoundationFields'
 import type { AtticSession, AtticSnapshot } from '../envelope/AtticSession'
@@ -70,7 +73,7 @@ function Numeric({ label, value, unit, presets, scalar, onChange, onInvalid }: {
     </label>
     {presets && <div className="audit-ff-choice" role="group" aria-label={`${label} presets`}>
       {presets.map(number => <button key={number} type="button" aria-pressed={!custom && current === number}
-        onClick={() => { setCustom(false); enter(String(number)) }}>{number}</button>)}
+        onClick={() => { setCustom(false); enter(String(number)) }}>{formatMeasurement(number, unit === 'Btu/h' ? 'capacity' : 'decimal')}</button>)}
       <button type="button" aria-pressed={custom} onClick={() => setCustom(true)}>Other / Exact</button>
     </div>}
     {value.state !== 'unanswered' && <button type="button" className="audit-ff-observe"
@@ -430,10 +433,18 @@ function MechanicalModal({ editor, session, snapshot, close }: {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const element = dialog.current
+    const previousFocus = document.activeElement
     element?.showModal()
     const prevent = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
     window.addEventListener('beforeunload', prevent)
-    return () => { window.removeEventListener('beforeunload', prevent); element?.close() }
+    return () => {
+      window.removeEventListener('beforeunload', prevent)
+      element?.close()
+      queueMicrotask(() => {
+        if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true })
+        else document.querySelector<HTMLButtonElement>('.audit-mechanical-heading .audit-attic-add')?.focus({ preventScroll: true })
+      })
+    }
   }, [])
   const modify = <T extends Editable>(mutate: (item: T) => void) => setRecord(previous => {
     const next = structuredClone(previous) as T
@@ -521,11 +532,13 @@ function MechanicalModal({ editor, session, snapshot, close }: {
   const title = editor.kind === 'hvac' ? equipmentTitle(record as HvacSystem) :
     editor.kind === 'water' ? 'Water heater' : 'Distribution system'
   const proposed = replacement?.proposedEquipment
-  return <dialog ref={dialog} className="audit-attic-modal audit-mechanical-modal" aria-labelledby="audit-mechanical-modal-title"
+  return <dialog ref={dialog} className={`audit-attic-modal audit-mechanical-modal${editor.kind === 'hvac' ? ' audit-design-modal' : ''}`} aria-labelledby="audit-mechanical-modal-title"
     onCancel={event => { if (saving) event.preventDefault(); else close() }}>
-    <header className="audit-attic-modal-header"><h2 id="audit-mechanical-modal-title">{title}</h2>
+    <header className="audit-attic-modal-header"><ModalHeading id="audit-mechanical-modal-title" title={title}
+      icon={editor.kind === 'water' ? 'water-heater' : editor.kind === 'distribution' ? 'layout' : 'hvac-dhw'}
+      subtitle={editor.kind === 'hvac' ? 'Heating and cooling equipment' : 'Mechanical equipment'} />
       <button type="button" className="audit-attic-modal-close" aria-label="Close without saving"
-        disabled={saving} onClick={close}>×</button></header>
+        disabled={saving} onClick={close}><Icon name="close" /></button></header>
     <div className="audit-attic-modal-body">
       {editor.kind === 'hvac' ? <HvacFields record={record as HvacSystem} mode={editor.mode} snapshot={snapshot}
         update={mutate => modify<HvacSystem>(mutate)} number={number} /> :
@@ -585,12 +598,13 @@ function MechanicalModal({ editor, session, snapshot, close }: {
         onClick={() => setConfirm(true)}>Delete</button>)}
       <button type="button" className="audit-button audit-button-secondary" disabled={saving} onClick={close}>Cancel</button>
       <button type="button" className="audit-button" disabled={saving} onClick={() => { void persist() }}>
-        {saving ? 'Saving...' : 'Save equipment'}</button>
+        <Icon name="check" />{saving ? 'Saving...' : 'Save equipment'}</button>
     </footer>
   </dialog>
 }
 export function MechanicalInformation({ session, snapshot }: { session: AtticSession; snapshot: AtticSnapshot }) {
-  const [section, setSection] = useState<Mode>('heating')
+  const preference = useSubsectionPreference<Mode>(session.id, 'hvac-dhw', sections, 'heating')
+  const section = preference.selected
   const [editor, setEditor] = useState<Editor | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -605,9 +619,10 @@ export function MechanicalInformation({ session, snapshot }: { session: AtticSes
         { kind: 'water', record: newWaterHeater(), isNew: true })
   return <section className="audit-job-information audit-envelope-information audit-mechanical" aria-label="Mechanical assessment">
     <SubsectionNavigation items={sections} selected={section} panelId="audit-mechanical-panel"
-      label="Mechanical subsections" onSelect={id => { setSection(id); body.current?.scrollTo(0, 0) }} />
+      label="Mechanical subsections" onSelect={id => { preference.select(id); body.current?.scrollTo(0, 0) }} />
     <div ref={body} className="audit-info-body audit-scroll-region" id="audit-mechanical-panel"
       role="tabpanel" aria-labelledby={`audit-mechanical-panel-tab-${section}`} tabIndex={0}>
+      {preference.error && <p role="alert">{preference.error}</p>}
       <div className="audit-mechanical-heading"><h2>{sections.find(item => item.id === section)?.navLabel}</h2>
         <button type="button" className="audit-attic-add" disabled={!job} onClick={add}>
           Add {section === 'distribution' ? 'distribution system' : section === 'water' ? 'water heater' : 'equipment'}

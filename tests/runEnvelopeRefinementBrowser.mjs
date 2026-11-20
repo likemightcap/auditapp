@@ -173,8 +173,7 @@ try {
       await waitFor(`document.querySelector('dialog[open]')===null`)
       assert.ok(await evaluate(`document.querySelector('[role=tabpanel]')?.textContent?.includes('Recorded: 3')`))
       await send('Page.reload')
-      await waitFor(`document.querySelector('[aria-label="Attic entrances"]')!==null`)
-      await tab('Windows & Doors')
+      await waitFor(`document.querySelector('[data-subsection="openings"][aria-selected="true"]')!==null`)
       await waitFor(`document.querySelector('[role=tabpanel]')?.textContent?.includes('Recorded: 3')`)
     } else await close()
   }

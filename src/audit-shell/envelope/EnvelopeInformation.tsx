@@ -6,6 +6,7 @@ import type { AtticCategory, MeasurementSettingsInput, ObjectReference } from '.
 import { measureSelectedMapArea } from '../../measurements/MapDataAdapter'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { SubsectionNavigation } from '../SubsectionNavigation'
+import { useSubsectionPreference } from '../useSubsectionPreference'
 import { LayoutSourceNote } from '../fields/LayoutSourceNote'
 import { formatMeasurement } from '../fields/measurementFormatting'
 import { atticArea, atticCategories, atticCoverage, ceilingCategory,
@@ -212,14 +213,16 @@ function AtticWorkspace({ session, snapshot }: { session: AtticSession; snapshot
 }
 
 export function EnvelopeInformation({ session, snapshot }: { session: AtticSession; snapshot: AtticSnapshot }) {
-  const [section, setSection] = useState<Subsection>('attics')
+  const preference = useSubsectionPreference<Subsection>(session.id, 'envelope', sections, 'attics')
+  const section = preference.selected
   const body = useRef<HTMLDivElement>(null)
   const [reviewError, setReviewError] = useState<string | null>(null)
   return <section className="audit-job-information audit-envelope-information" aria-label="Envelope information editor">
     <SubsectionNavigation items={sections} selected={section} panelId="audit-envelope-subsection"
-      label="Envelope subsections" onSelect={id => { setSection(id); body.current?.scrollTo({ top: 0, behavior: 'instant' }) }} />
+      label="Envelope subsections" onSelect={id => { preference.select(id); body.current?.scrollTo({ top: 0, behavior: 'instant' }) }} />
     <div className="audit-info-body audit-scroll-region" ref={body} id="audit-envelope-subsection" role="tabpanel"
       aria-labelledby={`audit-envelope-subsection-tab-${section}`} tabIndex={0}>
+      {preference.error && <p role="alert">{preference.error}</p>}
       <h2>{sections.find(item => item.id === section)?.navLabel}</h2>
       {snapshot.status === 'loading' && <p role="status">Loading attic observations and saved Layout...</p>}
       {snapshot.readError !== null && <div className="audit-storage-notice" role="alert">

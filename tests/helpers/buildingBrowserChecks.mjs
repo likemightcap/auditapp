@@ -89,11 +89,11 @@ export async function runBuildingBrowserChecks({ evaluate, wait, click, send, na
   await enter('/building/averageWallHeight', '9.5'); await saved()
   assert.equal((await read()).job.building.averageWallHeight.value.value, 9.5)
   await choose('/household/occupants', 'preset:3'); await saved()
-  await click('.audit-nav-link[href$="/job"]')
+  await click('.audit-workflow-step[href$="/job"]')
   await tab('household')
   assert.equal(await evaluate(`document.querySelector('${field('/household/occupants')} select').value`), 'preset:3')
   await choose('/household/occupants', 'preset:4'); await saved()
-  await click('.audit-nav-link[href$="/building"]')
+  await click('.audit-workflow-step[href$="/building"]')
   await wait(`document.querySelector('.audit-building-information')!==null`)
   assert.equal(await evaluate(`document.querySelector('${field('/household/occupants')} select').value`), 'preset:4')
   await enter('/building/conditionedArea', '-1')
@@ -263,7 +263,8 @@ export async function runBuildingBrowserChecks({ evaluate, wait, click, send, na
   await enter('/building/foundation/crawlspace', '15'); await saved()
   assert.equal((await rich()).job.building.foundation.slab.state, 'unanswered')
   assert.equal(await evaluate(`document.querySelector('[data-foundation-total]').textContent`), '100')
-  await navigate('audit.html#/jobs/phase6-browser-a/building', areaInput)
+  await navigate('audit.html#/jobs/phase6-browser-a/building', '[data-subsection="general"]')
+  await tab('general')
 
   const viewports = []
   for (const [width, height] of [[1024,768],[768,1024],[1180,820],[820,1180],[390,844],[768,360],[1440,900]]) {
@@ -280,7 +281,7 @@ export async function runBuildingBrowserChecks({ evaluate, wait, click, send, na
           const body=document.querySelector('.audit-info-body');
           return {documentOverflow:document.documentElement.scrollWidth>innerWidth||document.documentElement.scrollHeight>innerHeight,
             bodyOverflow:body.scrollWidth>body.clientWidth+1,tabsVisible:[...document.querySelectorAll('[role="tab"]')].every(visible),
-            actionsVisible:[...document.querySelectorAll('.audit-info-savebar button')].every(visible),
+            actionsVisible:[...document.querySelectorAll('.audit-info-savebar > button,.audit-workflow-footer a')].every(visible),
             panelHeight:body.clientHeight,
             smallControls:[...body.querySelectorAll('input,select,textarea')].filter(e=>e.getBoundingClientRect().height>0&&(e.getBoundingClientRect().height<44||parseFloat(getComputedStyle(e).fontSize)<16)).map(e=>e.id)};
         })()`)

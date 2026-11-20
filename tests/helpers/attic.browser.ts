@@ -2,6 +2,7 @@ import { atticSchema, createAuditJob } from '../../src/domain/audit/model'
 import { answered } from '../../src/domain/audit/fields'
 import { IndexedDbAuditRepository } from '../../src/repositories/IndexedDbAuditRepository'
 import { readJobMeasurements } from '../../src/measurements/MeasurementBridge'
+import { workspacePreferenceKey } from '../../src/audit-shell/workspacePreference'
 
 const ids = ['phase7a-browser-a', 'phase7a-browser-b'] as const
 function repository() {
@@ -12,6 +13,7 @@ export async function seedAtticJobs() {
   const repo = repository()
   try {
     for (const [index, id] of ids.entries()) {
+      localStorage.removeItem(workspacePreferenceKey(id))
       const current = await repo.get(id)
       if (current) await repo.delete(id, current.revision)
       const job = createAuditJob()

@@ -4,6 +4,8 @@ import { chooseObservation, convertPitchUnit, enterDate, enterText, formatNumeri
 import type { MeasurementFormat } from './measurementFormatting'
 import { PresetWithCustomInput, SegmentedChoice, TelephoneInput } from './InputControls'
 import { YearInput } from './YearInput'
+import { RequirementMarker } from '../DesignSystem'
+import type { RequirementState } from '../progress'
 import './field-controls.css'
 
 export interface AuditFieldDefinition {
@@ -25,6 +27,7 @@ export interface AuditFieldDefinition {
   clearSelected?: boolean
   measurementFormat?: MeasurementFormat
   observationActions?: boolean
+  requirement?: RequirementState
 }
 export function AuditFieldInput({ field, cell, access, error, onChange, onFocus, onBlur, customMode = false, onCustomMode }: {
   field: AuditFieldDefinition
@@ -48,7 +51,8 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
     (field.buttonFirst ? choices.length <= 8 : choices.length + (field.unknownChoice ? 1 : 0) <= 4)
   const allowUnknownToggle = access.editable && field.unknownChoice && !field.contextualStates?.length && !segmented && field.kind !== 'chips' &&
     field.kind !== 'option' && !(field.kind === 'number' && field.presets)
-  const descriptionId = [error && `${id}-error`, access.caption && `${id}-source`, observation && `${id}-observation`].filter(Boolean).join(' ') || undefined
+  const descriptionId = [error && `${id}-error`, access.caption && `${id}-source`, observation && `${id}-observation`,
+    field.unit && `${id}-unit`, field.requirement && `${id}-requirement`].filter(Boolean).join(' ') || undefined
   const displayValue = observation ? `${stateLabel}${cell.reason ? `: ${cell.reason}` : ''}` :
     cell.state === 'unanswered' ? 'Not entered' : field.kind === 'chips'
       ? (Array.isArray(cell.input) ? cell.input.map((code) => choices?.find((choice) => choice.code === code)?.label ?? code).join(', ') : '') || 'No concerns'
@@ -63,6 +67,7 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(enterText(cell, event.target.value), false),
   }
   const secondaryStates = field.observationActions && access.editable && (field.kind !== 'option' || segmented)
+  const inlineUnit = field.unit && field.kind === 'number' && !field.presets && !field.units && access.editable && !field.yearPicker
   const fieldLabel = (field.kind === 'chips' || segmented) && access.editable ? <span className="audit-info-label">{field.label}</span> : <label htmlFor={id}>{field.label}</label>
   return <div className={`audit-info-field${field.kind === 'chips' || field.kind === 'notes' ? ' audit-info-field-wide' : ''}`}
     data-field-id={field.id} data-read-only={!access.editable} data-button-first={field.buttonFirst}>
@@ -77,6 +82,7 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
         </div>
       </details>
     </div> : fieldLabel}
+    {field.requirement && <span id={`${id}-requirement`}><RequirementMarker state={field.requirement} /></span>}
     {access.caption && <span id={`${id}-source`} className="audit-sr-only">{access.caption}</span>}
     {!access.editable ? <textarea id={id} className="audit-managed-value" readOnly rows={field.kind === 'notes' || field.kind === 'chips' ? 3 : 1}
       value={displayValue} title={access.caption ?? 'Read-only'} aria-describedby={descriptionId} /> :
@@ -128,6 +134,8 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
       field.kind === 'date' ? <input {...textProps} type="date" min="0001-01-01" max="9999-12-31"
         value={/^\d{4}-\d{2}-\d{2}$/.test(input) && !observation ? input : ''}
         onChange={(event) => onChange(enterDate(cell, event.target.value, event.target.validity.badInput), false)} /> :
+      inlineUnit ? <div className="audit-control-with-unit"><input {...textProps} type="text" />
+        <span id={`${id}-unit`}>{field.unit}</span></div> :
       <input {...textProps} type={field.kind === 'email' ? 'email' : 'text'}
         autoComplete={field.kind === 'email' ? 'email' : undefined} inputMode={field.kind === 'email' ? 'email' : textProps.inputMode} />}
     {allowUnknownToggle && !field.buttonFirst && <div className="audit-field-quick-state">
@@ -136,7 +144,7 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
         Unknown
       </button>
     </div>}
-    {field.unit && <span className="audit-input-unit">{field.unit}</span>}
+    {field.unit && !inlineUnit && <span id={`${id}-unit`} className="audit-input-unit">{field.unit}</span>}
     {field.units && <label className="audit-measurement-unit">Units
       <select aria-label={`${field.label}: units`} disabled={!access.editable} value={cell.unit ?? field.units[0]?.code}
         onChange={event => onChange(convertPitchUnit(cell, event.target.value), true)}>

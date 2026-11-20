@@ -5,5 +5,5 @@
     "types": ["vite/client", "node"],
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.audit-shell.tsbuildinfo"
   },
-  "include": ["src/audit-shell", "vite.audit.config.ts", "tests/helpers/auditJobs.browser.tsx", "tests/helpers/building.browser.ts"]
+  "include": ["src/audit-shell", "vite.audit.config.ts", "tests/helpers/auditJobs.browser.tsx", "tests/helpers/building.browser.ts", "tests/helpers/designSystem.fixture.ts"]
 }
