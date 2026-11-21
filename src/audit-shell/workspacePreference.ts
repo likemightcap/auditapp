@@ -6,6 +6,7 @@ export const workspaceSubsections = {
   building: ['general', 'configuration', 'foundation', 'systems'],
   envelope: ['attics', 'walls', 'openings', 'floors', 'foundations'],
   'hvac-dhw': ['heating', 'cooling', 'distribution', 'water'],
+  testing: ['safety', 'blower', 'caz', 'duct', 'ventilation'],
 } as const
 export type SubsectionModule = keyof typeof workspaceSubsections
 export interface WorkspacePreference {

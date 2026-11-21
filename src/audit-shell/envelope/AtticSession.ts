@@ -119,7 +119,8 @@ export class AtticSession {
       const saved = await this.repository.saveAtticSnapshot(copy, settings?.revision ?? null, changed)
       const later = this.snapshot.draft !== draft || this.snapshot.preferences !== preferences || this.pending.size > 0
       const rebased = later && this.snapshot.draft
-        ? { ...saved.job, envelope: structuredClone(this.snapshot.draft.envelope) } : saved.job
+        ? { ...saved.job, envelope: structuredClone(this.snapshot.draft.envelope),
+          testing: structuredClone(this.snapshot.draft.testing) } : saved.job
       this.publish({ job: saved.job, settings: saved.settings, draft: rebased,
         preferences: later ? this.snapshot.preferences : saved.settings,
         dirty: later, saving: false, saved: !later, error: null })
@@ -177,17 +178,41 @@ export class AtticSession {
     this.publish({ review: { job: context.job, settings: context.settings } })
   }
   applyReviewed() {
-    const { review, draft, preferences } = this.snapshot
-    if (!review || !draft) throw new Error('Review the latest attic record first.')
+    const { review, job, draft, settings: baseSettings, preferences } = this.snapshot
+    if (!review || !draft || !job) throw new Error('Review the latest attic record first.')
     const merged = structuredClone(review.job)
-    merged.envelope = structuredClone(draft.envelope)
+    if (JSON.stringify(job.envelope) !== JSON.stringify(draft.envelope))
+      merged.envelope = structuredClone(draft.envelope)
+    if (JSON.stringify(job.testing) !== JSON.stringify(draft.testing)) {
+      if (JSON.stringify(job.testing) !== JSON.stringify(review.job.testing)) {
+        throw new Error('Diagnostics also changed in another tab. This draft was retained; reconcile the two versions before saving.')
+      }
+      merged.testing = structuredClone(draft.testing)
+    }
     const latest = review.settings ?? createMeasurementSettings()
-    const settings = { ...latest, overrides: structuredClone(preferences.overrides),
-      assemblyLinks: structuredClone(preferences.assemblyLinks),
-      envelopeLinks: structuredClone(preferences.envelopeLinks) }
+    const base = baseSettings ?? createMeasurementSettings()
+    const settings = { ...latest,
+      overrides: structuredClone(JSON.stringify(base.overrides) === JSON.stringify(preferences.overrides) ? latest.overrides : preferences.overrides),
+      assemblyLinks: structuredClone(JSON.stringify(base.assemblyLinks) === JSON.stringify(preferences.assemblyLinks) ? latest.assemblyLinks : preferences.assemblyLinks),
+      envelopeLinks: structuredClone(JSON.stringify(base.envelopeLinks) === JSON.stringify(preferences.envelopeLinks) ? latest.envelopeLinks : preferences.envelopeLinks) }
     this.publish({ job: review.job, settings: review.settings, draft: merged, preferences: settings,
       review: null, error: null, dirty: true })
     this.queue()
+  }
+  async discardReviewedDraft() {
+    if (!this.snapshot.review || this.snapshot.saving || this.modalSaving) throw new Error('No conflicting draft can be discarded.')
+    const reviewed = this.snapshot.review
+    const context = await this.repository.getMeasurementContext(this.id)
+    if (this.snapshot.review !== reviewed || this.snapshot.saving || this.modalSaving)
+      throw new Error('The draft changed during recovery. Review the latest audit again.')
+    if (context.job.id !== this.id) throw new Error('The latest record belongs to another job.')
+    const map = context.layout ? extractMapMeasurements(context.layout) : null
+    if (this.timer) clearTimeout(this.timer)
+    ++this.epoch
+    this.pending.clear()
+    this.publish({ status: 'ready', job: context.job, draft: context.job, settings: context.settings,
+      preferences: context.settings ?? createMeasurementSettings(), map, layout: context.layout,
+      dirty: false, saved: false, error: null, readError: null, review: null, inputs: {}, errors: {} })
   }
   dispose() {
     ++this.epoch

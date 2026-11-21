@@ -19,6 +19,7 @@ import { BuildingInformation } from './building/BuildingInformation'
 import { EnvelopeInformation } from './envelope/EnvelopeInformation'
 import { useAtticSession } from './envelope/useAtticSession'
 import { MechanicalInformation } from './mechanical/MechanicalInformation'
+import { DiagnosticsInformation } from './diagnostics/DiagnosticsInformation'
 import type { FieldOwnershipResolver } from '../domain/audit/fieldOwnership'
 import { mapHref, parseLayoutReturn, RETURN_KEY } from '../layout/navigation'
 import { PhotoActions } from './DesignSystem'
@@ -53,7 +54,7 @@ const sectionTopics: Record<SectionId, readonly string[]> = {
   building: ['Home characteristics', 'Occupancy', 'Utility context'],
   envelope: ['Attics & Ceilings', 'Walls', 'Windows & Doors', 'Floors', 'Foundations'],
   'hvac-dhw': ['Heating & cooling', 'Distribution', 'Domestic hot water'],
-  testing: ['Diagnostic measurements', 'Test conditions', 'Field observations'],
+  testing: ['Health & Safety', 'Blower Door', 'Combustion & CAZ', 'Duct Testing', 'Ventilation'],
   layout: ['Standalone map', 'Manual save & load', 'Future workflow'],
   review: ['Section overview', 'Unresolved observations', 'Review notes'],
 }
@@ -124,7 +125,9 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
   const { session, snapshot, refresh: refreshJob, unsaved, flushAll } = useJobSession(repository, activeJobId, hash, onJobSaved, resolveOwnership)
   const editingEnvelope = route.page === 'section' && route.section === 'envelope' && activeJobId !== null
   const editingMechanical = route.page === 'section' && route.section === 'hvac-dhw' && activeJobId !== null
-  const attic = useAtticSession(repository, activeJobId, editingEnvelope || editingMechanical,
+  const editingDiagnostics = route.page === 'section' && route.section === 'testing' && activeJobId !== null
+  const editingMeasuredWorkspace = editingEnvelope || editingMechanical || editingDiagnostics
+  const attic = useAtticSession(repository, activeJobId, editingMeasuredWorkspace,
     () => { refreshJob(); onJobSaved() })
   const jobState = snapshot.read
   const loadedJobId = snapshot.base?.id
@@ -134,9 +137,9 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
     !(jobState.status === 'ready' && jobState.data === null && snapshot.dirty.length === 0)
   const editingBuilding = route.page === 'section' && route.section === 'building' && session !== null && snapshot.base !== null &&
     !(jobState.status === 'ready' && jobState.data === null && snapshot.dirty.length === 0)
-  const editingForm = editingJob || editingBuilding || (editingEnvelope || editingMechanical) && attic.session !== null
+  const editingForm = editingJob || editingBuilding || editingMeasuredWorkspace && attic.session !== null
   const attention = unsaved.find((value) => value !== session || !editingForm)
-  const atticAttention = attic.unsaved.find(value => value !== attic.session || !(editingEnvelope || editingMechanical))
+  const atticAttention = attic.unsaved.find(value => value !== attic.session || !editingMeasuredWorkspace)
   const saveState = snapshot.saving || attic.snapshot?.saving ? 'saving' :
     snapshot.error || Object.keys(snapshot.errors).length || attic.snapshot?.error ? 'error' :
       snapshot.dirty.length || attic.snapshot?.dirty ? 'dirty' :
@@ -382,7 +385,8 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
             editingBuilding && session ? <BuildingInformation key={session.id} session={session} snapshot={snapshot} repository={repository} /> :
             editingEnvelope && attic.session && attic.snapshot ? <EnvelopeInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
             editingMechanical && attic.session && attic.snapshot ? <MechanicalInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
-            (editingEnvelope || editingMechanical) ? <section role="alert">Editing requires an audit repository with measurement support. No changes were saved.</section> :
+            editingDiagnostics && attic.session && attic.snapshot ? <DiagnosticsInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
+            editingMeasuredWorkspace ? <section role="alert">Editing requires an audit repository with measurement support. No changes were saved.</section> :
             <RouteContent recordsVersion={createdVersion} route={route} repository={repository} jobState={jobState} onRetry={refreshJob} />}
         </div>
         {hasWorkspace ? <WorkflowFooter jobId={jobId} section={currentSection ?? 'job'} progress={progress} /> :

@@ -55,7 +55,7 @@ test('schema 6 mechanical migration preserves observations, independent IDs and 
       'thermalEfficiency', 'tankInsulation', 'pipeInsulation']) delete item[key]
   }
   const migrated = decodeAuditRecord(old)
-  assert.equal(migrated.schemaVersion, 7)
+  assert.equal(migrated.schemaVersion, 8)
   assert.equal(migrated.hvacSystems[0].id, system.id)
   assert.equal(migrated.hvacSystems[0].identity.serialNumber.value, '0012A')
   assert.deepEqual(migrated.hvacSystems[0].cooling.seer, system.cooling.seer)

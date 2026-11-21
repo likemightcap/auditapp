@@ -2,7 +2,7 @@ import * as s from "./schema.ts";
 import * as f from "./fields.ts";
 import { catalogs as c, catalogSchema, ductLeakageAssumptions } from "../options/catalogs.ts";
 
-export const AUDIT_SCHEMA_VERSION = 7;
+export const AUDIT_SCHEMA_VERSION = 8;
 const t = f.textField;
 const n = f.numberField;
 const b = f.booleanField;
@@ -162,6 +162,8 @@ export const ventilationSchema = s.object({
   airflow: measured(f.airflow), fanPower: measured(f.measurement(["watts"])),
   cycleFrequency: measured(f.measurement(["hours"])), cycleDuration: measured(f.measurement(["hours"])),
   sensibleRecoveryEfficiency: measured(f.percent), totalRecoveryEfficiency: measured(f.percent), ...notes,
+  category: t, location: t, operational: t, rated: f.field(f.airflow),
+  termination: t, scheduleNotes: t, concernId: idReference,
 });
 export const cazSchema = s.object({
   ...entity, name: t, equipmentIds: s.array(s.identifier), ambientCo: measured(f.measurement(["ppm"])),
@@ -170,6 +172,55 @@ export const cazSchema = s.object({
 });
 export const safetySchema = s.object({
   ...entity, observation: option(c.safetyObservations), present: b, count: n, ...notes,
+  details: s.nullable(s.object({
+    source: s.choice(["suspected", "visual", "occupant", "documented"]),
+    location: t, disposition: s.choice(["documented", "follow_up", "immediate", "testing_stopped"]),
+    relatedRecord: t, createdAt: s.timestamp, updatedAt: s.timestamp,
+    evidenceIds: s.array(s.identifier),
+  })),
+});
+export const safetyReviewSchema = s.object({
+  category: s.identifier, status: s.choice(["not_reviewed", "none_observed", "not_inspected"]),
+});
+const testFields = {
+  ...entity, ...notes, date: f.field(s.date), method: t, reason: t,
+  status: s.choice(["not_performed", "performed", "not_applicable", "deferred", "unable"]),
+  stage: s.choice(["initial", "post_work", "additional"]),
+};
+const pa = f.field(f.measurement(["pa"]));
+const ppm = f.field(f.measurement(["ppm"]));
+const cfm = f.field(f.airflow);
+export const blowerTestSchema = s.object({
+  ...testFields, pressure: pa, airflow: cfm, normalizedCfm50: cfm, normalizationReference: t,
+  area: f.field(f.area), volume: f.field(f.volume), baseline: pa, fanConfiguration: t, targetCfm50: cfm,
+});
+export const pressureObservationSchema = s.object({
+  ...entity, location: t, reference: t, pressure: pa, conditions: t, ...notes,
+});
+export const screeningSchema = s.object({
+  ...testFields, location: t, conditions: t, ambientCo: ppm,
+  leak: s.choice(["not_assessed", "not_detected", "suspected", "detected"]),
+  fuelReading: f.field(f.measurement(["ppm", "percent_lel", "percent_volume"])),
+  disposition: t, concernId: idReference,
+});
+export const zoneAssessmentSchema = s.object({
+  ...testFields, zoneId: idReference, naturalPressure: pa, configuredPressure: pa, baseline: pa,
+  length: f.field(f.length), width: f.field(f.length), height: f.field(f.length), configuration: t, rawDimension: t,
+});
+export const combustionApplianceSchema = s.object({
+  ...entity, zoneId: idReference, name: t, fuel: option(c.fuels), ...notes,
+});
+export const combustionTestSchema = s.object({
+  ...testFields, zoneId: idReference, equipmentId: idReference,
+  configuration: s.choice(["unknown", "draft_hood", "fan_assisted", "sealed", "unvented", "oven", "other"]),
+  operating: t, venting: t, combustionAir: t, spillage: t,
+  spillageDuration: f.field(f.measurement(["seconds"])), draft: pa,
+  measuredCo: ppm, airFreeCo: ppm, oxygen: f.field(f.percent), stackTemperature: f.field(f.temperature),
+  efficiency: f.field(f.percent), disposition: t, concernId: idReference,
+});
+export const ductTestSchema = s.object({
+  ...testFields, distributionId: idReference, pressure: pa, total: cfm, outside: cfm,
+  normalizedTotal: cfm, normalizedOutside: cfm, normalizationReference: t, visualLeakage: t,
 });
 export const utilitySchema = s.object({
   ...entity, fuel: option(c.fuels), provider: t, accountReference: t, mode: option(c.billModes),
@@ -269,6 +320,12 @@ export const auditJobSchema = s.object({
     cazStatus: option(c.cazTestingStates),
     livingSpaceCo: measured(f.measurement(["ppm"])), caz: s.array(cazSchema),
     safety: s.array(safetySchema),
+    safetyReviews: s.array(safetyReviewSchema),
+    smokeAlarm: t, coAlarm: t, radonMitigation: t,
+    blowerTests: s.array(blowerTestSchema), pressures: s.array(pressureObservationSchema),
+    screening: s.array(screeningSchema), zoneAssessments: s.array(zoneAssessmentSchema),
+    combustionAppliances: s.array(combustionApplianceSchema),
+    combustionTests: s.array(combustionTestSchema), ductTests: s.array(ductTestSchema),
   }),
   utilityScope: b, thermostatScope: b,
   utilities: s.array(utilitySchema), thermostats: s.array(thermostatSchema),

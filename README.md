@@ -14,7 +14,10 @@ Run all map and audit tests with `npm test`, and the audit-only strict TypeScrip
 checks with `npm run test:audit:types`. IndexedDB tests use a development-only
 `fake-indexeddb` dependency and share contract cases with native browser tests.
 
-## Audit application preview (Phase 8B, Stage C)
+## Audit application preview (Phase 9)
+
+The fifth workflow step, [Diagnostics & Safety](./docs/phase-9-diagnostics.md),
+adds five local assessment workspaces while retaining the existing `testing` route.
 
 Run `npm run dev`, then open **`/audit.html`** on the displayed local URL.
 The original map stays at **`/`** (or `/index.html`).

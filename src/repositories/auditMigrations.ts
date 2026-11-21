@@ -125,6 +125,23 @@ export function decodeAuditRecord(value: unknown): AuditJob {
         }),
       };
     }
+    if (input.schemaVersion === 7) {
+      const testing = record(input.testing, "$.testing");
+      if (!Array.isArray(testing.safety) || !Array.isArray(testing.ventilation))
+        throw new AuditDataError("$.testing", "Expected safety and ventilation arrays");
+      const empty = { state: "unanswered" };
+      input = { ...input, schemaVersion: 8, testing: { ...testing,
+        safety: testing.safety.map((entry, index) => ({ ...record(entry, `$.testing.safety[${index}]`), details: null })),
+        ventilation: testing.ventilation.map((entry, index) => ({
+          ...record(entry, `$.testing.ventilation[${index}]`), category: empty, location: empty,
+          operational: empty, rated: empty, termination: empty, scheduleNotes: empty, concernId: empty,
+        })),
+        safetyReviews: [], smokeAlarm: { state: "unanswered" }, coAlarm: { state: "unanswered" },
+        radonMitigation: { state: "unanswered" },
+        blowerTests: [], pressures: [], screening: [], zoneAssessments: [], combustionAppliances: [], combustionTests: [],
+        ductTests: [],
+      } };
+    }
     if (input.schemaVersion !== AUDIT_SCHEMA_VERSION) {
       throw new AuditRepositoryError("unsupported_schema",
         `Unsupported audit record schema ${String(input.schemaVersion)}; original data has not been changed.`);

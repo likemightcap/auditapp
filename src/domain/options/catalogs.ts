@@ -1,4 +1,5 @@
 import { choice, type Schema } from "../audit/schema.ts";
+import { safetyCategories } from "../audit/safetyCatalog.ts";
 
 export interface Option<Code extends string = string> {
   readonly code: Code;
@@ -186,7 +187,7 @@ export const replacements = catalog({
   bradford_high_input: "Bradford High Input", other: "Other",
 });
 export const ventilationTypes = catalog({ exhaust: "Exhaust Only", supply: "Supply Only", hrv: "HRV", erv: "ERV", other: "Other" });
-export const safetyObservations = catalog({
+const legacySafetyObservations = catalog({
   recessed_lights: "Recessed Lights", bath_fans_unvented: "Bath Fans Need Venting",
   unvented_combustion: "Unvented Gas Fireplace or Appliance", dryer_vent: "Dryer Vent Needs Replacement",
   moisture: "Moisture / Visible Growth", active_leak: "Active Water Leak", standing_water: "Standing Water",
@@ -196,6 +197,12 @@ export const safetyObservations = catalog({
   missing_smoke_alarm: "Missing Smoke Alarm", gas_leak_concern: "Gas Leak Concern",
   electrical_concern: "Electrical Safety Concern", structural_concern: "Structural Concern", other: "Other",
 });
+export const safetyObservations = Object.freeze([
+  ...legacySafetyObservations,
+  ...safetyCategories.flatMap(category => [...category.concerns]).filter(([code]) =>
+    !legacySafetyObservations.some(entry => entry.code === code))
+    .map(([code, label]) => Object.freeze({ code, label, source: "application" as const })),
+] as const);
 export const thermostatTypes = catalog({ manual: "Manual", programmable: "Programmable", smart: "Smart" });
 export const billModes = catalog({ no_bills: "No Bills", simple: "Simple Entry", detailed: "Detailed Entry" });
 export const accessStates = catalog({ accessed: "Accessed", inaccessible: "Inaccessible", partially_accessed: "Partially Accessed" }, "application");

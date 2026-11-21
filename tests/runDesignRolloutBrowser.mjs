@@ -9,6 +9,7 @@ const modules = {
   building: ['general', 'configuration', 'foundation', 'systems'],
   envelope: ['attics', 'walls', 'openings', 'floors', 'foundations'],
   'hvac-dhw': ['heating', 'cooling', 'distribution', 'water'],
+  testing: ['safety', 'blower', 'caz', 'duct', 'ventilation'],
 }
 const checks = []
 async function navigate(section) {
@@ -185,7 +186,7 @@ try {
     await wait(`document.querySelector('[data-subsection="${subsection}"][aria-selected=true]')!==null`)
     assert.equal(recordCount(await readJob(), collection), recordCount(before, collection) + 1, `Reload lost ${collection}`)
   }
-  for (const section of ['testing', 'layout', 'review', 'recent', 'new']) {
+  for (const section of ['layout', 'review', 'recent', 'new']) {
     await navigate(section)
     for (const [width, height] of [...tablets, [768, 360], [390, 360]]) {
       await viewport(width, height); await checkScreen(section)

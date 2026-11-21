@@ -1,0 +1,39 @@
+.audit-diagnostics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.audit-diagnostic-card {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--audit-border);
+  border-radius: 12px;
+  background: var(--audit-surface);
+}
+.audit-diagnostics-workspace .audit-info-body { overflow: auto; overscroll-behavior: contain; }
+.audit-diagnostics-workspace .audit-info-body > .audit-diagnostic-card + .audit-diagnostic-card { margin-top: 12px; }
+.audit-diagnostic-card h3 { margin: 0 0 8px; display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.audit-diagnostic-card h3 svg { width: 20px; height: 20px; flex-shrink: 0; }
+.audit-diagnostic-card p, .audit-diagnostic-intro { margin: 4px 0 10px; font-size: 14px; overflow-wrap: anywhere; }
+.audit-diagnostic-card header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.audit-diagnostic-card label, .audit-diagnostic-fields label { display: grid; gap: 5px; min-width: 0; font-size: 14px; font-weight: 600; }
+.audit-diagnostic-card label + label { margin-top: 8px; }
+.audit-diagnostic-card :is(input:not([type="checkbox"]), select, textarea), .audit-diagnostic-fields :is(input:not([type="checkbox"]), select, textarea) {
+  width: 100%; box-sizing: border-box; min-height: 44px; min-width: 0; border: 1px solid #aebfd6;
+  border-radius: 8px; background: #fff; padding: 8px; color: #152d54; font-size: 16px;
+}
+.audit-concern-choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.audit-concern-choices .audit-button { min-height: 44px; text-align: left; padding: 6px 9px; }
+.audit-concern-choices .audit-button[aria-pressed="true"] { background: #fff2cc; border-color: #ba780e; color: #654400; }
+.audit-concern-details { margin-top: 8px; padding: 8px; border-left: 3px solid #e1a533; background: #fffaf0; }
+.audit-concern-details summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; font-size: 13px; font-weight: 600; }
+.audit-diagnostic-urgent { border: 1px solid #bd4848; background: #fff0f0; color: #721c22; padding: 10px; border-radius: 8px; font-weight: 700; }
+.audit-diagnostic-record { display: block; width: 100%; min-height: 44px; background: #f2f7ff; color: #152d54; border: 1px solid var(--audit-border);
+  border-radius: 9px; padding: 10px; margin-top: 8px; text-align: left; cursor: pointer; }
+.audit-diagnostic-record p { margin: 3px 0 0; }
+.audit-diagnostic-modal form { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; min-height: 0; }
+.audit-diagnostic-fields { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+.audit-diagnostic-fields fieldset { min-inline-size: 0; }
+.audit-diagnostic-fields .audit-diagnostic-checkbox { display: flex; align-items: center; min-height: 44px; }
+.audit-diagnostic-map { grid-column: 1 / -1; padding: 8px; border-radius: 8px; background: #eff6ff; font-size: 13px; }
