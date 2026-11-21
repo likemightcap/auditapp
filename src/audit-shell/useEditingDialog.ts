@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-export function useEditingDialog() {
+export function useEditingDialog(protectDraft = true) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const element = dialog.current
@@ -8,15 +8,15 @@ export function useEditingDialog() {
     const workspace = element?.closest('.audit-contextual-workspace')
     element?.showModal()
     const prevent = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
-    window.addEventListener('beforeunload', prevent)
+    if (protectDraft) window.addEventListener('beforeunload', prevent)
     return () => {
-      window.removeEventListener('beforeunload', prevent)
+      if (protectDraft) window.removeEventListener('beforeunload', prevent)
       element?.close()
       queueMicrotask(() => {
         if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true })
         else workspace?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true })
       })
     }
-  }, [])
+  }, [protectDraft])
   return dialog
 }

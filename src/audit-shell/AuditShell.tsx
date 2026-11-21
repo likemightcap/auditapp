@@ -6,6 +6,7 @@ import type { AuditRoute, SectionId } from './routes'
 import { useAuditViewport } from './useAuditViewport'
 import type { AuditJob } from '../domain/audit/model'
 import type { AuditRepository } from '../repositories/AuditRepository'
+import type { LayoutRepository } from '../layout/layoutDocument'
 import { RecentJobs } from './jobs/RecentJobs'
 import { NewJob } from './jobs/NewJob'
 import { JobRecord } from './jobs/JobRecord'
@@ -55,15 +56,14 @@ const sectionTopics: Record<SectionId, readonly string[]> = {
   envelope: ['Attics & Ceilings', 'Walls', 'Windows & Doors', 'Floors', 'Foundations'],
   'hvac-dhw': ['Heating & cooling', 'Distribution', 'Domestic hot water'],
   testing: ['Health & Safety', 'Blower Door', 'Combustion & CAZ', 'Duct Testing', 'Ventilation'],
-  layout: ['Standalone map', 'Manual save & load', 'Future workflow'],
+  layout: ['Saved Home Layout'],
   review: ['Section overview', 'Unresolved observations', 'Review notes'],
 }
 
-function SectionPlaceholder({ sectionId, jobId }: { sectionId: SectionId; jobId: string }) {
+function SectionPlaceholder({ sectionId }: { sectionId: SectionId }) {
   const index = auditSections.findIndex(({ id }) => id === sectionId)
   const section = auditSections[index]
   return <>
-    {sectionId === 'layout' ? <LayoutWorkspace jobId={jobId} /> : <>
     <PreviewNote>This section is a placeholder. Audit fields, validation, and saving are not connected.</PreviewNote>
     <section className="audit-placeholder">
       <span className="audit-icon-tile audit-icon-tile-large"><Icon name={section.id} /></span>
@@ -74,24 +74,30 @@ function SectionPlaceholder({ sectionId, jobId }: { sectionId: SectionId; jobId:
         {sectionTopics[sectionId].map((topic) => <li key={topic}>{topic}</li>)}
       </ul>
     </section>
-    </>}
   </>
 }
 
-function RouteContent({ route, repository, jobState, onRetry, recordsVersion }: {
-  route: AuditRoute; repository: AuditRepository; jobState: ReadState<AuditJob | null>; onRetry: () => void; recordsVersion: number
+type ShellRepository = AuditRepository & Partial<Pick<LayoutRepository, 'getLayout'>>
+
+function RouteContent({ route, repository, jobState, onRetry, recordsVersion, onOpenLayout, openingLayout }: {
+  route: AuditRoute; repository: ShellRepository; jobState: ReadState<AuditJob | null>; onRetry: () => void; recordsVersion: number
+  onOpenLayout: () => void; openingLayout: boolean
 }) {
+  const sectionContent = (jobId: string, section: SectionId) => section === 'layout'
+    ? <LayoutWorkspace key={jobId} jobId={jobId} repository={repository}
+      onOpen={onOpenLayout} opening={openingLayout} />
+    : <SectionPlaceholder sectionId={section} />
   if ((route.page === 'dashboard' || route.page === 'section') && route.jobId !== 'preview') {
     return <JobRecord state={jobState} onRetry={onRetry}>
       {(job) => route.page === 'dashboard'
         ? <p role="status">Restoring your audit workspace...</p>
-        : <SectionPlaceholder jobId={job.id} sectionId={route.section} />}
+        : sectionContent(job.id, route.section)}
     </JobRecord>
   }
   switch (route.page) {
     case 'recent': return <RecentJobs key={recordsVersion} repository={repository} />
     case 'dashboard': return <p role="status">Restoring your audit workspace...</p>
-    case 'section': return <SectionPlaceholder jobId={route.jobId} sectionId={route.section} />
+    case 'section': return sectionContent(route.jobId, route.section)
     case 'new': return null
     case 'not-found': return <section className="audit-placeholder">
       <h2>This audit page does not exist</h2>
@@ -101,7 +107,7 @@ function RouteContent({ route, repository, jobState, onRetry, recordsVersion }: 
   }
 }
 
-export function AuditShell({ repository, resolveOwnership }: { repository: AuditRepository; resolveOwnership?: FieldOwnershipResolver }) {
+export function AuditShell({ repository, resolveOwnership }: { repository: ShellRepository; resolveOwnership?: FieldOwnershipResolver }) {
   const hash = useSyncExternalStore(subscribeToHash, getHash)
   const route = parseAuditRoute(hash)
   const title = routeTitle(route)
@@ -266,11 +272,6 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
     onClickCapture={(event) => {
       const anchor = event.target instanceof Element ? event.target.closest('a') : null
       const href = anchor?.getAttribute('href')
-      if (activeJobId && anchor?.getAttribute('href') === workspaceHref(activeJobId, 'layout')) {
-        event.preventDefault()
-        void openLayout()
-        return
-      }
       if (href?.startsWith('#/') && href !== hash && (unsaved.length || attic.unsaved.length || snapshot.saving)) {
         event.preventDefault()
         if (navigating.current) return
@@ -377,7 +378,7 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
               <Icon name="notebook" /><span>Add Note</span></a>
           </div>}
         </div>
-        <div ref={workspace} className={`audit-workspace ${route.page === 'new' || route.page === 'recent' || editingForm ? 'audit-workspace-panel' : 'audit-scroll-region'}`}
+        <div ref={workspace} className={`audit-workspace ${route.page === 'new' || route.page === 'recent' || editingForm || currentSection === 'layout' ? 'audit-workspace-panel' : 'audit-scroll-region'}`}
           role="region" aria-label={`${title} content`} tabIndex={0}>
           <NewJob repository={repository} hidden={route.page !== 'new'} onCreated={() => setCreatedVersion((value) => value + 1)}
             onSaveState={setCreationState} />
@@ -387,7 +388,8 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
             editingMechanical && attic.session && attic.snapshot ? <MechanicalInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
             editingDiagnostics && attic.session && attic.snapshot ? <DiagnosticsInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
             editingMeasuredWorkspace ? <section role="alert">Editing requires an audit repository with measurement support. No changes were saved.</section> :
-            <RouteContent recordsVersion={createdVersion} route={route} repository={repository} jobState={jobState} onRetry={refreshJob} />}
+            <RouteContent recordsVersion={createdVersion} route={route} repository={repository} jobState={jobState} onRetry={refreshJob}
+              onOpenLayout={() => { void openLayout() }} openingLayout={openingLayout} />}
         </div>
         {hasWorkspace ? <WorkflowFooter jobId={jobId} section={currentSection ?? 'job'} progress={progress} /> :
         <footer className="audit-footer" data-save-state={creationState}><span>HOME AUDIT</span><span role="status">{creationState === 'saving'

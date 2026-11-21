@@ -265,6 +265,20 @@ audit completion; this refinement does not design the checklist or implement
 capture, selection, storage, synchronization, API requests, credentials,
 authentication, uploads, or webhooks.
 
+### Deferred document scanning
+
+Document scanning is separate from ordinary audit photography, CompanyCam, and
+required photo evidence. Future uses include paper layouts, utility bills,
+diagnostic reports, and equipment documentation. Capture, cropping, perspective
+correction, multipage documents, OCR, and structured extraction with auditor
+review are possibilities, not implemented behavior.
+
+Scanned documents will need their own ownership, storage, and association
+contracts. Do not assume CompanyCam is the document store. Keep original scanned
+documents separate from extracted audit data and from photo checklist evidence.
+Phase 9B offers only a disabled Scan Paper Layout action; it adds no capture,
+processing, extraction, or document storage.
+
 ## Current schema review and migration approach
 
 AuditJob v1 already has stable aggregate/nested IDs, transactional revisions,

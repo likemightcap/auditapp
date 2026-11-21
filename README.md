@@ -42,8 +42,9 @@ subsections, normal text inputs, inline Unknown choices, local autosave, validat
 revision-conflict recovery. Successfully saved edits update the same canonical
 record used by the header and Recent Jobs. Unsaved drafts remain in the current
 tab only; wait for **Saved locally** before closing or reloading.
-The persistent bottom-left **Layout** shortcut and workflow Layout step open the map in the same tab, in a separate
-document with a validated internal job ID. Completed edits autosave locally;
+The workflow **Layout** step shows a [read-only overview of saved floorplans](./docs/phase-9b-layout-overview.md).
+The persistent bottom-left **Layout** shortcut and **Open Home Layout** action open the
+map in the same tab, in a separate document with a validated internal job ID. Completed edits autosave locally;
 **Return To Job** flushes saves and restores the previous audit section/subsection.
 Opening the original map directly still uses standalone manual JSON Save/Load.
 BUILDING now provides General, Configuration, Foundation, and Systems subsections

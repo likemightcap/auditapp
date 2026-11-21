@@ -229,11 +229,13 @@ try {
   }
   await navigate('audit.html#/jobs/phase5b-browser-b/building', '[aria-label="Open job layout"]')
   await click('.audit-workflow-step[href$="/layout"]')
+  await wait(`location.hash.endsWith('/layout') && document.querySelector('.audit-layout-empty')?.textContent.includes('No Home Layout Yet')`)
+  await click('.audit-layout-actions button:first-child')
   await wait(`document.querySelector('.create-layout-btn') !== null`)
   assert.equal((await record('phase5b-browser-b')).layout, null)
   assert.equal(await evaluate(`document.querySelector('.details-project-name').textContent`), '101 Integration Avenue-Trenton-NJ')
   await click('.return-btn')
-  await wait(`location.hash.endsWith('/building') && document.querySelector('[aria-label="Open job layout"]') !== null`)
+  await wait(`location.hash.endsWith('/layout') && document.querySelector('.audit-layout-overview') !== null`)
 
   await navigate('index.html#/audit-layout/missing-layout-job', '.text-modal')
   await wait(`document.body.textContent.includes('does not exist')`)

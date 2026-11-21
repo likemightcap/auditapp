@@ -1,7 +1,7 @@
 export type IconName = 'home' | 'recent' | 'plus' | 'dashboard' | 'job' | 'building'
   | 'envelope' | 'hvac-dhw' | 'testing' | 'layout' | 'review' | 'arrow' | 'external' | 'menu' | 'collapse' | 'expand'
   | 'users' | 'household' | 'badge' | 'receipt' | 'message' | 'notebook' | 'previous' | 'next'
-  | 'camera' | 'gallery' | 'settings' | 'storage' | 'check' | 'attention' | 'location' | 'close' | 'water-heater'
+  | 'camera' | 'gallery' | 'settings' | 'storage' | 'check' | 'attention' | 'location' | 'close' | 'water-heater' | 'scan' | 'maximize'
 
 const paths: Record<IconName, string> = {
   home: 'M3 10 12 3l9 7M5 9v12h14V9M9 21v-8h6v8',
@@ -14,6 +14,8 @@ const paths: Record<IconName, string> = {
   'hvac-dhw': 'M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0M11 10C4 3 13 0 15 5c1 2-1 4-2 5M14 11c7-7 10 2 5 4-2 1-4-1-5-2M13 14c7 7-2 10-4 5-1-2 1-4 2-5M10 13C3 20 0 11 5 9c2-1 4 1 5 2',
   testing: 'M9 3h6m-5 0v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3M7 15h10',
   layout: 'M3 3h18v18H3zM3 11h8V3m0 8v10m0-5h10M16 3v5',
+  scan: 'M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5m3-4h12M8 8h8m-8 8h8',
+  maximize: 'M14 4h6v6m0-6-6 6M4 14v6h6m-6 0 6-6',
   review: 'M14 3H5v18h14V8zM14 3v5h5M8 14l3 3 5-6',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
   external: 'M14 3h7v7m0-7L10 14M10 3H3v18h18v-7',

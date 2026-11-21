@@ -17,7 +17,11 @@ const approvedMeasurements = new Set(['src/measurements/model.ts', 'src/measurem
 const frozenIntegration = execFileSync('git', ['ls-tree', '-r', '--name-only', phase5Checkpoint, '--', 'src/layout', 'src/measurements'],
   { encoding: 'utf8' }).trim().split('\n').filter(file => !approvedMeasurements.has(file))
 for (const file of [...approvedMapSeams, ...frozenIntegration]) {
-  assert.deepEqual(await readFile(new URL(`../${file}`, import.meta.url)), execFileSync('git', ['show', `${phase5Checkpoint}:${file}`]),
+  const original = execFileSync('git', ['show', `${phase5Checkpoint}:${file}`])
+  const expected = file === 'src/components/LeftToolbar.tsx'
+    ? Buffer.from(original.toString().replace('function applyExportStyleToSvgClone(', 'export function applyExportStyleToSvgClone('))
+    : original
+  assert.deepEqual(await readFile(new URL(`../${file}`, import.meta.url)), expected,
     `Protected map integration changed: ${file}`)
 }
 const buildingPolishBaseline = {

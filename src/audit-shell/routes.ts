@@ -4,7 +4,7 @@ export const auditSections = [
   { id: 'envelope', title: 'Envelope', description: 'The surfaces and assemblies that separate inside from outside.' },
   { id: 'hvac-dhw', title: 'HVAC + DHW', description: 'Heating, cooling, distribution, and domestic hot water.' },
   { id: 'testing', title: 'Diagnostics & Safety', description: 'Document safety concerns, test conditions, and measured results.' },
-  { id: 'layout', title: 'Layout', description: 'A dedicated place for the home layout workflow.' },
+  { id: 'layout', title: 'Layout', description: 'View the saved floorplans for this property.' },
   { id: 'review', title: 'Review Audit', description: 'A place to bring the audit together before the next step.' },
 ] as const
 

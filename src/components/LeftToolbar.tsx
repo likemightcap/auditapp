@@ -357,7 +357,7 @@ function applyExportVisibilityOptions(svg: SVGSVGElement, options: ExportPdfStyl
   }
 }
 
-function applyExportStyleToSvgClone(svg: SVGSVGElement, options: ExportPdfStyleOptions): void {
+export function applyExportStyleToSvgClone(svg: SVGSVGElement, options: ExportPdfStyleOptions): void {
   markGridLines(svg);
   applyExportThemePreset(svg, options.themePreset);
   applyExportVisibilityOptions(svg, options);

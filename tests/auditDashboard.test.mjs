@@ -59,16 +59,14 @@ test('loading, error, missing, and preview contexts never present a loaded job',
   assert.ok(html.includes('No job record is selected.'))
 })
 
-test('Layout uses the guarded job route and explains source-aware measurements without replacing overrides', () => {
-  const html = render(LayoutWorkspace, { jobId: 'example-job' })
-  assert.match(html, /href="#\/jobs\/example-job\/layout"/)
-  assert.match(html, /Completed map edits save locally/)
-  assert.match(html, /source-aware references in Building and Envelope/)
-  assert.match(html, /Manual overrides and assessment observations remain under your control/)
-  assert.match(html, /Return To Job/)
-  assert.doesNotMatch(html, /target="_blank"/)
-  assert.doesNotMatch(html, /<iframe|jobId=|postMessage|window\.opener/)
-  assert.doesNotMatch(render(LayoutWorkspace, { jobId: 'preview' }), /<a /)
+test('Layout shows a read-only loading state and separate editor and unavailable scan actions', () => {
+  const props = { repository: {}, opening: false, onOpen() {} }
+  const html = render(LayoutWorkspace, { ...props, jobId: 'example-job' })
+  assert.match(html, /Loading saved Home Layout/)
+  assert.match(html, /<button[^>]*>.*Open Home Layout<\/button>/)
+  assert.match(html, /<button[^>]*disabled[^>]*>.*Scan Paper Layout.*Coming later/)
+  assert.doesNotMatch(html, /<iframe|<img|href=|<canvas/)
+  assert.match(render(LayoutWorkspace, { ...props, jobId: 'preview' }), /Choose a saved job first/)
 })
 
 test('property header leaves Layout to the persistent shell dock and never fabricates save or progress', () => {
