@@ -8,7 +8,7 @@ import { IndexedDbAuditRepository } from '../repositories/IndexedDbAuditReposito
 const root = document.getElementById('audit-root')
 if (!root) throw new Error('The audit document is missing its root element.')
 if (window.parent !== window && new URLSearchParams(window.location.search).has('floor-preview')) {
-  void import('./layout-preview/previewFrame').then(({ startPreviewFrame }) => startPreviewFrame(root))
+  void import('../layout-export/previewFrame').then(({ startPreviewFrame }) => startPreviewFrame(root))
 } else {
   const repository = new IndexedDbAuditRepository()
   window.addEventListener('pagehide', (event) => { if (!event.persisted) repository.close() })

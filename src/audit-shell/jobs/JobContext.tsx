@@ -2,12 +2,13 @@ import type { AuditJob } from '../../domain/audit/model'
 import { Icon } from '../Icon'
 import { fieldText, jobAddress, jobCustomer, jobStatus } from './jobDetails'
 import type { ReadState } from './useAuditRead'
-import { AuditProgress, PhotoActions } from '../DesignSystem'
+import { AuditProgress } from '../DesignSystem'
 import type { ProgressPresentation } from '../progress'
 
-export function JobContext({ preview, state, saveLabel = 'Local record loaded', saveState = 'loaded',
+export function JobContext({ preview, state, saveFeedback,
   progress = { state: 'not_configured', percentage: null } }: {
-  preview: boolean; state: ReadState<AuditJob | null>; saveLabel?: string; saveState?: string
+  preview: boolean; state: ReadState<AuditJob | null>
+  saveFeedback?: { state: 'saving' | 'error' | 'dirty'; label: string }
   progress?: ProgressPresentation
 }) {
   const job = !preview && state.status === 'ready' ? state.data : null
@@ -17,15 +18,6 @@ export function JobContext({ preview, state, saveLabel = 'Local record loaded', 
 
   return <section className={`audit-job-context${job ? ' audit-record-summary' : ''}`}
     data-job-id={job?.id} aria-label="Active job">
-    <div className="audit-property-toolbar">
-      <a className="audit-button audit-button-secondary" href="#/" aria-label="Change job">
-        <Icon name="previous" /><span>My Jobs</span>
-      </a>
-      <span className="audit-local-status" data-save-state={saveState} role="status">
-        <Icon name={job && saveState === 'saved' ? 'check' : saveState === 'error' ? 'attention' : 'storage'} />{job ? saveLabel : message}
-      </span>
-      <PhotoActions scope="Job" />
-    </div>
     <div className="audit-property-overview">
       <div className="audit-property-image" role="img" aria-label="No property photo">
         <Icon name="home" /><span>No property photo</span>
@@ -41,6 +33,9 @@ export function JobContext({ preview, state, saveLabel = 'Local record loaded', 
             <span><Icon name="recent" />Audit date: {fieldText(job.auditMetadata.auditDate)}</span>
             {job.auditMetadata.auditor.state === 'answered' && <span><Icon name="users" />{fieldText(job.auditMetadata.auditor)}</span>}
           </p>
+          {saveFeedback && <span className="audit-local-status" data-save-state={saveFeedback.state} role="status">
+            {saveFeedback.label}
+          </span>}
           <span className="audit-sr-only">Customer: {jobCustomer(job)}</span>
         </> : <p>{preview ? 'Navigation preview only. No job record is selected.' : 'No job record is currently loaded.'}</p>}
       </div>

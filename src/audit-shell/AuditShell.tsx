@@ -146,12 +146,12 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Shell
   const editingForm = editingJob || editingBuilding || editingMeasuredWorkspace && attic.session !== null
   const attention = unsaved.find((value) => value !== session || !editingForm)
   const atticAttention = attic.unsaved.find(value => value !== attic.session || !editingMeasuredWorkspace)
-  const saveState = snapshot.saving || attic.snapshot?.saving ? 'saving' :
-    snapshot.error || Object.keys(snapshot.errors).length || attic.snapshot?.error ? 'error' :
-      snapshot.dirty.length || attic.snapshot?.dirty ? 'dirty' :
-        snapshot.saved || attic.snapshot?.saved ? 'saved' : 'loaded'
-  const saveLabel = saveState === 'saving' ? 'Saving locally...' : saveState === 'error' ? 'Not saved - review edits' :
-    saveState === 'dirty' ? 'Unsaved changes' : saveState === 'saved' ? 'Saved locally' : 'Local record loaded'
+  const saveFeedback = snapshot.saving || attic.snapshot?.saving
+    ? { state: 'saving', label: 'Saving locally...' } as const
+    : snapshot.error || Object.keys(snapshot.errors).length || attic.snapshot?.error
+      ? { state: 'error', label: 'Not saved - review edits' } as const
+      : snapshot.dirty.length || attic.snapshot?.dirty
+        ? { state: 'dirty', label: 'Unsaved changes' } as const : undefined
 
   useEffect(() => {
     if (route.page !== 'dashboard') return
@@ -355,7 +355,7 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Shell
           <button ref={menuButton} className="audit-menu-button" type="button" aria-controls="audit-navigation"
             aria-label={navigationOpen ? 'Close navigation' : 'Navigation'} aria-expanded={navigationOpen}
             onClick={() => setNavigationOpen(!navigationOpen)}><Icon name="menu" /></button>
-          <JobContext preview={jobId === 'preview'} state={jobState} saveState={saveState} saveLabel={saveLabel} progress={progress.overall} />
+          <JobContext preview={jobId === 'preview'} state={jobState} saveFeedback={saveFeedback} progress={progress.overall} />
           <WorkflowNavigation jobId={jobId} section={currentSection ?? 'job'} progress={progress} />
         </>}
         {!hasWorkspace && <div className="audit-context"><span>Your local workspace</span><span className="audit-context-detail">No cloud sync</span></div>}

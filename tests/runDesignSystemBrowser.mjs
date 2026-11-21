@@ -112,15 +112,20 @@ try {
   assert.equal(await evaluate(`document.querySelectorAll('.audit-workflow-step').length`), 7)
   assert.equal(await evaluate(`document.querySelectorAll('[role=progressbar]').length`), 0)
   assert.match(await evaluate(`document.querySelector('.audit-workflow-footer').textContent`), /Progress not configured/)
-  // A failed save must block the new workflow navigation and retain the actual field draft.
+  // The collapsed rail's My Jobs link must use the same save guard as the workflow.
+  if (await evaluate(`document.querySelector('.audit-shell').dataset.sidebarCollapsed!=='true'`)) {
+    await click('.audit-sidebar-toggle')
+    await delay(200)
+  }
   await evaluate(`import('/tests/helpers/building.browser.ts').then(m=>m.failBuildingWrites())`)
   await click('[data-field-id="/building/conditionedArea"] input')
   await evaluate(`document.querySelector('[data-field-id="/building/conditionedArea"] input').select()`)
   await send('Input.insertText', { text: '1900' })
-  await click('.audit-workflow-step[href$="/job"]')
+  await click('.audit-nav-link[aria-label="My Jobs"]')
   await wait(`document.querySelector('.audit-info-savebar')?.dataset.saveState==='error'`)
   assert.equal(await evaluate('location.hash.endsWith("/building")'), true)
   assert.equal(await evaluate(`document.querySelector('[data-field-id="/building/conditionedArea"] input').value`), '1900')
+  assert.match(await evaluate(`document.querySelector('.audit-local-status[role="status"]').textContent`), /Not saved/)
   await evaluate(`import('/tests/helpers/building.browser.ts').then(m=>m.restoreBuildingWrites())`)
   await click('.audit-info-savebar > button')
   await wait(`document.querySelector('.audit-info-savebar')?.dataset.saveState==='saved'`)
@@ -131,7 +136,7 @@ try {
   await wait(`document.querySelector('[data-subsection="notes"]')!==null`)
   await click('.audit-section-actions a')
   await wait(`document.querySelector('[data-subsection="notes"][aria-selected=true]')!==null`)
-  await evaluate(`location.hash='#/'`)
+  await click('.audit-nav-link[aria-label="My Jobs"]')
   await wait(`document.querySelector('h1')?.textContent==='Recent Jobs'`)
   assert.equal(await evaluate(`document.querySelector('.audit-layout-dock,.audit-workflow,.audit-sidebar')===null`), true)
   await send('Page.navigate', { url: `${origin}/tests/fixtures/audit-jobs.html` })

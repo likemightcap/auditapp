@@ -19,7 +19,11 @@
 .audit-shell[data-compact-height="true"] .audit-layout-overview { grid-template-rows: minmax(0, 1fr) auto; }
 .audit-floor-dialog .audit-floor-enlarged { flex: 1; min-height: 0; display: grid; padding: 8px; background: white; }
 .audit-floor-enlarged img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
-.audit-floor-render-frame { position: fixed; left: -1100px; top: 0; width: 1000px; height: 750px; border: 0; pointer-events: none; }
+.audit-floor-dialog-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.audit-floor-dialog-pager { display: flex; align-items: center; gap: 8px; }
+.audit-floor-dialog-position { min-width: 64px; text-align: center; font-weight: 700; color: #213f6b; }
+.audit-floor-dialog-pager .audit-button { min-height: 44px; }
+.audit-floor-dialog-close { min-height: 44px; }
 @container audit-main (min-width: 520px) {
   .audit-floor-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

@@ -9,21 +9,70 @@ import './layout-preview/layout-overview.css'
 
 type LayoutRead = { status: 'loading' | 'error' } | { status: 'ready'; layout: LayoutDocument | null }
 
-function EnlargedFloor({ name, url, close }: { name: string; url: string; close: () => void }) {
+function EnlargedFloor({ layout, renderer, floorId, navigate, close }: {
+  layout: LayoutDocument
+  renderer: FloorPreviewRenderer
+  floorId: string
+  navigate: (nextFloorId: string) => void
+  close: () => void
+}) {
   const dialog = useEditingDialog(false)
+  const [attempt, retry] = useState(0)
+  const [result, setResult] = useState<{ url: string } | 'error' | null>(null)
+  const floors = layout.project.floors
+  const index = floors.findIndex(floor => floor.id === floorId)
+  const currentIndex = index < 0 ? 0 : index
+  const current = floors[currentIndex]
+  const name = current?.name || 'Unnamed level'
+  useEffect(() => {
+    if (!current) return
+    let active = true
+    let url: string | undefined
+    setResult(null)
+    void renderer.render(layout, current.id).then(blob => {
+      if (!active) return
+      url = URL.createObjectURL(blob)
+      setResult({ url })
+    }).catch(error => {
+      if (!active) return
+      console.warn('Unable to load enlarged floor preview.', error)
+      setResult('error')
+    })
+    return () => { active = false; if (url) URL.revokeObjectURL(url) }
+  }, [attempt, current?.id, layout, renderer])
+
+  const previousFloor = currentIndex > 0 ? floors[currentIndex - 1] : null
+  const nextFloor = currentIndex < floors.length - 1 ? floors[currentIndex + 1] : null
+
   return <dialog ref={dialog} className="audit-attic-modal audit-design-modal audit-floor-dialog"
     aria-labelledby="audit-floor-title" onCancel={event => { event.preventDefault(); close() }}>
     <header className="audit-attic-modal-header"><ModalHeading id="audit-floor-title" title={name} icon="layout" subtitle="Saved floorplan" />
       <button type="button" className="audit-attic-modal-close" aria-label="Close preview" onClick={close}><Icon name="close" /></button>
     </header>
-    <div className="audit-floor-enlarged"><img src={url} alt={`Floorplan of ${name}`} /></div>
-    <footer className="audit-attic-modal-footer"><button type="button" className="audit-button" onClick={close}>Close</button></footer>
+    <div className="audit-floor-enlarged">
+      {result && result !== 'error' ? <img src={result.url} alt={`Floorplan of ${name}`} /> :
+        <div className="audit-floor-message">
+          {result === 'error' ? <><p role="status">Preview unavailable.</p><button type="button" className="audit-button audit-button-secondary"
+            onClick={() => { renderer.invalidate(layout, current.id); setResult(null); retry(value => value + 1) }}>Retry preview</button></> :
+            <p role="status">Loading floor preview…</p>}
+        </div>}
+    </div>
+    <footer className="audit-attic-modal-footer audit-floor-dialog-footer">
+      <div className="audit-floor-dialog-pager" role="group" aria-label="Saved floor navigation">
+        <button type="button" className="audit-button audit-button-secondary" aria-label="Previous saved floor"
+          disabled={!previousFloor} onClick={() => previousFloor && navigate(previousFloor.id)}><Icon name="previous" /><span>Previous</span></button>
+        <span className="audit-floor-dialog-position" aria-live="polite" aria-atomic>{`${currentIndex + 1} of ${floors.length}`}</span>
+        <button type="button" className="audit-button audit-button-secondary" aria-label="Next saved floor"
+          disabled={!nextFloor} onClick={() => nextFloor && navigate(nextFloor.id)}><span>Next</span><Icon name="next" /></button>
+      </div>
+      <button type="button" className="audit-button audit-floor-dialog-close" onClick={close}>Close</button>
+    </footer>
   </dialog>
 }
 
 function FloorTile({ layout, floor, renderer, enlarge }: {
   layout: LayoutDocument; floor: FloorData; renderer: FloorPreviewRenderer;
-  enlarge: (floor: { name: string; url: string }) => void
+  enlarge: (floorId: string) => void
 }) {
   const card = useRef<HTMLElement>(null)
   const [visible, setVisible] = useState(false)
@@ -55,7 +104,7 @@ function FloorTile({ layout, floor, renderer, enlarge }: {
   }, [attempt, visible, renderer, layout, floor.id])
   return <article className="audit-floor-tile" ref={card}>
     {result && result !== 'error' ? <button type="button" className="audit-floor-open" aria-label={`Enlarge ${name}`}
-      onClick={() => enlarge({ name, url: result.url })}>
+      onClick={() => enlarge(floor.id)}>
       <span className="audit-floor-name">{name}<Icon name="maximize" /></span>
       <img className="audit-floor-image" src={result.url} alt="" draggable={false} onError={() => {
         renderer.invalidate(layout, floor.id)
@@ -72,7 +121,7 @@ function FloorTile({ layout, floor, renderer, enlarge }: {
 
 function Floors({ layout }: { layout: LayoutDocument }) {
   const [renderer, setRenderer] = useState<FloorPreviewRenderer | null>(null)
-  const [enlarged, setEnlarged] = useState<{ name: string; url: string } | null>(null)
+  const [enlargedFloorId, setEnlargedFloorId] = useState<string | null>(null)
   useEffect(() => {
     const instance = new FloorPreviewRenderer()
     setRenderer(instance)
@@ -80,8 +129,9 @@ function Floors({ layout }: { layout: LayoutDocument }) {
   }, [])
   return <>
     <div className="audit-floor-grid">{renderer && layout.project.floors.map(floor =>
-      <FloorTile key={floor.id} layout={layout} floor={floor} renderer={renderer} enlarge={setEnlarged} />)}</div>
-    {enlarged && <EnlargedFloor {...enlarged} close={() => setEnlarged(null)} />}
+      <FloorTile key={floor.id} layout={layout} floor={floor} renderer={renderer} enlarge={setEnlargedFloorId} />)}</div>
+    {renderer && enlargedFloorId && <EnlargedFloor layout={layout} renderer={renderer}
+      floorId={enlargedFloorId} navigate={setEnlargedFloorId} close={() => setEnlargedFloorId(null)} />}
   </>
 }
 

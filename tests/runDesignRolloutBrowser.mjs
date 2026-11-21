@@ -39,7 +39,7 @@ async function checkScreen(section, modal = false) {
     const visible=e=>{const r=rect(e);return r.width>=44&&r.height>=44&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
     const actions=dialog ? [...dialog.querySelectorAll('.audit-attic-modal-close,.audit-attic-modal-footer button')].filter(e=>!e.disabled) :
       [...document.querySelectorAll('.audit-workflow-step,.audit-workflow-footer a,.audit-layout-dock,.audit-info-savebar > button,.audit-new-job:not([hidden]) .audit-form-actions button')].filter(e=>!e.disabled)
-        .concat([...document.querySelectorAll('.audit-subsection-pager button,.audit-section-actions .audit-button,.audit-property-toolbar .audit-photo-action')].filter(e=>e.getClientRects().length));
+        .concat([...document.querySelectorAll('.audit-subsection-pager button,.audit-section-actions .audit-button')].filter(e=>e.getClientRects().length));
     const dock=document.querySelector('.audit-layout-dock'),footer=document.querySelector('.audit-workflow-footer');
     const inputs=[...panel.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]),select,textarea')];
     return {section:${JSON.stringify(section)},size:[innerWidth,innerHeight],modal:${modal},
@@ -108,14 +108,14 @@ try {
         if (height >= 768) {
           const photos = await evaluate(`(() => {
             const buttons=selector=>[...document.querySelectorAll(selector)];
-            const section=buttons('.audit-section-actions .audit-button'), job=buttons('.audit-property-toolbar .audit-photo-action');
+            const section=buttons('.audit-section-actions .audit-button');
             return {section:section.map(e=>e.innerText.replace(/\\s*Coming later$/, '')),
-              job:job.map(e=>e.innerText.replace(/\\s*Coming later$/, '')),
-              honest:[...section.slice(0,2),...job].every(e=>e.getClientRects().length&&e.disabled&&e.innerText.includes('Coming later')),
+              noToolbar:!document.querySelector('.audit-property-toolbar'),
+              honest:section.slice(0,2).every(e=>e.getClientRects().length&&e.disabled&&e.innerText.includes('Coming later')),
               icons:section.map(e=>e.querySelector('path')?.getAttribute('d'))};
           })()`)
           assert.deepEqual(photos.section, ['Take Photos', 'Add Photos', 'Add Note'])
-          assert.deepEqual(photos.job, ['Take Photos', 'Add Photos'])
+          assert.equal(photos.noToolbar, true)
           assert.equal(photos.honest, true)
           assert.equal(new Set(photos.icons).size, 3)
         }

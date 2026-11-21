@@ -45,7 +45,12 @@ test('job context uses the canonical identity and escapes customer-supplied mark
   assert.ok(html.includes(`data-job-id="${job.id}"`))
   assert.ok(html.includes('&lt;Example&gt; &amp; Road'))
   assert.ok(html.includes('Sample Customer'))
-  assert.ok(html.includes('aria-label="Change job"'))
+  assert.doesNotMatch(html, /Change job|Local record loaded|audit-property-toolbar|Take Photos|Add Photos/)
+  const withError = render(JobContext, {
+    preview: false, state: { status: 'ready', data: job },
+    saveFeedback: { state: 'error', label: 'Not saved - review edits' },
+  })
+  assert.match(withError, /data-save-state="error" role="status">Not saved - review edits/)
 })
 
 test('loading, error, missing, and preview contexts never present a loaded job', () => {
@@ -75,5 +80,5 @@ test('property header leaves Layout to the persistent shell dock and never fabri
   assert.doesNotMatch(html, /Open job layout|Saved locally|aria-valuenow|<img /)
   assert.match(html, /No property photo/)
   assert.match(html, /Progress not configured/)
-  assert.match(html, /<button[^>]*disabled[^>]*aria-label="Take Photos: Job camera capture not available yet"[\s\S]*<button[^>]*disabled[^>]*aria-label="Add Photos: Job photo selection not available yet"/)
+  assert.doesNotMatch(html, /audit-photo-action/)
 })

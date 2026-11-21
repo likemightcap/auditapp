@@ -4,8 +4,10 @@ import './index.css'
 import App from './App.tsx'
 import { JobLayoutApp } from './layout/JobLayoutApp'
 import { parseMapRoute, shouldReloadForServiceWorker } from './layout/navigation'
+import { startPreviewFrame } from './layout-export/previewFrame'
 
-if ("serviceWorker" in navigator) {
+const floorPreview = window.parent !== window && new URLSearchParams(window.location.search).has('floor-preview')
+if (!floorPreview && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     const swUrl = "./sw.js";
     navigator.serviceWorker.register(swUrl).then((registration) => {
@@ -40,14 +42,19 @@ if ("serviceWorker" in navigator) {
   });
 }
 
-const mapRoute = parseMapRoute(window.location.hash)
-if (mapRoute.mode === 'standalone') {
-  window.addEventListener('hashchange', () => {
-    if (parseMapRoute(window.location.hash).mode !== 'standalone') window.location.reload()
-  })
+const root = document.getElementById('root')!
+if (floorPreview) {
+  startPreviewFrame(root)
+} else {
+  const mapRoute = parseMapRoute(window.location.hash)
+  if (mapRoute.mode === 'standalone') {
+    window.addEventListener('hashchange', () => {
+      if (parseMapRoute(window.location.hash).mode !== 'standalone') window.location.reload()
+    })
+  }
+  createRoot(root).render(
+    <StrictMode>
+      {mapRoute.mode === 'standalone' ? <App /> : <JobLayoutApp jobId={mapRoute.mode === 'job' ? mapRoute.jobId : null} />}
+    </StrictMode>,
+  )
 }
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    {mapRoute.mode === 'standalone' ? <App /> : <JobLayoutApp jobId={mapRoute.mode === 'job' ? mapRoute.jobId : null} />}
-  </StrictMode>,
-)

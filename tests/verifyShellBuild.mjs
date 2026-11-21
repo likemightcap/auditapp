@@ -13,16 +13,24 @@ const approvedMapSeams = new Set([
   'src/components/Workspace.tsx', 'src/components/LeftToolbar.tsx', 'src/components/LevelModal.tsx',
 ])
 const phase5Checkpoint = '7541976'
+// Pin the complete bytes of the two explicitly approved Phase 9B export seams;
+// neither file is exempted from subsequent protected-map checks.
+const approvedExportSources = {
+  'src/main.tsx': '5bb343fb5549087781d645bb3ee8b8b3e8e4f0d4acbed9054a6ca8d1634e9e8b',
+  'src/components/LeftToolbar.tsx': '4fb15a88638b10f567bf6ebecdbfc50ba65fe36be6fb89f660d060a37ec0fc11',
+}
 const approvedMeasurements = new Set(['src/measurements/model.ts', 'src/measurements/MapDataAdapter.ts', 'src/measurements/MeasurementBridge.ts'])
 const frozenIntegration = execFileSync('git', ['ls-tree', '-r', '--name-only', phase5Checkpoint, '--', 'src/layout', 'src/measurements'],
   { encoding: 'utf8' }).trim().split('\n').filter(file => !approvedMeasurements.has(file))
 for (const file of [...approvedMapSeams, ...frozenIntegration]) {
-  const original = execFileSync('git', ['show', `${phase5Checkpoint}:${file}`])
-  const expected = file === 'src/components/LeftToolbar.tsx'
-    ? Buffer.from(original.toString().replace('function applyExportStyleToSvgClone(', 'export function applyExportStyleToSvgClone('))
-    : original
-  assert.deepEqual(await readFile(new URL(`../${file}`, import.meta.url)), expected,
-    `Protected map integration changed: ${file}`)
+  const source = await readFile(new URL(`../${file}`, import.meta.url))
+  if (Object.hasOwn(approvedExportSources, file)) {
+    assert.equal(createHash('sha256').update(source).digest('hex'), approvedExportSources[file],
+      `Protected export seam changed: ${file}`)
+  } else {
+    assert.deepEqual(source, execFileSync('git', ['show', `${phase5Checkpoint}:${file}`]),
+      `Protected map integration changed: ${file}`)
+  }
 }
 const buildingPolishBaseline = {
   'src/measurements/BuildingMeasurements.ts': '177aaa6ff8ead67c84dbfbc71640afdc4e65344b2fbceee6b87188d571eda6b1',
