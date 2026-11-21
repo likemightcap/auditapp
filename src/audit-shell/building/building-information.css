@@ -14,13 +14,10 @@
 .audit-foundation-total { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; padding: 12px; background: #eef4fc; border-radius: 8px; font-size: 13px; color: #36567f; }
 .audit-shared-household { font-size: 16px; margin: 8px 0 0; }
 .audit-shared-household span { font-size: 12px; font-weight: 400; color: #526986; margin-left: 8px; }
-.audit-building-pager { display: flex; gap: 6px; flex-shrink: 0; }
-.audit-building-pager .audit-button { padding-inline: 10px; }
 .audit-building-information .audit-info-savebar > [role="status"] { min-width: 0; flex: 1; }
 .audit-building-information .audit-info-savebar { flex-wrap: wrap; }
 .audit-building-information .audit-info-fields { gap: 16px; }
 @media (max-width: 600px) {
   .audit-foundation-fields { grid-template-columns: minmax(0, 1fr); }
   .audit-building-information .audit-info-savebar > [role="status"] { flex-basis: 100%; }
-  .audit-building-pager { margin-right: auto; }
 }

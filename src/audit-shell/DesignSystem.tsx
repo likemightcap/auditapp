@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Icon } from './Icon'
 import type { IconName } from './Icon'
 import type { CompletionState, ProgressPresentation, RequirementState } from './progress'
@@ -43,13 +43,23 @@ export function AuditProgress({ progress, ring = false }: { progress: ProgressPr
     <span className="audit-progress-label">{label}</span>
   </div>
 }
-export function PhotoAction({ scope }: { scope: string }) {
-  return <button className="audit-button audit-button-secondary audit-photo-action" type="button" disabled
-    aria-label={`Add Photos: ${scope} photo capture not available yet`} title={`${scope} photo capture is not available yet`}>
-    <Icon name="camera" /><span>Add Photos <small>Coming later</small></span>
-  </button>
+export function PhotoActions({ scope }: { scope: string }) {
+  return <>
+    <button className="audit-button audit-photo-action" type="button" disabled
+      aria-label={`Take Photos: ${scope} camera capture not available yet`} title={`${scope} camera capture is not available yet`}>
+      <Icon name="camera" /><span>Take Photos <small>Coming later</small></span>
+    </button>
+    <button className="audit-button audit-button-secondary audit-photo-action" type="button" disabled
+      aria-label={`Add Photos: ${scope} photo selection not available yet`} title={`${scope} photo selection is not available yet`}>
+      <Icon name="gallery" /><span>Add Photos <small>Coming later</small></span>
+    </button>
+  </>
 }
 export function ModalHeading({ id, icon, title, subtitle }: { id: string; icon: IconName; title: string; subtitle: string }) {
   return <div className="audit-modal-heading"><span className="audit-section-emblem"><Icon name={icon} /></span>
     <div><h2 id={id}>{title}</h2><p>{subtitle}</p></div></div>
+}
+export function PanelHeading({ icon, title, children }: { icon: IconName; title: string; children?: ReactNode }) {
+  return <div className="audit-panel-heading"><h2><Icon name={icon} />{title}</h2>
+    {children ?? <StatusMarker state="not_configured" compact />}</div>
 }

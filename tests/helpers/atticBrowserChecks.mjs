@@ -129,8 +129,9 @@ export async function runAtticBrowserChecks({ evaluate, wait, click, send, navig
     await viewport(width, height)
     for (const collapsed of [false, true]) {
       if (await evaluate(`document.querySelector('.audit-shell').dataset.sidebarCollapsed!=='${collapsed}'`)) await click('.audit-sidebar-toggle')
+      await evaluate(`import('/tests/helpers/subsectionChecks.browser.mjs').then(m=>m.checkSubsectionAccess())`)
       const state = await evaluate(`(() => {const panel=document.querySelector('.audit-info-body');
-        const tabs=[...document.querySelectorAll('.audit-subsection-strip [role="tab"]')];
+        const tabs=[...document.querySelectorAll('.audit-subsection-strip [role="tab"][aria-selected="true"]')];
         return { documentOverflow: document.documentElement.scrollWidth>innerWidth||document.documentElement.scrollHeight>innerHeight,
           panelOverflow:panel.scrollWidth>panel.clientWidth+1,
           tabsVisible:tabs.every(e=>{const r=e.getBoundingClientRect();return r.width>=44&&r.height>=44&&r.right<=innerWidth&&r.bottom<=innerHeight})};})()`)
@@ -165,6 +166,7 @@ export async function runAtticBrowserChecks({ evaluate, wait, click, send, navig
   await wait(`document.querySelector('.audit-attic-category-header')!==null`)
   assert.equal(await evaluate(`document.querySelector('.audit-attic-category-header').textContent.includes('From Home Layout')`), false)
   assert.equal((await call('atticRecord', 'phase7a-browser-b')).job.envelope.ceilings.length, 0)
+  await reveal('.audit-attic-category .audit-attic-add')
   await click('.audit-attic-category .audit-attic-add'); await modal()
   await evaluate(`(() => {const e=document.querySelector('.audit-attic-association select');e.value='phase7a-browser-b-attic-1';e.dispatchEvent(new Event('change',{bubbles:true}))})()`)
   await click('.audit-attic-modal-footer .audit-button:not(.audit-button-secondary)')

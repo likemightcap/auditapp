@@ -59,8 +59,8 @@ async function viewport(width, height) {
 }
 async function tab(name) {
   await evaluate(`Array.from(document.querySelectorAll('[role=tab]'))
-    .find(item=>item.textContent?.trim()===${JSON.stringify(name)})?.click()`)
-  await waitFor(`document.querySelector('[role=tab][aria-selected=true]')?.textContent?.trim()===${JSON.stringify(name)}`)
+    .find(item=>item.querySelector(':scope > span')?.textContent?.trim()===${JSON.stringify(name)})?.click()`)
+  await waitFor(`document.querySelector('[role=tab][aria-selected=true] > span')?.textContent?.trim()===${JSON.stringify(name)}`)
 }
 async function add(label) {
   const found = await evaluate(`(() => {

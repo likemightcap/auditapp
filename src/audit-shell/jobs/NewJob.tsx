@@ -4,6 +4,7 @@ import type { AuditRepository } from '../../repositories/AuditRepository'
 import { workspaceHref, parseAuditRoute } from '../routes'
 import { buildNewJob, emptyNewJob, storageMessage, validateNewJob } from './jobDetails'
 import type { NewJobErrors, NewJobValues } from './jobDetails'
+import { Icon } from '../Icon'
 
 const fields: readonly { key: keyof NewJobValues; label: string; autoComplete: string; required?: boolean; type?: 'date' }[] = [
   { key: 'customerName', label: 'Customer name', autoComplete: 'name', required: true },
@@ -95,8 +96,11 @@ export function NewJob({ repository, hidden, onCreated, onSaveState }: {
       {failure && <div className="audit-save-error" role="alert" tabIndex={-1} ref={failureNotice}>
         <strong>Job was not saved.</strong><p>{failure}</p><p>Your entries are still here. Retry with Create Job.</p>
       </div>}
-      <div className="audit-new-fields">
-        {fields.map(({ key, label, autoComplete, required, type }) => <div className={`audit-field audit-field-${key}`} key={key}>
+      {[{ title: 'Customer and visit', icon: 'users' as const, fields: fields.slice(0, 2) },
+        { title: 'Property address', icon: 'home' as const, fields: fields.slice(2) }].map(group =>
+        <fieldset className="audit-new-group" key={group.title}><legend><Icon name={group.icon} />{group.title}</legend>
+        <div className="audit-new-fields">
+        {group.fields.map(({ key, label, autoComplete, required, type }) => <div className={`audit-field audit-field-${key}`} key={key}>
           <label htmlFor={`new-job-${key}`}>{label} <span>{required ? '(required)' : '(optional)'}</span></label>
           <input id={`new-job-${key}`} name={key} type={type ?? 'text'} autoComplete={autoComplete}
             value={values[key]} required={required} disabled={saving}
@@ -107,7 +111,7 @@ export function NewJob({ repository, hidden, onCreated, onSaveState }: {
             }} />
           {errors[key] && <p id={`new-job-${key}-error`} className="audit-field-error">{errors[key]}</p>}
         </div>)}
-      </div>
+        </div></fieldset>)}
     </div>
     <div className="audit-form-actions">
       <p role="status">{saving ? 'Saving locally...' : 'Local browser storage only'}</p>

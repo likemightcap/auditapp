@@ -9,12 +9,13 @@ import { evaluateCompletion } from '../src/domain/validation/completion.ts'
 import { presentWorkflowProgress } from '../src/audit-shell/progress.ts'
 import { readWorkspacePreference, rememberWorkspace, workspacePreferenceKey } from '../src/audit-shell/workspacePreference.ts'
 
-let server, components, WorkflowNavigation, WorkflowFooter
+let server, components, WorkflowNavigation, WorkflowFooter, SubsectionNavigation
 test.before(async () => {
   server = await createServer({ configFile: false, plugins: [react()],
     optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false, watch: null } })
   components = await server.ssrLoadModule('/src/audit-shell/DesignSystem.tsx')
   ;({ WorkflowNavigation, WorkflowFooter } = await server.ssrLoadModule('/src/audit-shell/WorkflowNavigation.tsx'))
+  ;({ SubsectionNavigation } = await server.ssrLoadModule('/src/audit-shell/SubsectionNavigation.tsx'))
 })
 test.after(async () => { await server?.close() })
 const render = (component, props) => renderToStaticMarkup(createElement(component, props))
@@ -75,6 +76,22 @@ test('workflow has seven freely reachable stable routes and clear future placeho
   assert.match(start, /Step 1 of 7/); assert.match(start, /disabled/); assert.match(start, /Next: Building/)
   assert.match(end, /Step 7 of 7/); assert.match(end, /End of workflow/)
 })
+test('shared subsection arrows disable at the boundaries and control the module panel', () => {
+  const items = [
+    { id: 'first', navLabel: 'First', icon: 'job' },
+    { id: 'middle', navLabel: 'Middle', icon: 'home' },
+    { id: 'last', navLabel: 'Last', icon: 'notebook' },
+  ]
+  for (const [index, item] of items.entries()) {
+    const html = render(SubsectionNavigation, { items, selected: item.id, onSelect() {}, panelId: 'module-panel' })
+    for (const [direction, disabled] of [['Previous', index === 0], ['Next', index === items.length - 1]]) {
+      const button = html.match(new RegExp(`<button[^>]*aria-label="${direction} subsection"[^>]*>`))?.[0]
+      assert.ok(button)
+      assert.match(button, /aria-controls="module-panel"/)
+      assert.equal(/\bdisabled=""/.test(button), disabled)
+    }
+  }
+})
 test('workspace preference retains independent subsection IDs and never stores audit observations', () => {
   const values = new Map()
   const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) }
@@ -84,6 +101,34 @@ test('workspace preference retains independent subsection IDs and never stores a
   rememberWorkspace(storage, b, 'hvac-dhw', { 'hvac-dhw': 'water' })
   assert.deepEqual(readWorkspacePreference(storage, a), {
     section: 'envelope', subsections: { job: 'property', building: 'foundation', envelope: 'floors' },
+  })
+  test('contextual navigation defaults to one shared accessible component, retaining subsection IDs and status labels', () => {
+    const items = [
+      { id: 'customer', navLabel: 'Customer', icon: 'users' },
+      { id: 'notes', navLabel: 'Notes', icon: 'notebook', status: 'attention' },
+    ]
+    const html = render(SubsectionNavigation, { items, selected: 'notes', onSelect() {}, panelId: 'job-panel' })
+    assert.match(html, /audit-contextual-navigation/)
+    assert.doesNotMatch(html, /is-stacked|<select/)
+    assert.equal((html.match(/role="tab"/g) ?? []).length, 2)
+    assert.equal((html.match(/tabindex="0"/g) ?? []).length, 1)
+    assert.match(html, /id="job-panel-tab-notes"[^>]*data-subsection="notes"[^>]*aria-selected="true"/)
+    assert.match(html, /aria-controls="job-panel"/)
+    assert.match(html, /Progress not configured/)
+    assert.match(html, /Attention required/)
+    assert.throws(() => render(SubsectionNavigation, { items, selected: 'unknown', onSelect() {}, panelId: 'job-panel' }), /Unknown subsection/)
+  })
+  test('workflow geometry has one link per shape and preserves real configured completion states', () => {
+    const progress = presentWorkflowProgress(null)
+    progress.sections.job = { state: 'complete', percentage: 100 }
+    const html = render(WorkflowNavigation, { jobId: 'demo', section: 'building', progress })
+    assert.equal((html.match(/class="audit-workflow-item"/g) ?? []).length, 7)
+    assert.match(html, /data-state="complete"/)
+    assert.equal((html.match(/aria-current="step"/g) ?? []).length, 1)
+    assert.doesNotMatch(html, /--audit-step-order/)
+    const heading = render(components.PanelHeading, { icon: 'envelope', title: 'Attics & Ceilings' })
+    assert.match(heading, /<h2>/)
+    assert.match(heading, /Progress not configured/)
   })
   assert.equal(readWorkspacePreference(storage, b).section, 'hvac-dhw')
   assert.deepEqual([...values.keys()], [workspacePreferenceKey(a), workspacePreferenceKey(b)])

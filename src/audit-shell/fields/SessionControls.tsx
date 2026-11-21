@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { storageMessage } from '../jobs/jobDetails'
 import { JobSession, type JobSnapshot } from '../job-info/JobSession'
@@ -84,14 +83,13 @@ export function SessionMessages({ session, snapshot, module }: {
   </>
 }
 
-export function SessionSaveBar({ session, snapshot, children }: { session: JobSession; snapshot: JobSnapshot; children?: ReactNode }) {
+export function SessionSaveBar({ session, snapshot }: { session: JobSession; snapshot: JobSnapshot }) {
   const conflict = snapshot.error instanceof AuditRepositoryError && snapshot.error.code === 'conflict'
   return <div className="audit-info-savebar" data-save-state={snapshot.saving ? 'saving' : snapshot.error ? 'error' : Object.keys(snapshot.errors).length ? 'invalid' : snapshot.dirty.length ? 'dirty' : snapshot.saved ? 'saved' : 'loaded'}>
-    <span role="status">{snapshot.saving ? 'Saving...' : snapshot.error ? 'Save failed. Edits retained in this tab.' :
+    {(snapshot.error || snapshot.dirty.length > 0 || Object.keys(snapshot.errors).length > 0) && <span role="status">{snapshot.error ? 'Save failed. Edits retained in this tab.' :
       Object.keys(snapshot.errors).length ? 'Not saved. Correct the highlighted fields.' :
-        snapshot.dirty.length ? 'Unsaved changes. Text saves after leaving the field.' : snapshot.saved ? 'Saved locally.' : 'Local record loaded.'}</span>
-    {children}
+        'Text saves after leaving the field.'}</span>}
     <button className="audit-button" type="button" disabled={snapshot.saving || conflict}
-      onClick={() => { session.leave(); void (snapshot.error ? session.retry() : session.save()) }}>{snapshot.error ? 'Retry save' : 'Save now'}</button>
+      onClick={() => { session.leave(); void (snapshot.error ? session.retry() : session.save()) }}>{snapshot.saving ? 'Saving...' : snapshot.error ? 'Retry save' : 'Save now'}</button>
   </div>
 }

@@ -70,8 +70,11 @@ export function OptionalField<T extends string | Measurement>({ label, value, on
           <option value={value.state}>{stateLabel}</option>}
       </select> : !options && (multiline ? <textarea value={shown} onChange={event => commit(event.target.value)} /> :
         (!presets || exactInput) &&
-        <input type="text" inputMode={unit ? 'decimal' : 'text'} value={shown} placeholder={placeholder}
-          aria-invalid={invalid} onChange={event => commit(event.target.value)} />)}
+        <span className={unit ? 'audit-control-with-unit' : undefined}>
+          <input type="text" inputMode={unit ? 'decimal' : 'text'} value={shown} placeholder={placeholder}
+            aria-invalid={invalid} onChange={event => commit(event.target.value)} />
+          {unit && <span aria-hidden="true">{unit === 'sq_ft' ? 'sq ft' : unit === 'r_value' ? 'R' : unit}</span>}
+        </span>)}
     </label>
     {presets && <div className="audit-ff-choice" role="group" aria-label={`${label} presets`}>
       {presets.map(item => <button key={item.code} type="button" aria-pressed={!exactInput && measurementPreset === item.code}

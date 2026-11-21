@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { ModalHeading } from '../DesignSystem'
+import { Icon } from '../Icon'
+import { useEditingDialog } from '../useEditingDialog'
 import { answered, valueOf } from '../../domain/audit/fields'
 import { catalogs } from '../../domain/options/catalogs'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
@@ -53,14 +56,7 @@ export function FloorModal({ initial, isNew, session, snapshot, mapped, onClose 
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const lock = useRef(false)
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    const prevent = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
-    window.addEventListener('beforeunload', prevent)
-    return () => { window.removeEventListener('beforeunload', prevent); element?.close() }
-  }, [])
+  const dialog = useEditingDialog()
   const change = (mutate: (next: Floor) => void) => setRecord(current => {
     const next = structuredClone(current); mutate(next); return next
   })
@@ -88,11 +84,12 @@ export function FloorModal({ initial, isNew, session, snapshot, mapped, onClose 
     item.id !== record.id && valueOf(item.type) === 'over_garage')
     .reduce((sum, item) => sum + (measuredValue(item.area) ?? 0), 0) ?? 0
   const remaining = mapped === null ? null : Math.max(0, mapped - elsewhere)
-  return <dialog ref={dialog} className="audit-attic-modal audit-ff-modal" aria-labelledby="audit-ff-floor-title"
+  return <dialog ref={dialog} className="audit-attic-modal audit-ff-modal audit-design-modal" aria-labelledby="audit-ff-floor-title"
     onCancel={event => { if (saving) event.preventDefault(); else onClose() }}>
-    <header className="audit-attic-modal-header"><h2 id="audit-ff-floor-title">{floorTitle(record)}</h2>
+    <header className="audit-attic-modal-header"><ModalHeading id="audit-ff-floor-title" icon="layout"
+      title={floorTitle(record)} subtitle="Floor assembly and insulation" />
       <button type="button" className="audit-attic-modal-close" disabled={saving} aria-label="Close without saving"
-        onClick={onClose}>×</button></header>
+        onClick={onClose}><Icon name="close" /></button></header>
     <div className="audit-attic-modal-body">
       <OptionalField label="Assembly type" value={record.type} options={catalogs.floorTypes}
         onChange={field => change(item => { item.type = field })} />

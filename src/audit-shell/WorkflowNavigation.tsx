@@ -2,21 +2,19 @@ import { Icon } from './Icon'
 import { AuditProgress, StatusMarker } from './DesignSystem'
 import { auditSections, workspaceHref, type SectionId } from './routes'
 import type { WorkflowProgress } from './progress'
-import type { CSSProperties } from 'react'
 
 export function WorkflowNavigation({ jobId, section, progress }: {
   jobId: string; section: SectionId; progress: WorkflowProgress
 }) {
   return <nav className="audit-workflow" aria-label="Audit workflow">
-    {auditSections.map((item, index) => <a key={item.id} href={workspaceHref(jobId, item.id)}
-      style={{ '--audit-step-order': auditSections.length - index } as CSSProperties}
+    {auditSections.map(item => <div className="audit-workflow-item" key={item.id}><a href={workspaceHref(jobId, item.id)}
       className="audit-workflow-step" aria-current={section === item.id ? 'step' : undefined}
       data-state={progress.sections[item.id].state}
       title={item.id === 'testing' || item.id === 'review' ? `${item.title}: planned workspace, not implemented` : item.title}>
       <Icon name={item.id} /><span>{item.id === 'review' ? 'Review' : item.title}</span>
       <StatusMarker state={progress.sections[item.id].state} compact />
       {(item.id === 'testing' || item.id === 'review') && <span className="audit-sr-only">Planned workspace</span>}
-    </a>)}
+    </a></div>)}
   </nav>
 }
 

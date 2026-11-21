@@ -10,8 +10,10 @@ The [Phase 8B design system](./phase-8b-design-system.md) extends this permanent
 contract with the approved reference direction: navy application rail, canonical
 property overview, seven-step chevron workflow, cool layered surfaces, royal-blue
 selected controls, gold progress accents and the stationary bottom-left Layout
-dock. Only the shell, Building prototype and representative HVAC equipment modal
-have been rolled out; Stage C requires visual approval.
+dock. The approved A/B checkpoint is extended by the
+[Stage C rollout](./phase-8b-stage-c.md): shared contextual workspaces across
+Job, Building, Envelope and HVAC + DHW, unified major editing dialogs, and
+consistent standalone job screens and placeholder/recovery states.
 
 The integrated workflow replaces the separate dashboard stop. Opening a job
 restores its last section/subsection or Job, without changing stable routes or
@@ -96,7 +98,7 @@ desktop viewport emulation alone does not prove device behavior.
   compatibility with the [Phase 5B checks](./phase-5b-job-layout.md), not the
   pre-integration JavaScript hash.
 
-Apply this contract to Recent Jobs, New Job, Job Dashboard, Job, Building,
+Apply this contract to Recent Jobs, New Job, legacy dashboard redirects, Job, Building,
 Envelope, HVAC + DHW, Testing, Layout placeholders, Review Audit, and all later
 forms/workflows. No feature phase can relax it silently.
 
@@ -113,14 +115,17 @@ competing icon library, emoji, or dependencies just for cosmetic consistency.
 Never change or borrow implementation from the protected map.
 
 All subsection destinations must remain available in stationary navigation.
-For the Phase 8B Building prototype, landscape uses a contextual card with
+Across the connected modules, landscape uses a shared contextual card with
 icon-and-label rows; its list may scroll internally only when height demands it.
-Portrait uses a compact wrapping grid. Keyboard-height views use a compact grid
-and move Save now into the top bar, preserving usable form space.
-Modules awaiting Stage C retain their existing stationary, wrapping grids.
+The explicit Save now/retry area occupies a separate grid row below the list,
+never overlapping its last item. Portrait uses a compact wrapping grid.
+Keyboard-height views use a four-column wrapping grid and move Save now into
+the top bar, preserving usable form space. Eight Job subsections remain available.
 Do not introduce a horizontally scrolling strip or arrows that hide tabs.
-Optional Previous/Next actions in a module footer may supplement, never replace,
-the always-visible tab grid.
+Shared Previous/Next arrows supplement the contextual tabs in modules with
+multiple subsections. They stop at the first and last subsection and use the
+same selection and save behavior as the tabs. At keyboard height they move
+beside the tabs. The global workflow footer still moves between primary modules.
 Use compact icons beside or above short labels and adapt the column count at narrower
 widths. Neither the tab grid nor the document may scroll sideways.
 

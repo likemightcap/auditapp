@@ -2,10 +2,13 @@
 
 ## Scope and checkpoint
 
-Stages A and B only. The outstanding Phase 8 mechanical implementation was
-validated and checkpointed as `c2d9d41` before this work. Phase 8B remains
-uncommitted for visual review. Stage C, diagnostics, submission, integrations,
-template management, and the map editor redesign are not authorized or included.
+This document records the Stages A/B checkpoint. The outstanding Phase 8
+mechanical implementation was validated and checkpointed as `c2d9d41` before
+this work. The approved Stages A/B were subsequently checkpointed in `77baade`.
+The now-authorized application-wide rollout is documented separately in the
+[Stage C report](./phase-8b-stage-c.md); its changes remain uncommitted for review.
+Diagnostics, submission, live integrations, template management and map editor
+redesign remain outside scope. Descriptions below reflect the A/B checkpoint.
 
 All five supplied references informed this implementation, with the Building
 landscape composition as the shell reference. No device chrome, stock property
@@ -173,8 +176,8 @@ Final Stage A/B verification:
   820x1180 and 768x1024, Building with the expanded rail, and the HVAC equipment
   modal in landscape and portrait.
 
-Phase 8 was checkpointed in `c2d9d41` before implementation. Phase 8B remains
-uncommitted. Stage C has not started and requires visual approval.
+Phase 8 was checkpointed in `c2d9d41` before implementation. Stages A/B were
+reviewed, revalidated and committed as `77baade` before beginning Stage C.
 
 Commands:
 

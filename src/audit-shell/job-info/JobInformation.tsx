@@ -4,6 +4,7 @@ import { JobSession, type JobSnapshot } from './JobSession'
 import { contactFor, jobFields, jobFieldPresentation, namedContact, sections } from './fields'
 import { FieldEditor, SessionMessages, SessionSaveBar } from '../fields/SessionControls'
 import { SubsectionNavigation } from '../SubsectionNavigation'
+import { PanelHeading } from '../DesignSystem'
 import './job-information.css'
 
 export function JobInformation({ session, snapshot }: { session: JobSession; snapshot: JobSnapshot }) {
@@ -26,13 +27,13 @@ export function JobInformation({ session, snapshot }: { session: JobSession; sna
   const extraContacts = base.customer.contacts.filter(({ id }) => !mappedContacts.has(id))
   const sourceCaptions = [...new Set(jobFields.filter((field) => field.section === section.id)
     .map((field) => jobFieldPresentation(base, field, snapshot.ownership).caption).filter(Boolean))]
-  return <section className="audit-job-information" aria-label="Job information editor" data-job-id={session.id}>
+  return <section className="audit-job-information audit-contextual-workspace" aria-label="Job information editor" data-job-id={session.id}>
     <SubsectionNavigation items={sections} selected={section.id} panelId="audit-job-subsection"
       onSelect={(id) => selectSection(sections.findIndex((item) => item.id === id))} />
     <div ref={body} id="audit-job-subsection" className="audit-info-body audit-scroll-region" role="tabpanel"
       aria-labelledby={`audit-job-subsection-tab-${section.id}`} tabIndex={0}>
       <SessionMessages session={session} snapshot={snapshot} module="job" />
-      <h2>{section.label}</h2>
+      <PanelHeading icon={section.icon} title={section.label} />
       {sourceCaptions.length > 0 && <aside className="audit-source-summary" aria-label="Field sources">
         {sourceCaptions.map((caption) => <p key={caption}>{caption}</p>)}
         <p>Shaded values are read-only. Other fields remain editable.</p>

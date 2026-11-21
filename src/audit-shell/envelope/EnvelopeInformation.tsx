@@ -6,6 +6,9 @@ import type { AtticCategory, MeasurementSettingsInput, ObjectReference } from '.
 import { measureSelectedMapArea } from '../../measurements/MapDataAdapter'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { SubsectionNavigation } from '../SubsectionNavigation'
+import { ModalHeading, PanelHeading } from '../DesignSystem'
+import { Icon } from '../Icon'
+import { useEditingDialog } from '../useEditingDialog'
 import { useSubsectionPreference } from '../useSubsectionPreference'
 import { LayoutSourceNote } from '../fields/LayoutSourceNote'
 import { formatMeasurement } from '../fields/measurementFormatting'
@@ -46,7 +49,7 @@ function AreaEditor({ category, session, snapshot, onClose }: {
   const [touched, setTouched] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [conflict, setConflict] = useState(false)
-  const dialog = useRef<HTMLDialogElement>(null)
+  const dialog = useEditingDialog()
   const mapValue = result.mapCalculated?.status === 'valid' ? result.mapCalculated.value : null
   const persist = async (reset: boolean) => {
     if (savingLock.current) return
@@ -68,12 +71,13 @@ function AreaEditor({ category, session, snapshot, onClose }: {
       setError(cause instanceof Error ? cause.message : 'Area could not be saved. Your entry remains here.')
     } finally { savingLock.current = false; setSaving(false) }
   }
-  return <dialog ref={element => { dialog.current = element; if (element && !element.open) element.showModal() }}
+  return <dialog ref={dialog}
     className="audit-attic-modal audit-attic-area-modal" aria-labelledby="audit-attic-area-title"
     onCancel={event => { if (saving) event.preventDefault(); else onClose() }}>
-    <header className="audit-attic-modal-header"><h2 id="audit-attic-area-title">{category} effective area</h2>
+    <header className="audit-attic-modal-header"><ModalHeading id="audit-attic-area-title" icon="layout"
+      title={`${category} effective area`} subtitle="Measured area and manual override" />
       <button type="button" className="audit-attic-modal-close" aria-label="Close without saving"
-        disabled={saving} onClick={onClose}>×</button></header>
+        disabled={saving} onClick={onClose}><Icon name="close" /></button></header>
     <div className="audit-attic-modal-body">
       <label className="audit-attic-association">Area (sq ft)
         <input type="text" inputMode="decimal" value={input} disabled={status !== 'value'}
@@ -215,15 +219,16 @@ function AtticWorkspace({ session, snapshot }: { session: AtticSession; snapshot
 export function EnvelopeInformation({ session, snapshot }: { session: AtticSession; snapshot: AtticSnapshot }) {
   const preference = useSubsectionPreference<Subsection>(session.id, 'envelope', sections, 'attics')
   const section = preference.selected
+  const selected = sections.find(item => item.id === section)!
   const body = useRef<HTMLDivElement>(null)
   const [reviewError, setReviewError] = useState<string | null>(null)
-  return <section className="audit-job-information audit-envelope-information" aria-label="Envelope information editor">
+  return <section className="audit-job-information audit-contextual-workspace audit-envelope-information" aria-label="Envelope information editor">
     <SubsectionNavigation items={sections} selected={section} panelId="audit-envelope-subsection"
       label="Envelope subsections" onSelect={id => { preference.select(id); body.current?.scrollTo({ top: 0, behavior: 'instant' }) }} />
     <div className="audit-info-body audit-scroll-region" ref={body} id="audit-envelope-subsection" role="tabpanel"
       aria-labelledby={`audit-envelope-subsection-tab-${section}`} tabIndex={0}>
       {preference.error && <p role="alert">{preference.error}</p>}
-      <h2>{sections.find(item => item.id === section)?.navLabel}</h2>
+      <PanelHeading icon={selected.icon} title={selected.navLabel} />
       {snapshot.status === 'loading' && <p role="status">Loading attic observations and saved Layout...</p>}
       {snapshot.readError !== null && <div className="audit-storage-notice" role="alert">
         <p>Attic measurements could not be read. Existing edits remain in this tab.</p>
@@ -253,12 +258,12 @@ export function EnvelopeInformation({ session, snapshot }: { session: AtticSessi
     </div>
     <div className="audit-info-savebar" data-save-state={snapshot.saving ? 'saving' : snapshot.error ? 'error' :
       Object.keys(snapshot.errors).length ? 'invalid' : snapshot.dirty ? 'dirty' : snapshot.saved ? 'saved' : 'loaded'}>
-      <span role="status">{snapshot.saving ? 'Saving attic observations...' : snapshot.error ? 'Save failed. Edits retained.' :
+      {(snapshot.error || snapshot.dirty || Object.keys(snapshot.errors).length > 0) && <span role="status">{snapshot.error ? 'Save failed. Edits retained.' :
         Object.keys(snapshot.errors).length ? 'Correct attic entries before saving.' :
-          snapshot.dirty ? 'Unsaved edits. Text saves after leaving the field.' : snapshot.saved ? 'Saved locally.' : 'Local record loaded.'}</span>
+          'Text saves after leaving the field.'}</span>}
       <button type="button" className="audit-button" disabled={snapshot.saving} onClick={() => {
         void session.flush().catch(error => setReviewError(error instanceof Error ? error.message : 'Unable to save attic entries.'))
-      }}>Save now</button>
+      }}>{snapshot.saving ? 'Saving...' : snapshot.error ? 'Retry save' : 'Save now'}</button>
     </div>
   </section>
 }

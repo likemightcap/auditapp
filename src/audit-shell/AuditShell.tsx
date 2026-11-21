@@ -21,7 +21,7 @@ import { useAtticSession } from './envelope/useAtticSession'
 import { MechanicalInformation } from './mechanical/MechanicalInformation'
 import type { FieldOwnershipResolver } from '../domain/audit/fieldOwnership'
 import { mapHref, parseLayoutReturn, RETURN_KEY } from '../layout/navigation'
-import { PhotoAction } from './DesignSystem'
+import { PhotoActions } from './DesignSystem'
 import { presentWorkflowProgress } from './progress'
 import { WorkflowFooter, WorkflowNavigation } from './WorkflowNavigation'
 import { readWorkspacePreference, rememberWorkspace } from './workspacePreference'
@@ -368,7 +368,7 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Audit
           {route.page === 'recent' && <a className="audit-button" href="#/new"><Icon name="plus" />New Job</a>}
           {route.page === 'new' && <a className="audit-button audit-button-secondary" href="#/">Recent Jobs</a>}
           {route.page === 'section' && <div className="audit-section-actions">
-            <PhotoAction scope={title} />
+            <PhotoActions scope={title} />
             <a className="audit-button audit-button-secondary" href={workspaceHref(jobId, 'job')}
               title="Open existing Job notes" onClick={() => session?.selectSection('notes')}>
               <Icon name="notebook" /><span>Add Note</span></a>

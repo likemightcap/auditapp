@@ -2,16 +2,18 @@ import { createAuditJob } from '../../src/domain/audit/model'
 import { answered } from '../../src/domain/audit/fields'
 import { IndexedDbAuditRepository } from '../../src/repositories/IndexedDbAuditRepository'
 import { newHvac } from '../../src/audit-shell/mechanical/mechanicalModel'
+import { createAtticAssembly } from '../../src/audit-shell/envelope/atticModel'
 import type { Project } from '../../src/types'
 
 export const designJobId = 'phase8b-design-prototype'
-export async function seedDesignPrototype() {
+export const rolloutJobId = 'phase8b-rollout-prototype'
+export async function seedDesignPrototype(jobId = designJobId) {
   if (location.origin !== 'http://127.0.0.1:5193') throw new Error('Design fixtures require the isolated preview origin.')
   const repository = new IndexedDbAuditRepository()
   try {
-    if (await repository.get(designJobId)) return designJobId
+    if (await repository.get(jobId)) return jobId
     const job = createAuditJob()
-    job.id = designJobId
+    job.id = jobId
     job.property.addressLine1 = answered('100 Example Street')
     job.property.city = answered('Princeton')
     job.property.state = answered('NJ')
@@ -30,6 +32,11 @@ export async function seedDesignPrototype() {
     system.heating.inputCapacity = answered({ kind: 'exact', value: 60000, unit: 'btu_per_hour' })
     system.heating.outputCapacity = answered({ kind: 'exact', value: 60000, unit: 'btu_per_hour' })
     job.hvacSystems.push(system)
+    const ceiling = createAtticAssembly(job, 'FLAT')
+    ceiling.area = answered({ kind: 'exact', value: 1886, unit: 'sq_ft' })
+    ceiling.insulation[0].material = answered('cellulose')
+    ceiling.insulation[0].thickness = answered({ kind: 'exact', value: 12, unit: 'in' })
+    ceiling.insulation[0].rValue = answered({ kind: 'exact', value: 38, unit: 'r_value' })
     job.notes.general = answered('Development-only Phase 8B visual fixture. Not a real audit.')
     await repository.create(job)
     const project: Project = {
@@ -40,6 +47,11 @@ export async function seedDesignPrototype() {
           metadata: { ceilingType: 'standard', standardHeightFt: 9 } },
       ], wallPoints: [], wallSegments: [] }],
     }
+    if (jobId === rolloutJobId) project.floors.push({
+      id: 'attic', name: 'ATTIC', floorPreset: 'ATTIC', unconditioned: true,
+      entities: [{ id: 'prototype-flat', type: 'rectangle', x: 0, y: 0, width: 46, height: 41,
+        rotation: 0, label: 'FLAT', metadata: {} }], wallPoints: [], wallSegments: [],
+    })
     await repository.saveLayout(job.id, null, project)
     return job.id
   } finally { repository.close() }

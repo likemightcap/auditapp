@@ -3,9 +3,8 @@ import { collectObservations } from '../../domain/validation/applicability'
 import { checkPercentages } from '../../domain/validation/validateAudit'
 import { valueOf } from '../../domain/audit/fields'
 import type { AuditRepository } from '../../repositories/AuditRepository'
-import { Icon } from '../Icon'
 import { SubsectionNavigation } from '../SubsectionNavigation'
-import { StatusMarker } from '../DesignSystem'
+import { PanelHeading } from '../DesignSystem'
 import { FieldEditor, SessionMessages, SessionSaveBar } from '../fields/SessionControls'
 import { jobFields, jobFieldPresentation } from '../job-info/fields'
 import type { JobSession, JobSnapshot } from '../job-info/JobSession'
@@ -29,7 +28,6 @@ export function BuildingInformation({ session, snapshot, repository }: {
   if (!base) throw new Error('Building Information needs a loaded record.')
   const section = buildingSections.find(item => item.id === snapshot.buildingSection)
   if (!section) throw new Error('Unknown Building subsection.')
-  const sectionIndex = buildingSections.indexOf(section)
   const preview = session.preview()
   const draft = preview.job
   const applicability = new Map(collectObservations(draft).map(item => [item.path, item.applicability]))
@@ -63,14 +61,13 @@ export function BuildingInformation({ session, snapshot, repository }: {
     : field.derivedKey ? <DerivedBuildingField key={field.id} field={field} session={session} snapshot={snapshot}
       draft={draft} draftError={preview.errors[field.id]} layout={layout.state} />
       : <FieldEditor key={field.id} field={field} session={session} snapshot={snapshot} />
-  return <section className="audit-job-information audit-building-information" aria-label="Building information editor" data-job-id={session.id}>
+  return <section className="audit-job-information audit-contextual-workspace audit-building-information" aria-label="Building information editor" data-job-id={session.id}>
     <SubsectionNavigation items={buildingSections} selected={section.id} panelId="audit-building-subsection"
       label="Building information subsections" onSelect={select} contextual />
     <div ref={body} id="audit-building-subsection" className="audit-info-body audit-scroll-region" role="tabpanel"
       aria-labelledby={`audit-building-subsection-tab-${section.id}`} tabIndex={0}>
       <SessionMessages session={session} snapshot={snapshot} module="building" />
-      <div className="audit-panel-heading"><h2><Icon name={section.icon} />{section.id === 'general' ? 'General Building Information' : section.label}</h2>
-        <StatusMarker state="not_configured" compact /></div>
+      <PanelHeading icon={section.icon} title={section.id === 'general' ? 'General Building Information' : section.label} />
       {sourceCaptions.length > 0 && <aside className="audit-source-summary" aria-label="Field sources">
         {sourceCaptions.map(caption => <p key={caption}>{caption}</p>)}
         <p>Shaded values are read-only. Other fields remain editable.</p>
@@ -95,13 +92,6 @@ export function BuildingInformation({ session, snapshot, repository }: {
         {household.map(field => <FieldEditor key={field.id} field={field} session={session} snapshot={snapshot} />)}
       </div>
     </div>
-    <SessionSaveBar session={session} snapshot={snapshot}>
-      <nav className="audit-building-pager" aria-label="Building subsection navigation">
-        <button type="button" className="audit-button audit-button-secondary" disabled={sectionIndex === 0}
-          aria-label="Previous Building subsection" onClick={() => select(buildingSections[sectionIndex - 1].id)}><Icon name="previous" /><span>Previous</span></button>
-        <button type="button" className="audit-button audit-button-secondary" disabled={sectionIndex === buildingSections.length - 1}
-          aria-label="Next Building subsection" onClick={() => select(buildingSections[sectionIndex + 1].id)}><span>Next</span><Icon name="next" /></button>
-      </nav>
-    </SessionSaveBar>
+    <SessionSaveBar session={session} snapshot={snapshot} />
   </section>
 }

@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { ModalHeading } from '../DesignSystem'
+import { Icon } from '../Icon'
+import { useEditingDialog } from '../useEditingDialog'
 import { answered, valueOf, type Field, type Measurement } from '../../domain/audit/fields'
 import { insulationSchema, type AuditJob } from '../../domain/audit/model'
 import { catalogSchema, catalogs, type Option } from '../../domain/options/catalogs'
@@ -88,14 +91,7 @@ export function AtticEditorModal({ editor, session, snapshot, onClose, mappedAre
   const [deleting, setDeleting] = useState(false)
   const [allowReuse, setAllowReuse] = useState(false)
   const [manualCoverage, setManualCoverage] = useState(false)
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
-    window.addEventListener('beforeunload', beforeUnload)
-    return () => { window.removeEventListener('beforeunload', beforeUnload); element?.close() }
-  }, [])
+  const dialog = useEditingDialog()
   const ceiling = editor.kind === 'ceiling' ? record as Ceiling : null
   const entrance = editor.kind === 'entrance' ? record as Entrance : null
   const modify = (change: (current: Ceiling) => void) => setRecord(previous => {
@@ -175,12 +171,13 @@ export function AtticEditorModal({ editor, session, snapshot, onClose, mappedAre
           {valueOf(attic.name) || `Attic ${index + 1}`}</option>)}
       </select>
     </label>
-  return <dialog ref={dialog} className="audit-attic-modal" aria-labelledby="audit-attic-modal-title"
+  return <dialog ref={dialog} className="audit-attic-modal audit-design-modal" aria-labelledby="audit-attic-modal-title"
     onCancel={event => { if (saving) event.preventDefault(); else onClose() }}>
-    <header className="audit-attic-modal-header"><h2 id="audit-attic-modal-title">
-      {editor.kind === 'entrance' ? 'Attic entrance' : `${editor.category} insulation area`}
-    </h2><button type="button" className="audit-attic-modal-close" aria-label="Close without saving"
-      disabled={saving} onClick={onClose}>×</button></header>
+    <header className="audit-attic-modal-header"><ModalHeading id="audit-attic-modal-title" icon="envelope"
+      title={editor.kind === 'entrance' ? 'Attic entrance' : `${editor.category} insulation area`}
+      subtitle={editor.kind === 'entrance' ? 'Access and insulation observations' : 'Coverage, framing and insulation'} />
+      <button type="button" className="audit-attic-modal-close" aria-label="Close without saving"
+        disabled={saving} onClick={onClose}><Icon name="close" /></button></header>
     <div className="audit-attic-modal-body">
       {ceiling && category && <>
         <fieldset className="audit-attic-mapped"><legend>Mapped area (optional)</legend>

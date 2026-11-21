@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { ModalHeading } from '../DesignSystem'
+import { Icon } from '../Icon'
+import { useEditingDialog } from '../useEditingDialog'
 import { answered } from '../../domain/audit/fields'
 import { doorSchema, windowSchema, type AuditJob } from '../../domain/audit/model'
 import { identifier } from '../../domain/audit/schema'
@@ -29,15 +32,8 @@ function OpeningEditor({ editor, snapshot, session, close }: {
   const [saving, setSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const lock = useRef(false)
-  const dialog = useRef<HTMLDialogElement>(null)
+  const dialog = useEditingDialog()
   const controls = useEnvelopeFields()
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
-    window.addEventListener('beforeunload', warn)
-    return () => { window.removeEventListener('beforeunload', warn); element?.close() }
-  }, [])
   const change = (mutate: (value: Window | Door) => void) => setRecord(previous => {
     const next = structuredClone(previous); mutate(next); return next
   })
@@ -85,11 +81,12 @@ function OpeningEditor({ editor, snapshot, session, close }: {
   }
   const windowRecord = kind !== 'doors' ? record as Window : null
   const door = kind === 'doors' ? record as Door : null
-  return <dialog ref={dialog} className="audit-attic-modal audit-envelope-compact-modal" aria-labelledby="audit-opening-title"
+  return <dialog ref={dialog} className="audit-attic-modal audit-design-modal" aria-labelledby="audit-opening-title"
     onCancel={event => { if (saving) event.preventDefault(); else close() }}>
-    <header className="audit-attic-modal-header"><h2 id="audit-opening-title">{openingTitle(kind, record)}</h2>
+    <header className="audit-attic-modal-header"><ModalHeading id="audit-opening-title" icon="home"
+      title={openingTitle(kind, record)} subtitle="Opening system and mapped quantities" />
       <button type="button" className="audit-attic-modal-close" aria-label="Close without saving"
-        disabled={saving} onClick={close}>×</button></header>
+        disabled={saving} onClick={close}><Icon name="close" /></button></header>
     <div className="audit-attic-modal-body">
       {windowRecord && <>
         <ChoiceField id="opening-glazing" label="Glazing" value={windowRecord.glazing} controls={controls}

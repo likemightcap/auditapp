@@ -1,7 +1,7 @@
 export type IconName = 'home' | 'recent' | 'plus' | 'dashboard' | 'job' | 'building'
   | 'envelope' | 'hvac-dhw' | 'testing' | 'layout' | 'review' | 'arrow' | 'external' | 'menu' | 'collapse' | 'expand'
   | 'users' | 'household' | 'badge' | 'receipt' | 'message' | 'notebook' | 'previous' | 'next'
-  | 'camera' | 'settings' | 'storage' | 'check' | 'attention' | 'location' | 'close' | 'water-heater'
+  | 'camera' | 'gallery' | 'settings' | 'storage' | 'check' | 'attention' | 'location' | 'close' | 'water-heater'
 
 const paths: Record<IconName, string> = {
   home: 'M3 10 12 3l9 7M5 9v12h14V9M9 21v-8h6v8',
@@ -29,6 +29,7 @@ const paths: Record<IconName, string> = {
   previous: 'm14 6-6 6 6 6',
   next: 'm10 6 6 6-6 6',
   camera: 'M3 6h5l2-3h4l2 3h5v15H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+  gallery: 'M3 4h18v16H3zM3 17l5-5 4 4 4-5 5 6M10 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0',
   settings: 'm9 3-1 3-3 1-2 4 2 2v3l4 3 3-1 3 1 4-3v-3l2-2-2-4-3-1-1-3zM16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
   storage: 'M3 6c0-4 18-4 18 0s-18 4-18 0v12c0 4 18 4 18 0V6M3 12c0 4 18 4 18 0',
   check: 'm5 12 4 4L19 6',

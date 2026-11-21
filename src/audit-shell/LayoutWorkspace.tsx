@@ -16,7 +16,8 @@ export function LayoutWorkspace({ jobId }: { jobId: string }) {
     <div className="audit-layout-limits">
       <h2>{jobId === 'preview' ? 'Choose a saved job first' : 'A separate layout for this job'}</h2>
       <p>Completed map edits save locally in this browser. JSON Save/Load remains available for portable backups.
-        Map measurements do not populate Building or Envelope fields.</p>
+        Supported map measurements appear as source-aware references in Building and Envelope.
+        Manual overrides and assessment observations remain under your control.</p>
     </div>
     <ol className="audit-layout-steps">
       <li><strong>Open this job's layout</strong><span>Your audit edits must save successfully before leaving.</span></li>

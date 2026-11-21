@@ -33,16 +33,17 @@ function renderField(id, value = blank, props = {}) {
   }))
 }
 
-test('subsection navigation renders eight icon tabs with one active tabstop and no step arrows', () => {
+test('subsection navigation renders eight icon tabs with one active tabstop and shared arrows', () => {
   for (const [, selected] of sections.entries()) {
     const html = renderToStaticMarkup(createElement(SubsectionNavigation, { items: sections, selected: selected.id, panelId: 'test-panel', onSelect() {} }))
     assert.equal((html.match(/role="tab"/g) ?? []).length, 8)
     assert.equal((html.match(/aria-selected="true"/g) ?? []).length, 1)
     assert.equal((html.match(/tabindex="0"/g) ?? []).length, 1)
-    assert.equal((html.match(/<svg/g) ?? []).length, 8)
+    assert.equal((html.match(/<svg/g) ?? []).length, 10)
     assert.match(html, /aria-controls="test-panel"/)
     assert.doesNotMatch(html, /<select/)
-    assert.doesNotMatch(html, /Previous subsection|Next subsection|audit-subsection-step/)
+    assert.match(html, /aria-label="Previous subsection"/)
+    assert.match(html, /aria-label="Next subsection"/)
   }
 })
 

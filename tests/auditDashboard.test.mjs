@@ -59,11 +59,12 @@ test('loading, error, missing, and preview contexts never present a loaded job',
   assert.ok(html.includes('No job record is selected.'))
 })
 
-test('Layout uses the guarded job route and explains local saves without claiming measurement transfer', () => {
+test('Layout uses the guarded job route and explains source-aware measurements without replacing overrides', () => {
   const html = render(LayoutWorkspace, { jobId: 'example-job' })
   assert.match(html, /href="#\/jobs\/example-job\/layout"/)
   assert.match(html, /Completed map edits save locally/)
-  assert.match(html, /do not populate Building or Envelope/)
+  assert.match(html, /source-aware references in Building and Envelope/)
+  assert.match(html, /Manual overrides and assessment observations remain under your control/)
   assert.match(html, /Return To Job/)
   assert.doesNotMatch(html, /target="_blank"/)
   assert.doesNotMatch(html, /<iframe|jobId=|postMessage|window\.opener/)
@@ -76,5 +77,5 @@ test('property header leaves Layout to the persistent shell dock and never fabri
   assert.doesNotMatch(html, /Open job layout|Saved locally|aria-valuenow|<img /)
   assert.match(html, /No property photo/)
   assert.match(html, /Progress not configured/)
-  assert.match(html, /photo capture not available yet/)
+  assert.match(html, /<button[^>]*disabled[^>]*aria-label="Take Photos: Job camera capture not available yet"[\s\S]*<button[^>]*disabled[^>]*aria-label="Add Photos: Job photo selection not available yet"/)
 })

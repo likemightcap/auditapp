@@ -42,6 +42,8 @@ export async function runBuildingBrowserChecks({ evaluate, wait, click, send, na
     await evaluate(`document.querySelector('[data-building-choice="active"]').removeAttribute('data-building-choice')`)
   }
   async function tab(id) {
+    await wait(`document.querySelector('[data-subsection="${id}"]')!==null`)
+    await evaluate(`document.querySelector('[data-subsection="${id}"]')?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})`)
     await click(`[data-subsection="${id}"]`)
     await wait(`document.querySelector('[data-subsection="${id}"][aria-selected="true"]')!==null`)
   }
@@ -116,7 +118,7 @@ export async function runBuildingBrowserChecks({ evaluate, wait, click, send, na
   assert.equal((await read()).job.building.conditionedArea.state, 'unanswered')
   await send('Page.reload')
   await wait(`document.querySelector('${areaInput}')?.value==='1600'`)
-  assert.equal(await evaluate(`document.querySelector('${field('/household/occupants')} select').value`), 'preset:4')
+  await wait(`document.querySelector('${field('/household/occupants')} select')?.value==='preset:4'`)
   for (const [id, expected, message] of [
     ['b', '800', 'From Home Layout'], ['none', '', 'No saved layout'],
     ['empty', '', 'No usable conditioned area'], ['zero', '0', 'From Home Layout'], ['invalid', '', 'needs review'],
@@ -160,7 +162,7 @@ export async function runBuildingBrowserChecks({ evaluate, wait, click, send, na
   await segment('/building/garagePresent', 'No'); await saved()
   assert.equal(await evaluate(`document.querySelector('${field('/building/garageArea')}')===null`), true)
   assert.equal((await read()).job.building.garageArea.value.value, 400)
-  await click('.audit-building-pager button:last-child')
+  await click('.audit-subsection-pager [aria-label="Next subsection"]')
   await wait(`document.querySelector('[data-subsection="foundation"][aria-selected="true"]')!==null`)
   for (const [key, value] of Object.entries({ basement: '60', crawlspace: '0', slab: '40', frame_floor: '0', other: '0' })) {
     await enter(`/building/foundation/${key}`, value); await saved()
@@ -175,7 +177,7 @@ export async function runBuildingBrowserChecks({ evaluate, wait, click, send, na
   await wait(`document.querySelector('.return-btn')!==null`)
   await click('.return-btn')
   await wait(`document.querySelector('[data-subsection="foundation"][aria-selected="true"]')!==null`)
-  await click('.audit-building-pager button:last-child')
+  await click('.audit-subsection-pager [aria-label="Next subsection"]')
   await wait(`document.querySelector('[data-subsection="systems"][aria-selected="true"]')!==null`)
   await segment('/building/pool/present', 'Yes')
   await segment('/building/pool/heated', 'Yes')

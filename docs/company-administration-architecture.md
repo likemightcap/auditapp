@@ -224,9 +224,9 @@ Public documentation reviewed for this design on 2026-11-03:
   signature verification, delivery guarantees, supported fields and write
   semantics must be reverified before implementing. No speculative Snugg
   equipment defaults or ambiguous PDF mappings are introduced.
-- **CompanyCam:** [current integration guidance](https://help.companycam.com/en/articles/15949273-building-custom-integrations-with-companycam-s-api),
+- **CompanyCam:** [Integration Documentation](https://help.companycam.com/en/articles/15949273-building-custom-integrations-with-companycam-s-api),
   [developer collection](https://help.companycam.com/en/collections/19730930-developer-api),
-  and [current developer portal](https://developers.companycam.com/).
+  and [Developer Portal](https://developers.companycam.com/).
   The current guidance describes REST Projects/Photos operations, Applications
   separate from Application Keys, permission tiers, and application OAuth 2.0
   for customer-installed marketplace integrations. It explicitly directs new
@@ -242,6 +242,28 @@ Vite environment variables exposed to clients, bundles, or frontend-readable
 configuration. Use least privilege, rotation, revocation, redacted logs, webhook
 replay/idempotency protection, and provider-specific verification. Never assume
 the providers share authentication or synchronization semantics.
+
+### Deferred photo capture and evidence
+
+**Take Photos** will open an in-app device-camera capture workflow.
+**Add Photos** will select existing photos from the device or, when configured,
+the associated CompanyCam project. Both paths should support associations with
+the audit job, primary section, subsection, equipment or assembly record, and
+a future photo checklist requirement when applicable.
+
+When CompanyCam is configured, new photos should upload to the associated
+project and Home Audit should retain the necessary external references, not
+permanently duplicate every image on-device. Offline captures must remain
+locally available while pending and must not be discarded until upload is
+confirmed. When CompanyCam is not configured, a local photo workflow should
+still be available. Use the current CompanyCam API, not its deprecated legacy
+API, when implementation begins.
+
+A comprehensive photo checklist and evidence workflow is deferred. It may
+connect company-created audit templates, required observations, and overall
+audit completion; this refinement does not design the checklist or implement
+capture, selection, storage, synchronization, API requests, credentials,
+authentication, uploads, or webhooks.
 
 ## Current schema review and migration approach
 

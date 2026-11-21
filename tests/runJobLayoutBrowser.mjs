@@ -186,9 +186,10 @@ try {
       if (width > 600 && await evaluate(`document.querySelector('.audit-shell').dataset.sidebarCollapsed !== '${collapsed}'`)) {
         await click('.audit-sidebar-toggle'); await delay(160)
       }
+      await evaluate(`import('/tests/helpers/subsectionChecks.browser.mjs').then(m=>m.checkSubsectionAccess())`)
       const state = await evaluate(`(() => {
         const panel=document.querySelector('.audit-info-body').getBoundingClientRect();
-        const tabs=[...document.querySelectorAll('[role="tab"]')].map(e=>e.getBoundingClientRect());
+        const tabs=[...document.querySelectorAll('[role="tab"][aria-selected="true"]')].map(e=>e.getBoundingClientRect());
         const shortcut=document.querySelector('[aria-label="Open job layout"]').getBoundingClientRect();
         return {size:[innerWidth,innerHeight], panelHeight:panel.height,
           tabsVisible:tabs.every(r=>r.x>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight&&r.height>=44),

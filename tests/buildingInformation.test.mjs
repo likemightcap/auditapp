@@ -68,8 +68,8 @@ test('four Building subsections reuse icon tabs, canonical fields and separate p
     assert.equal((html.match(/role="tab"/g) ?? []).length, 4)
     assert.equal((html.match(/aria-selected="true"/g) ?? []).length, 1)
     assert.match(html, /Building information subsections/)
-    assert.match(html, /Building subsection navigation/)
-    assert.match(html, /Previous/); assert.match(html, /Next/)
+    assert.match(html, /Building information subsections: previous and next/)
+    assert.match(html, /Previous subsection/); assert.match(html, /Next subsection/)
     assert.doesNotMatch(html, /audit-subsection-step/)
   }
 })

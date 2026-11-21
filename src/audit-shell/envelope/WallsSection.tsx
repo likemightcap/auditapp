@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { ModalHeading } from '../DesignSystem'
+import { Icon } from '../Icon'
+import { useEditingDialog } from '../useEditingDialog'
 import { valueOf } from '../../domain/audit/fields'
 import { insulationSchema, wallSchema, type AuditJob } from '../../domain/audit/model'
 import { identifier } from '../../domain/audit/schema'
@@ -25,15 +28,8 @@ function WallEditor({ initial, snapshot, session, close }: {
   const [saving, setSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const lock = useRef(false)
-  const dialog = useRef<HTMLDialogElement>(null)
+  const dialog = useEditingDialog()
   const controls = useEnvelopeFields()
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
-    window.addEventListener('beforeunload', warn)
-    return () => { window.removeEventListener('beforeunload', warn); element?.close() }
-  }, [])
   const update = (mutate: (next: Wall) => void) => setWall(previous => {
     const next = structuredClone(previous); mutate(next); return next
   })
@@ -99,12 +95,13 @@ function WallEditor({ initial, snapshot, session, close }: {
   })
   const total = fieldArea(wall.area)
   const sum = assigned.reduce<number>((value, area) => value + (area ?? 0), 0)
-  return <dialog ref={dialog} className="audit-attic-modal" aria-labelledby="audit-wall-modal-title"
+  return <dialog ref={dialog} className="audit-attic-modal audit-design-modal" aria-labelledby="audit-wall-modal-title"
     onCancel={event => { if (saving) event.preventDefault(); else close() }}>
-    <header className="audit-attic-modal-header"><h2 id="audit-wall-modal-title">
-      {valueOf(wall.system) ? `${fieldText(wall.system, catalogs.wallSystems)} Wall` : 'Wall system'}</h2>
+    <header className="audit-attic-modal-header"><ModalHeading id="audit-wall-modal-title" icon="building"
+      title={valueOf(wall.system) ? `${fieldText(wall.system, catalogs.wallSystems)} Wall` : 'Wall system'}
+      subtitle="Construction, coverage and insulation" />
       <button type="button" className="audit-attic-modal-close" aria-label="Close without saving"
-        disabled={saving} onClick={close}>×</button></header>
+        disabled={saving} onClick={close}><Icon name="close" /></button></header>
     <div className="audit-attic-modal-body">
       <ChoiceField id="wall-type" label="Wall type" value={wall.system} controls={controls}
         options={catalogs.wallSystems} update={field => update(next => { next.system = field })} />

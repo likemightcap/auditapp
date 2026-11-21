@@ -14,7 +14,7 @@ Run all map and audit tests with `npm test`, and the audit-only strict TypeScrip
 checks with `npm run test:audit:types`. IndexedDB tests use a development-only
 `fake-indexeddb` dependency and share contract cases with native browser tests.
 
-## Audit application preview (Phase 8B, Stages A and B)
+## Audit application preview (Phase 8B, Stage C)
 
 Run `npm run dev`, then open **`/audit.html`** on the displayed local URL.
 The original map stays at **`/`** (or `/index.html`).
@@ -24,11 +24,16 @@ Legacy dashboard URLs redirect without changing job IDs. A persistent property
 header and seven-step chevron workflow replace the dashboard detour. Recent Jobs
 and New Job retain their full-width workspaces. The dark application-level rail
 defaults to 68px and remembers explicit expanded/collapsed preferences.
-The Building prototype has contextual landscape navigation, compact portrait
-tabs, refined controls, and a fixed Layout/workflow footer. The HVAC equipment
-editor demonstrates the near-fullscreen modal standard. Other module-specific
-visual rollouts remain **Stage C, awaiting approval**.
+Job, Building, Envelope, and HVAC + DHW share contextual landscape navigation,
+compact portrait tabs, refined controls, and a fixed Layout/workflow footer.
+Major assessment editors share the near-fullscreen native dialog standard.
+My Jobs, New Job, and the existing Layout/Testing/Review workspaces use the same
+visual foundation. Testing and Review remain placeholders, not new functionality.
+Stages A/B were approved and checkpointed in `77baade`; **Stage C is uncommitted
+for visual review**. Phase 9 has not started.
 See [Phase 8B design contracts, scope, file inventory, and verification](./docs/phase-8b-design-system.md).
+See the [Stage C rollout report and verification](./docs/phase-8b-stage-c.md)
+for the application-wide changes and file inventory.
 JOB now opens an editable customer/property workspace with eight compact
 subsections, normal text inputs, inline Unknown choices, local autosave, validation, and reviewed
 revision-conflict recovery. Successfully saved edits update the same canonical

@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { answered, valueOf, type Field, type Measurement } from '../../domain/audit/fields'
 import { hvacSchema, improvementSchema, type DistributionSystem, type HvacSystem, type WaterHeater } from '../../domain/audit/model'
 import { catalogs, ductLeakageAssumptions } from '../../domain/options/catalogs'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { SubsectionNavigation } from '../SubsectionNavigation'
-import { ModalHeading } from '../DesignSystem'
+import { ModalHeading, PanelHeading } from '../DesignSystem'
 import { Icon } from '../Icon'
 import { useSubsectionPreference } from '../useSubsectionPreference'
+import { useEditingDialog } from '../useEditingDialog'
 import { formatMeasurement } from '../fields/measurementFormatting'
 import { OptionalField, InsulationLayers } from '../envelope/FloorFoundationFields'
 import type { AtticSession, AtticSnapshot } from '../envelope/AtticSession'
@@ -22,7 +23,7 @@ const sections = [
   { id: 'heating', navLabel: 'Heating', icon: 'hvac-dhw' },
   { id: 'cooling', navLabel: 'Cooling', icon: 'hvac-dhw' },
   { id: 'distribution', navLabel: 'Distribution', icon: 'layout' },
-  { id: 'water', navLabel: 'Water Heating', icon: 'home' },
+  { id: 'water', navLabel: 'Water Heating', icon: 'water-heater' },
 ] as const
 type Editor = { kind: 'hvac'; mode: 'heating' | 'cooling'; record: HvacSystem; isNew: boolean } |
   { kind: 'distribution'; record: DistributionSystem; isNew: boolean } |
@@ -67,9 +68,11 @@ function Numeric({ label, value, unit, presets, scalar, onChange, onInvalid }: {
   const preset = presets?.some(item => item === current)
   return <div className="audit-attic-association">
     <label>{label}{unit && !label.toLowerCase().includes(unit.toLowerCase()) && ` (${unit})`}
-      {(!presets || custom || current !== undefined && !preset) && <input type="text" inputMode="decimal"
-        value={shown} aria-invalid={invalid}
-        onChange={event => enter(event.target.value)} />}
+      {(!presets || custom || current !== undefined && !preset) && <span className={unit ? 'audit-control-with-unit' : undefined}>
+        <input type="text" inputMode="decimal" value={shown} aria-invalid={invalid}
+          onChange={event => enter(event.target.value)} />
+        {unit && <span aria-hidden="true">{unit}</span>}
+      </span>}
     </label>
     {presets && <div className="audit-ff-choice" role="group" aria-label={`${label} presets`}>
       {presets.map(number => <button key={number} type="button" aria-pressed={!custom && current === number}
@@ -430,22 +433,7 @@ function MechanicalModal({ editor, session, snapshot, close }: {
   const [saving, setSaving] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const lock = useRef(false)
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const element = dialog.current
-    const previousFocus = document.activeElement
-    element?.showModal()
-    const prevent = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
-    window.addEventListener('beforeunload', prevent)
-    return () => {
-      window.removeEventListener('beforeunload', prevent)
-      element?.close()
-      queueMicrotask(() => {
-        if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true })
-        else document.querySelector<HTMLButtonElement>('.audit-mechanical-heading .audit-attic-add')?.focus({ preventScroll: true })
-      })
-    }
-  }, [])
+  const dialog = useEditingDialog()
   const modify = <T extends Editable>(mutate: (item: T) => void) => setRecord(previous => {
     const next = structuredClone(previous) as T
     mutate(next)
@@ -532,7 +520,7 @@ function MechanicalModal({ editor, session, snapshot, close }: {
   const title = editor.kind === 'hvac' ? equipmentTitle(record as HvacSystem) :
     editor.kind === 'water' ? 'Water heater' : 'Distribution system'
   const proposed = replacement?.proposedEquipment
-  return <dialog ref={dialog} className={`audit-attic-modal audit-mechanical-modal${editor.kind === 'hvac' ? ' audit-design-modal' : ''}`} aria-labelledby="audit-mechanical-modal-title"
+  return <dialog ref={dialog} className="audit-attic-modal audit-mechanical-modal audit-design-modal" aria-labelledby="audit-mechanical-modal-title"
     onCancel={event => { if (saving) event.preventDefault(); else close() }}>
     <header className="audit-attic-modal-header"><ModalHeading id="audit-mechanical-modal-title" title={title}
       icon={editor.kind === 'water' ? 'water-heater' : editor.kind === 'distribution' ? 'layout' : 'hvac-dhw'}
@@ -605,6 +593,7 @@ function MechanicalModal({ editor, session, snapshot, close }: {
 export function MechanicalInformation({ session, snapshot }: { session: AtticSession; snapshot: AtticSnapshot }) {
   const preference = useSubsectionPreference<Mode>(session.id, 'hvac-dhw', sections, 'heating')
   const section = preference.selected
+  const selected = sections.find(item => item.id === section)!
   const [editor, setEditor] = useState<Editor | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -617,24 +606,25 @@ export function MechanicalInformation({ session, snapshot }: { session: AtticSes
     ? { kind: 'hvac', mode: section, record: newHvac(section), isNew: true } :
       section === 'distribution' ? { kind: 'distribution', record: newDistribution(), isNew: true } :
         { kind: 'water', record: newWaterHeater(), isNew: true })
-  return <section className="audit-job-information audit-envelope-information audit-mechanical" aria-label="Mechanical assessment">
+  return <section className="audit-job-information audit-contextual-workspace audit-envelope-information audit-mechanical" aria-label="Mechanical assessment">
     <SubsectionNavigation items={sections} selected={section} panelId="audit-mechanical-panel"
       label="Mechanical subsections" onSelect={id => { preference.select(id); body.current?.scrollTo(0, 0) }} />
     <div ref={body} className="audit-info-body audit-scroll-region" id="audit-mechanical-panel"
       role="tabpanel" aria-labelledby={`audit-mechanical-panel-tab-${section}`} tabIndex={0}>
       {preference.error && <p role="alert">{preference.error}</p>}
-      <div className="audit-mechanical-heading"><h2>{sections.find(item => item.id === section)?.navLabel}</h2>
+      <div className="audit-mechanical-heading"><PanelHeading icon={selected.icon} title={selected.navLabel}>
         <button type="button" className="audit-attic-add" disabled={!job} onClick={add}>
+          <Icon name="plus" />
           Add {section === 'distribution' ? 'distribution system' : section === 'water' ? 'water heater' : 'equipment'}
-        </button></div>
+        </button></PanelHeading></div>
       {snapshot.status === 'loading' && <p role="status">Loading equipment and Home Layout...</p>}
       {snapshot.readError !== null && <p role="alert">Equipment could not be read.
-        <button type="button" onClick={() => { void session.load() }}>Retry</button></p>}
+        <button type="button" className="audit-button audit-button-secondary" onClick={() => { void session.load() }}>Retry</button></p>}
       {snapshot.error !== null && <p role="alert">{snapshot.error instanceof Error ? snapshot.error.message : 'Save failed.'}
-        <button type="button" onClick={() => { void session.retry().catch(cause =>
+        <button type="button" className="audit-button audit-button-secondary" onClick={() => { void session.retry().catch(cause =>
           setNotice(cause instanceof Error ? cause.message : 'Retry failed.')) }}>Review / retry</button></p>}
       {snapshot.review && <div role="alert">A newer audit exists. Your draft remains unsaved.
-        <button type="button" onClick={() => session.applyReviewed()}>Apply reviewed changes</button></div>}
+        <button type="button" className="audit-button" onClick={() => session.applyReviewed()}>Apply reviewed changes</button></div>}
       {notice && <p role="alert">{notice}</p>}
       {(section === 'heating' || section === 'cooling') && <div className="audit-mechanical-overview">
         <strong>{hvac.length} {section} {hvac.length === 1 ? 'system' : 'systems'}</strong>
@@ -653,6 +643,7 @@ export function MechanicalInformation({ session, snapshot }: { session: AtticSes
             ? { kind: 'distribution', record: item as DistributionSystem, isNew: false } :
               section === 'water' ? { kind: 'water', record: item as WaterHeater, isNew: false } :
                 { kind: 'hvac', mode: section, record: item as HvacSystem, isNew: false })}>
+          <span className="audit-equipment-icon"><Icon name={selected.icon} /></span>
           <strong>{section === 'distribution'
             ? catalogs.distributionTypes.find(option => option.code === valueOf((item as DistributionSystem).type))?.label ?? 'Distribution system'
             : section === 'water' ? [catalogs.fuels.find(option => option.code === valueOf((item as WaterHeater).fuel))?.label,
@@ -670,10 +661,6 @@ export function MechanicalInformation({ session, snapshot }: { session: AtticSes
       </div>
       {editor && <MechanicalModal key={editor.record.id} editor={editor} session={session}
         snapshot={snapshot} close={() => setEditor(null)} />}
-    </div>
-    <div className="audit-info-savebar" data-save-state={snapshot.saving ? 'saving' : snapshot.error ? 'error' : snapshot.saved ? 'saved' : 'loaded'}>
-      <span role="status">{snapshot.saving ? 'Saving equipment...' : snapshot.error ? 'Save failed. Entries retained.' :
-        snapshot.saved ? 'Saved locally.' : 'Local equipment record loaded.'}</span>
     </div>
   </section>
 }

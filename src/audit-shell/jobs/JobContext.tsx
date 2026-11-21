@@ -2,7 +2,7 @@ import type { AuditJob } from '../../domain/audit/model'
 import { Icon } from '../Icon'
 import { fieldText, jobAddress, jobCustomer, jobStatus } from './jobDetails'
 import type { ReadState } from './useAuditRead'
-import { AuditProgress, PhotoAction } from '../DesignSystem'
+import { AuditProgress, PhotoActions } from '../DesignSystem'
 import type { ProgressPresentation } from '../progress'
 
 export function JobContext({ preview, state, saveLabel = 'Local record loaded', saveState = 'loaded',
@@ -24,7 +24,7 @@ export function JobContext({ preview, state, saveLabel = 'Local record loaded', 
       <span className="audit-local-status" data-save-state={saveState} role="status">
         <Icon name={job && saveState === 'saved' ? 'check' : saveState === 'error' ? 'attention' : 'storage'} />{job ? saveLabel : message}
       </span>
-      <PhotoAction scope="Job" />
+      <PhotoActions scope="Job" />
     </div>
     <div className="audit-property-overview">
       <div className="audit-property-image" role="img" aria-label="No property photo">

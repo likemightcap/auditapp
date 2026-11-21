@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { ModalHeading } from '../DesignSystem'
+import { Icon } from '../Icon'
+import { useEditingDialog } from '../useEditingDialog'
 import { valueOf } from '../../domain/audit/fields'
 import { catalogs } from '../../domain/options/catalogs'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
@@ -111,14 +114,7 @@ export function FoundationModal({ editor, session, snapshot, onClose }: {
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const lock = useRef(false)
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const element = dialog.current
-    element?.showModal()
-    const prevent = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
-    window.addEventListener('beforeunload', prevent)
-    return () => { window.removeEventListener('beforeunload', prevent); element?.close() }
-  }, [])
+  const dialog = useEditingDialog()
   const foundation = editor.kind === 'foundation' ? record as Foundation : null
   const assembly = editor.kind === 'assembly' ? record as FoundationAssembly : null
   const changeFoundation = (mutate: (item: Foundation) => void) => setRecord(current => {
@@ -210,12 +206,13 @@ export function FoundationModal({ editor, session, snapshot, onClose }: {
     <p className="audit-attic-modal-note audit-ff-source">
       Home Layout category total: {formatMeasurement(mapped, 'area')} sq ft. Multiple assessments need manually allocated areas.
     </p> : null
-  return <dialog ref={dialog} className="audit-attic-modal audit-ff-modal" aria-labelledby="audit-ff-foundation-title"
+  return <dialog ref={dialog} className="audit-attic-modal audit-ff-modal audit-design-modal" aria-labelledby="audit-ff-foundation-title"
     onCancel={event => { if (saving) event.preventDefault(); else onClose() }}>
-    <header className="audit-attic-modal-header"><h2 id="audit-ff-foundation-title">
-      {foundation ? foundationTitle(foundation) : foundationAssemblyTitle(assembly!, editor.kind === 'assembly' ? editor.parent : undefined)}
-    </h2><button type="button" className="audit-attic-modal-close" disabled={saving}
-      aria-label="Close without saving" onClick={onClose}>×</button></header>
+    <header className="audit-attic-modal-header"><ModalHeading id="audit-ff-foundation-title" icon="badge"
+      title={foundation ? foundationTitle(foundation) : foundationAssemblyTitle(assembly!, editor.kind === 'assembly' ? editor.parent : undefined)}
+      subtitle="Foundation conditions and insulation" />
+      <button type="button" className="audit-attic-modal-close" disabled={saving}
+        aria-label="Close without saving" onClick={onClose}><Icon name="close" /></button></header>
     <div className="audit-attic-modal-body">
       {foundation && <>
         <OptionalField label={`${type === 'basement' ? 'Basement' : type === 'crawlspace' ? 'Crawlspace' : 'Foundation'} area`}
