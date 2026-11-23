@@ -12,11 +12,9 @@ Testing, Layout, and Review Audit are navigable placeholders. Nothing reads or
 writes the Phase 1A repository. There are no audit inputs, job creation,
 completion calculations, submission actions, API clients, or map transfers.
 
-The primary styling reference is the existing
-[map screenshot](../design-references/current-map.png.png): navy typography, blue
-controls, pale blue-gray surfaces, rounded borders, and Avenir-family typography.
-The reference is named `current-map.png.png`, not `01-current-map.png`.
-No reference file was renamed or modified.
+The primary styling reference was a local map screenshot: navy typography,
+blue controls, pale blue-gray surfaces, rounded borders, and Avenir-family
+typography. The screenshot is not part of the public beta repository.
 
 ## Documents and builds
 

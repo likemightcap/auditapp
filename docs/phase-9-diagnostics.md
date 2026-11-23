@@ -55,7 +55,7 @@ requirement is inferred.
 
 ## Original audit-form reconciliation
 
-The [scanned audit form](../design-references/audit-form.pdf), local reference copy,
+The scanned audit form, kept as a local reference,
 and [Phase 1A field dispositions](./phase-1a-foundation.md#unresolved-decisions-and-stop-boundary)
 were reviewed. The separate Phase 0 checklist was not found in the repository or
 available history; this reconciliation does not claim to replace it.

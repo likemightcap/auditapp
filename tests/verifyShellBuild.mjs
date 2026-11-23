@@ -7,12 +7,12 @@ const dist = new URL('../dist/', import.meta.url)
 const mapBaseline = {
   'assets/index-Cn0aPAM5.css': 'd25aff44034b7ec4218edae352487562d088c51859dcef386b15844e2151f935',
 }
-const baseline = '39337a5'
+const baseline = '23c3342151817a595e49f36919ad01fccabd897c'
 const approvedMapSeams = new Set([
   'src/main.tsx', 'src/App.tsx', 'src/state/EditorContext.tsx',
   'src/components/Workspace.tsx', 'src/components/LeftToolbar.tsx', 'src/components/LevelModal.tsx',
 ])
-const phase5Checkpoint = '7541976'
+const phase5Checkpoint = '56005a47336d80fe592f673e6ed1b15842458e51'
 // Pin the complete bytes of the two explicitly approved Phase 9B export seams;
 // neither file is exempted from subsequent protected-map checks.
 const approvedExportSources = {
