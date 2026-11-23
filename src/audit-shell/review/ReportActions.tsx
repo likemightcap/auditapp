@@ -23,6 +23,21 @@ function Thumbnail({ photo }: { photo: LocalPhoto }) {
   return url && <img src={url} alt="" loading="lazy" />
 }
 
+function downloadReport(artifact: ReportArtifact) {
+  const url = URL.createObjectURL(artifact.file)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = artifact.filename
+  document.body.append(link)
+  try {
+    link.click()
+  } finally {
+    link.remove()
+    // Let the browser resolve the download before releasing its URL.
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000)
+  }
+}
+
 function ReportPreview({ artifact, close }: { artifact: ReportArtifact; close: () => void }) {
   const dialog = useEditingDialog(false)
   const url = useBlobUrl(artifact.file)
@@ -50,18 +65,6 @@ export function ReportActions({ job, repository, prepare, completion, revisions 
   const [error, setError] = useState('')
   const [artifact, setArtifact] = useState<ReportArtifact | null>(null)
   const [show, setShow] = useState(false)
-  const [download, setDownload] = useState(false)
-  const downloadUrl = useBlobUrl(artifact?.file)
-  useEffect(() => {
-    if (!download || !downloadUrl || !artifact) return
-    const link = document.createElement('a')
-    link.href = downloadUrl
-    link.download = artifact.filename
-    document.body.append(link)
-    link.click()
-    link.remove()
-    setDownload(false)
-  }, [artifact, download, downloadUrl])
   const run = async (action: NonNullable<typeof mode>) => {
     if (mode || !repository.getReportSource) return
     setMode(action)
@@ -77,7 +80,7 @@ export function ReportActions({ job, repository, prepare, completion, revisions 
       const output = await generateReport(source, selected)
       setArtifact(output)
       if (action === 'preview') setShow(true)
-      else setDownload(true)
+      else downloadReport(output)
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'The report could not be prepared.') }
     finally { setMode(null) }
   }

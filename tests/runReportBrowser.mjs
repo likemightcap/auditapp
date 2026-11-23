@@ -80,10 +80,17 @@ try {
   }
   await click('dialog[open] footer button')
   await wait(`!document.querySelector('dialog[open]')`)
-  await evaluate(`window.reportDownload=null;const original=HTMLAnchorElement.prototype.click;
-    HTMLAnchorElement.prototype.click=function(...args){if(this.download)window.reportDownload=this.download;else return original.apply(this,args)}`)
-  await click(`${target} .audit-review-filters button:nth-child(2)`)
-  await wait(`window.reportDownload?.startsWith('Home-Audit_100-West-Henry-Street_')`)
+  await evaluate(`window.reportDownloads=[];const original=HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click=function(...args){if(this.download){
+      window.reportDownloads.push({name:this.download,url:this.href,header:fetch(this.href).then(r=>r.text()).then(t=>t.slice(0,5)).catch(String)})
+    }else return original.apply(this,args)}`)
+  for (const count of [1, 2]) {
+    await click(`${target} .audit-review-filters button:nth-child(2)`)
+    await wait(`window.reportDownloads.length===${count}`)
+    assert.deepEqual(await evaluate(`Promise.all(window.reportDownloads.map(async d=>[d.name.startsWith('Home-Audit_100-West-Henry-Street_'),await d.header]))`),
+      Array.from({length:count},()=>[true,'%PDF-']))
+  }
+  assert.equal(await evaluate(`new Set(window.reportDownloads.map(d=>d.url)).size`), 2)
   assert.deepEqual(failures, [])
   console.log(`PASS: four tablet viewports, assigned photo selection, ${pdf.getPageCount()}-page PDF preview and Save action`)
 } finally { await close() }
