@@ -16,3 +16,7 @@
 .audit-review-findings li { border-top: 1px solid var(--audit-border); }
 .audit-review-findings li[data-category="required"] small { color: #8a5506; }
 .audit-review-findings li:is([data-urgent], [data-category="validation"][data-blocking]) small { color: var(--audit-danger); }
+.audit-report-modal iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: #edf2f8; }
+.audit-report-photo-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 10px; margin-block: 12px; }
+.audit-report-photo-list label { min-height: 44px; display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; cursor: pointer; }
+.audit-report-photo-list img { width: 52px; height: 44px; object-fit: contain; }

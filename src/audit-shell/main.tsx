@@ -10,6 +10,11 @@ if (!root) throw new Error('The audit document is missing its root element.')
 if (window.parent !== window && new URLSearchParams(window.location.search).has('floor-preview')) {
   void import('../layout-export/previewFrame').then(({ startPreviewFrame }) => startPreviewFrame(root))
 } else {
+  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    void navigator.serviceWorker.register('./sw.js').catch((error) => {
+      console.warn('Home Audit could not register the service worker.', error)
+    })
+  }
   const repository = new IndexedDbAuditRepository()
   window.addEventListener('pagehide', (event) => { if (!event.persisted) repository.close() })
   createRoot(root).render(<StrictMode><AuditShell repository={repository} /></StrictMode>)

@@ -1,12 +1,11 @@
 {
   "id": "./",
-  "name": "Audit App",
-  "short_name": "Audit",
-  "description": "Assessment layout editor",
-  "start_url": "./",
+  "name": "Home Audit",
+  "short_name": "Home Audit",
+  "description": "Local home energy audits and layouts",
+  "start_url": "./audit.html",
   "scope": "./",
   "display": "standalone",
-  "orientation": "landscape",
   "background_color": "#d9e8e1",
   "theme_color": "#5f7270",
   "icons": [

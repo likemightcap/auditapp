@@ -2,7 +2,7 @@ import * as s from "./schema.ts";
 import * as f from "./fields.ts";
 import { catalogs as c, catalogSchema, ductLeakageAssumptions, electricUtilities, gasUtilities, utilityProviderSchema } from "../options/catalogs.ts";
 
-export const AUDIT_SCHEMA_VERSION = 11;
+export const AUDIT_SCHEMA_VERSION = 12;
 export const attachmentSections = ['job', 'building', 'envelope', 'hvac-dhw', 'testing', 'layout'] as const;
 export type AttachmentSection = typeof attachmentSections[number];
 const t = f.textField;
@@ -365,6 +365,9 @@ export const auditJobSchema = s.object({
   }),
   review: s.object({
     profileId: s.nullable(s.identifier), profileVersion: s.nullable(s.revision),
+    localCompletion: s.nullable(s.object({
+      at: s.timestamp, basis: s.choice(["policy", "manual"]),
+    })),
     acknowledgements: s.array(s.object({
       ...entity, ruleId: s.identifier, entityId: s.nullable(s.identifier),
       acknowledgedAt: s.timestamp, note: s.text,

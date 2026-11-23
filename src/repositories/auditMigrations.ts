@@ -167,6 +167,9 @@ export function decodeAuditRecord(value: unknown): AuditJob {
     if (input.schemaVersion === 10) {
       input = { contextualNotes: [], ...input, schemaVersion: 11 };
     }
+    if (input.schemaVersion === 11) {
+      input = { ...input, schemaVersion: 12, review: { ...record(input.review, "$.review"), localCompletion: null } };
+    }
     if (input.schemaVersion !== AUDIT_SCHEMA_VERSION) {
       throw new AuditRepositoryError("unsupported_schema",
         `Unsupported audit record schema ${String(input.schemaVersion)}; original data has not been changed.`);

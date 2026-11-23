@@ -1,6 +1,8 @@
-const CACHE_NAME = "audit-app-v10";
+const CACHE_NAME = "audit-app-v11";
 const APP_SHELL = [
   "./",
+  "./audit.html",
+  "./index.html",
   "./favicon.png",
   "./icons/app-icon-192-v5.png",
   "./icons/app-icon-512-v5.png"
@@ -11,15 +13,10 @@ function isPwaMetadataRequest(url) {
 }
 
 self.addEventListener("install", (event) => {
+  // Wait for old clients to close instead of replacing their controller during edits.
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()),
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)),
   );
-});
-
-self.addEventListener("message", (event) => {
-  if (event.data && event.data.type === "SKIP_WAITING") {
-    self.skipWaiting();
-  }
 });
 
 self.addEventListener("activate", (event) => {
@@ -27,10 +24,10 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== CACHE_NAME)
+          .filter((key) => /^audit-app-v\d+$/.test(key) && key !== CACHE_NAME)
           .map((key) => caches.delete(key)),
       ),
-    ).then(() => self.clients.claim()),
+    ),
   );
 });
 
@@ -41,7 +38,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) {
+  if (!url.href.startsWith(self.registration.scope)) {
     return;
   }
 
@@ -55,7 +52,8 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         })
-        .catch(() => caches.match(request).then((cached) => cached || caches.match("./"))),
+        .catch(() => caches.open(CACHE_NAME).then((cache) => cache.match(request))
+          .then((cached) => cached || Response.error())),
     );
     return;
   }

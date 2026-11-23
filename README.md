@@ -1,6 +1,25 @@
-# React + TypeScript + Vite
+# Home Audit Beta v0.1.0
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Open [Home Audit](https://likemightcap.github.io/auditapp/) for My Jobs.
+The direct audit link is [audit.html](https://likemightcap.github.io/auditapp/audit.html).
+[Standalone Home Layout](https://likemightcap.github.io/auditapp/index.html) remains
+available, and the Layout button inside each job opens that job's saved map.
+GitHub Actions builds both entries from `main` with `npm ci` and publishes `dist`
+to the existing GitHub Pages site.
+
+On iPad Safari, use Share > Add to Home Screen. On Android Chrome, use the
+browser menu > Install app or Add to Home screen if offered. To test persistence,
+create a synthetic job, edit and save a field, then close and reopen in the same
+browser or installed app. My Jobs should show the saved job. For updates, finish
+editing, close all open app tabs/windows (including Home Screen instances), and
+reopen online; consult the repository's Pages workflow for the latest release.
+The service worker does not force open tabs to reload. Full offline operation is
+not guaranteed.
+
+Jobs, layouts, notes and photos are stored locally in the browser. There is no
+cloud sync, authentication, or automatic GitHub backup. The public beta is for
+synthetic test data only. Camera capture and PDF viewing/downloads depend on
+device and browser support.
 
 ## Audit foundation (Phase 1A)
 
@@ -20,7 +39,7 @@ The fifth workflow step, [Diagnostics & Safety](./docs/phase-9-diagnostics.md),
 adds five local assessment workspaces while retaining the existing `testing` route.
 
 Run `npm run dev`, then open **`/audit.html`** on the displayed local URL.
-The original map stays at **`/`** (or `/index.html`).
+The root opens My Jobs; the original map stays at **`/index.html`**.
 Recent Jobs and New Job now create, persist, and reopen local audit records.
 Opening a job restores its last section/subsection, or opens Job by default.
 Legacy dashboard URLs redirect without changing job IDs. A persistent property
@@ -34,6 +53,8 @@ My Jobs, New Job, and the existing Layout/Testing/Review workspaces use the same
 visual foundation. Diagnostics & Safety records observations and tests. Review
 summarizes findings and uses the [completion policy architecture](docs/review-completion.md);
 audits without a matching configured policy do not receive a percentage.
+Review also generates a local [PDF assessment report](docs/phase-10-audit-reports.md)
+with opt-in photos and all saved floorplans; no upload is performed.
 Stages A/B were approved and checkpointed in `77baade`; **Stage C is uncommitted
 for visual review**. Phase 9 has not started.
 See [Phase 8B design contracts, scope, file inventory, and verification](./docs/phase-8b-design-system.md).

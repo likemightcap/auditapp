@@ -1,5 +1,6 @@
 import { parseAuditJob, type AuditJob } from "../domain/audit/model.ts";
 import { evaluateCompletion, resolveCompletionProfile, type CompletionProfile } from "../domain/validation/completion.ts";
+import { validateAudit } from "../domain/validation/validateAudit.ts";
 import { valueOf } from "../domain/audit/fields.ts";
 import { AuditDataError, identifier, revision } from "../domain/audit/schema.ts";
 import { AuditRepositoryError, type AuditRepository } from "./AuditRepository.ts";
@@ -8,6 +9,7 @@ import {
   AUDIT_PHOTO_ASSET_STORE, AUDIT_PHOTO_ASSIGNMENT_STORE,
 } from "./auditMigrations.ts";
 import { validatePhotoFiles, type AuditPhotoRepository, type LocalPhoto, type PhotoAssignment, type PhotoScope } from "./AuditPhotos.ts";
+import type { AuditReportSource } from "./AuditReportSource.ts";
 import { parseLayoutDocument, parseLayoutProject, type LayoutDocument, type LayoutRepository, type LayoutVersion } from "../layout/layoutDocument.ts";
 import type { Project } from "../types";
 import { inferFloorPresetFromName, isAtticPreset } from "../constants/floors.ts";
@@ -60,6 +62,11 @@ function validateEnvelopeLinks(job: AuditJob, layout: LayoutDocument | null, set
 }
 
 const photoStores = [AUDIT_PHOTO_ASSET_STORE, AUDIT_PHOTO_ASSIGNMENT_STORE];
+const recordedCompletion = (job: AuditJob) => job.status === "complete" && (job.review.localCompletion !== null || job.review.profileId !== null);
+function invalidateCompletion(job: AuditJob): void {
+  if (job.status === "complete") job.status = "in_progress";
+  job.review.localCompletion = null;
+}
 
 export class IndexedDbAuditRepository implements AuditRepository, LayoutRepository, MeasurementRepository, AuditPhotoRepository {
   private readonly factory: IDBFactory | undefined;
@@ -254,7 +261,7 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
           if (current.revision !== snapshot.revision || current.createdAt !== snapshot.createdAt) {
             throw new AuditRepositoryError("conflict", "Audit changed elsewhere. Reload and resolve changes before saving.");
           }
-          if (current.status === "complete" && snapshot.status === "complete" && current.review.profileId !== null) snapshot.status = "in_progress";
+          if (recordedCompletion(current)) invalidateCompletion(snapshot);
           snapshot.revision = revision.parse(current.revision + 1);
           snapshot.updatedAt = new Date(Math.max(Date.now(), Date.parse(current.updatedAt))).toISOString();
           store.put(snapshot);
@@ -266,7 +273,7 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
     });
   }
 
-  async setLocalCompletion(id: string, expectedRevision: number, action: "complete" | "reopen", profile: CompletionProfile | null): Promise<AuditJob> {
+  async setLocalCompletion(id: string, expectedRevision: number, action: "complete" | "reopen", profile: CompletionProfile | null, acknowledgeManual = false): Promise<AuditJob> {
     return this.transaction("readwrite", (store, done, fail) => {
       const request = store.get(id);
       request.onsuccess = () => {
@@ -277,12 +284,16 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
           if (action === "reopen" && job.status !== "complete" || job.status === "submitted") {
             throw new AuditRepositoryError("invalid_data", "This audit cannot change local completion status.");
           }
-          if (action === "complete" && (!profile || !resolveCompletionProfile(job, [profile]) || !evaluateCompletion(job, profile).canComplete)) {
-            throw new AuditRepositoryError("invalid_data", "A matching completion policy and satisfied blocking requirements are needed.");
+          if (action === "complete") {
+            if (profile ? !resolveCompletionProfile(job, [profile]) || !evaluateCompletion(job, profile).canComplete :
+              !acknowledgeManual || job.review.profileId !== null || validateAudit(job).some(issue => issue.severity === "error")) {
+              throw new AuditRepositoryError("invalid_data", "Resolve blocking audit errors and satisfy the assigned policy, or explicitly acknowledge completion without a policy.");
+            }
           }
           job.status = action === "complete" ? "complete" : "in_progress";
           job.revision = revision.parse(job.revision + 1);
           job.updatedAt = new Date(Math.max(Date.now(), Date.parse(job.updatedAt) + 1)).toISOString();
+          job.review.localCompletion = action === "complete" ? { at: job.updatedAt, basis: profile ? "policy" : "manual" } : null;
           store.put(job);
           done(job);
         } catch (error) { fail(error); }
@@ -290,9 +301,10 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
     });
   }
 
-  async listPhotos({ jobId, section }: PhotoScope): Promise<LocalPhoto[]> {
-    return this.transaction("readonly", (_jobs, done, fail, tx) => {
-      const request = tx.objectStore(AUDIT_PHOTO_ASSIGNMENT_STORE).index("section").getAll([jobId, section]);
+  private readPhotos(tx: IDBTransaction, jobId: string, done: (items: LocalPhoto[]) => void, fail: (error: Error) => void,
+    section?: PhotoScope["section"]): void {
+      const store = tx.objectStore(AUDIT_PHOTO_ASSIGNMENT_STORE);
+      const request = section ? store.index("section").getAll([jobId, section]) : store.index("jobId").getAll(jobId);
       const assets = tx.objectStore(AUDIT_PHOTO_ASSET_STORE);
       request.onsuccess = () => {
         const assignments: PhotoAssignment[] = request.result;
@@ -308,7 +320,10 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
           };
         }
       };
-    }, photoStores);
+  }
+
+  async listPhotos({ jobId, section }: PhotoScope): Promise<LocalPhoto[]> {
+    return this.transaction("readonly", (_jobs, done, fail, tx) => this.readPhotos(tx, jobId, done, fail, section), photoStores);
   }
 
   async importPhotos(scope: PhotoScope, files: readonly File[], method: "camera-picker" | "file-picker"): Promise<void> {
@@ -436,9 +451,9 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
                 revision: (current?.revision ?? 0) + 1, createdAt: current?.createdAt ?? now, updatedAt: now, project: snapshot,
               };
               layouts.put(layout);
-              if (!current || job.status === "complete" && job.review.profileId !== null) {
+              if (!current || recordedCompletion(job)) {
                 if (!current) job.layoutReference = { state: "associated", snapshotId: layout.id, originalProjectId: snapshot.projectId };
-                if (job.status === "complete" && job.review.profileId !== null) job.status = "in_progress";
+                if (recordedCompletion(job)) invalidateCompletion(job);
                 job.revision += 1;
                 job.updatedAt = new Date(Math.max(Date.now(), Date.parse(job.updatedAt) + 1)).toISOString();
                 jobs.put(job);
@@ -452,6 +467,14 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
   }
 
   async getMeasurementContext(jobId: string): Promise<MeasurementContext> {
+    return this.readMeasurementContext(jobId, false);
+  }
+
+  async getReportSource(jobId: string): Promise<AuditReportSource> {
+    return this.readMeasurementContext(jobId, true);
+  }
+
+  private async readMeasurementContext(jobId: string, includePhotos: boolean): Promise<AuditReportSource> {
     try { identifier.parse(jobId); } catch (error) { throw storageError(error); }
     return this.transaction("readonly", (jobs, done, fail, tx) => {
       const request = jobs.get(jobId);
@@ -469,14 +492,15 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
                 try {
                   const settings = stored.result === undefined ? null : decodeMeasurementSettings(stored.result);
                   if (settings && settings.jobId !== jobId) throw new AuditRepositoryError("invalid_data", "Measurement ownership is inconsistent.");
-                  done({ job, layout, settings });
+                  if (includePhotos) this.readPhotos(tx, jobId, photos => done({ job, layout, settings, photos }), fail);
+                  else done({ job, layout, settings, photos: [] });
                 } catch (error) { fail(error); }
               };
             } catch (error) { fail(error); }
           };
         } catch (error) { fail(error); }
       };
-    }, [AUDIT_LAYOUT_STORE, AUDIT_MEASUREMENT_STORE]);
+    }, [AUDIT_LAYOUT_STORE, AUDIT_MEASUREMENT_STORE, ...(includePhotos ? photoStores : [])]);
   }
 
   async saveMeasurementSettings(jobId: string, expectedRevision: number | null, settings: MeasurementSettingsInput): Promise<MeasurementSettings> {
@@ -532,8 +556,8 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
                   snapshot.revision = revision.parse((current?.revision ?? 0) + 1);
                   snapshot.updatedAt = new Date(Math.max(Date.now(), current ? Date.parse(current.updatedAt) + 1 : 0)).toISOString();
                   store.put(snapshot);
-                  if (job.status === "complete" && job.review.profileId !== null) {
-                    job.status = "in_progress";
+                  if (recordedCompletion(job)) {
+                    invalidateCompletion(job);
                     job.revision = revision.parse(job.revision + 1);
                     job.updatedAt = new Date(Math.max(Date.now(), Date.parse(job.updatedAt) + 1)).toISOString();
                     jobs.put(job);
@@ -617,7 +641,7 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
                       throw new AuditRepositoryError("invalid_data", "New geometry links must reference current mapped attic objects.");
                     }
                   }
-                  if (current.status === "complete" && snapshot.status === "complete" && current.review.profileId !== null) snapshot.status = "in_progress";
+                  if (recordedCompletion(current)) invalidateCompletion(snapshot);
                   snapshot.revision = revision.parse(current.revision + 1);
                   snapshot.updatedAt = new Date(Math.max(Date.now(), Date.parse(current.updatedAt) + 1)).toISOString();
                   preferences.revision = revision.parse((stored?.revision ?? 0) + 1);

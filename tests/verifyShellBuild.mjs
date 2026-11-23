@@ -48,6 +48,8 @@ const protectedFiles = execFileSync('git', ['ls-tree', '-r', '--name-only', base
   .trim().split('\n').filter((file) => !/^src\/(audit-shell|domain|repositories)\//.test(file) && !approvedMapSeams.has(file))
 for (const file of protectedFiles) {
   const original = execFileSync('git', ['show', `${baseline}:${file}`])
+  // These deployment files have explicit contracts below; map code, styles and assets stay pinned.
+  if (['index.html', 'public/sw.js', 'public/manifest.webmanifest'].includes(file)) continue
   const expected = file === 'src/utils/calculations.ts'
     ? Buffer.from(original.toString().replace('function conditionedRectangleCells(', 'export function conditionedRectangleCells(')) : original
   assert.deepEqual(await readFile(new URL(`../${file}`, import.meta.url)), expected,
@@ -64,20 +66,42 @@ const auditHtml = await readFile(new URL('audit.html', dist), 'utf8')
 assert.match(mapHtml, /\.\/assets\/index-[^"]+\.js/)
 assert.match(mapHtml, /\.\/assets\/index-Cn0aPAM5\.css/)
 assert.doesNotMatch(mapHtml, /audit-assets|audit-root/)
+const landingScript = /<script>([\s\S]*?)<\/script>/.exec(mapHtml)?.[1]
+assert.ok(landingScript)
+const navigate = new Function('location', landingScript)
+for (const [pathname, hash, expected] of [
+  ['/auditapp/', '', './audit.html'],
+  ['/auditapp/', '#/jobs/sample/building', './audit.html#/jobs/sample/building'],
+  ['/auditapp/', '#/audit-layout/sample', undefined],
+  ['/auditapp/index.html', '#/audit-layout/sample', undefined],
+  ['/auditapp/index.html', '', undefined],
+]) {
+  let target
+  navigate({ pathname, hash, search: '', replace: url => { target = url } })
+  assert.equal(target, expected)
+}
 assert.match(auditHtml, /id="audit-root"/)
 assert.match(auditHtml, /\.\/audit-assets\/[^"]+\.js/)
 assert.match(auditHtml, /\.\/audit-assets\/[^"]+\.css/)
-assert.doesNotMatch(auditHtml, /\.\/assets\/|manifest|sw\.js/)
+assert.doesNotMatch(auditHtml, /\.\/assets\//)
+assert.match(auditHtml, /rel="manifest" href="\.\/manifest\.webmanifest"/)
 
 const shellAssets = await readdir(new URL('audit-assets/', dist))
 for (const file of shellAssets.filter((file) => file.endsWith('.js'))) {
   const script = await readFile(new URL(`audit-assets/${file}`, dist), 'utf8')
-  assert.doesNotMatch(script, /energy-audit-floorplan-project|serviceWorker\.register/)
+  assert.doesNotMatch(script, /energy-audit-floorplan-project/)
   assert.doesNotMatch(script, /audit-app-audit-records-test-phase2-browser|Isolated test failure|dashboard-fixture-a|unapproved-profile-metadata/)
   assert.doesNotMatch(script, /ownership-fixture|synthetic source fixture requires|test-only-/)
 }
 for (const file of ['sw.js', 'manifest.webmanifest']) {
   assert.deepEqual(await readFile(new URL(file, dist)), await readFile(new URL(`../public/${file}`, import.meta.url)),
-    `Legacy PWA file changed: ${file}`)
+    `Published PWA file differs from source: ${file}`)
 }
-console.log('PASS: frozen map integration, approved export-only geometry reuse, exact original map CSS, separate document assets, and protected PWA files.')
+const manifest = JSON.parse(await readFile(new URL('manifest.webmanifest', dist), 'utf8'))
+assert.deepEqual([manifest.id, manifest.scope, manifest.start_url], ['./', './', './audit.html'])
+for (const { src } of manifest.icons) await readFile(new URL(src, dist))
+const worker = await readFile(new URL('sw.js', dist), 'utf8')
+assert.doesNotMatch(worker, /skipWaiting|clients\.claim|indexedDB/)
+assert.match(worker, /"\.\/audit\.html"/)
+assert.match(worker, /"\.\/index\.html"/)
+console.log('PASS: frozen map integration, exact original map CSS, separate entry points and assets, and non-forcing PWA updates.')

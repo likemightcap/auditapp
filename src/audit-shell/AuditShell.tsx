@@ -329,12 +329,20 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
   }, [hash, title, route.page])
 
   const workspaceContent = <ReviewContext.Provider value={{ result, section: currentSection }}>
-    {currentSection === 'review' && savedJob ? <ReviewWorkspace key={savedJob.id} job={savedJob} repository={repository}
+    {currentSection === 'review' && attachmentJob ? <ReviewWorkspace key={attachmentJob.id} job={attachmentJob} repository={repository}
       result={result} progress={progress} profile={profile} policyLabel={profile ? policyLabel : undefined}
-      prepare={async () => { await flushAll(); await attic.flushAll() }}
+      prepare={async () => {
+        await flushAll()
+        await attic.flushAll()
+        await notesFlush.current?.()
+        for (const section of attachmentSections) {
+          const draft = localStorage.getItem(`audit-app.note-draft.v1.${encodeURIComponent(attachmentJob.id)}.${section}`)
+          if (draft) throw new Error(`Recover the unsaved Notes in ${auditSections.find(item => item.id === section)?.title ?? section} before continuing.`)
+        }
+      }}
       pending={Boolean(unsaved.length || attic.unsaved.length || snapshot.saving)}
       onSaved={() => { refreshJob(); onJobSaved() }} resolve={resolveFinding} onResolve={finding => {
-        setResolution({ jobId: savedJob.id, section: sectionFor(finding.module), finding })
+        setResolution({ jobId: attachmentJob.id, section: sectionFor(finding.module), finding })
       }} /> :
       editingJob && session ? <JobInformation key={session.id} session={session} snapshot={snapshot} /> :
       editingBuilding && session ? <BuildingInformation key={session.id} session={session} snapshot={snapshot} repository={repository} /> :

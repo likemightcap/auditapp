@@ -14,6 +14,7 @@ import { openingCountSummary } from '../envelope/openingSystems'
 import { auditSections, workspaceHref } from '../routes'
 import type { WorkflowProgress } from '../progress'
 import { collectReviewFindings, fieldTitle, sectionFor, type Evaluation, type ReviewFinding } from './presentation'
+import { ReportActions } from './ReportActions'
 import './review.css'
 
 const filters = { all: 'All', required: 'Required', validation: 'Validation', safety: 'Safety', informational: 'Informational' } as const
@@ -28,6 +29,7 @@ export function ReviewWorkspace({ job, repository, result, progress, profile, po
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirm, setConfirm] = useState(false)
+  const [acknowledged, acknowledge] = useState(false)
   const layout = useBuildingLayout(repository, job.id)
   const map = layout.state.status === 'ready' ? layout.state.map : null
   const measurements = layout.state.status === 'ready' ? layout.state.measurements : null
@@ -70,20 +72,23 @@ export function ReviewWorkspace({ job, repository, result, progress, profile, po
     return items
   }, [job, map, measurements, result])
   const shown = findings.filter(item => filter === 'all' || item.category === filter || item.urgent)
-  const complete = job.status === 'complete' && !!result?.canComplete
+  const complete = job.status === 'complete'
   const submitted = job.status === 'submitted'
   const reopen = job.status === 'complete'
-  const canAct = !saving && !pending && !submitted && !!repository.setLocalCompletion && (reopen || !!result?.canComplete)
+  const manual = !profile && job.review.profileId === null
+  const canAct = !saving && !pending && !submitted && !!repository.setLocalCompletion &&
+    (reopen || !!result?.canComplete || manual && !findings.some(item => item.category === 'validation' && item.blocking))
   const status = submitted ? 'Submitted externally' : complete ? 'Locally completed' :
     result?.canComplete ? 'Ready for review' : job.status === 'draft' ? 'Draft' : 'In progress'
   const changeStatus = async () => {
-    if (!canAct || !repository.setLocalCompletion) return
+    if (!canAct || !repository.setLocalCompletion || manual && !reopen && !acknowledged) return
     setError(null)
     setSaving(true)
     try {
       await prepare()
-      await repository.setLocalCompletion(job.id, job.revision, reopen ? 'reopen' : 'complete', profile)
+      await repository.setLocalCompletion(job.id, job.revision, reopen ? 'reopen' : 'complete', profile, acknowledged)
       setConfirm(false)
+      acknowledge(false)
       onSaved()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Local completion status could not be saved.')
@@ -91,9 +96,19 @@ export function ReviewWorkspace({ job, repository, result, progress, profile, po
     } finally { setSaving(false) }
   }
   return <section className="audit-review" aria-label="Audit review">
+    <ReportActions job={job} repository={repository} prepare={prepare} revisions={measurements ? {
+      layout: map?.source.layoutRevision ?? null, measurements: measurements.settingsRevision,
+    } : undefined} completion={
+      <button type="button" className="audit-button audit-button-secondary" disabled={!canAct}
+        onClick={() => { setConfirm(true); document.getElementById('audit-completion-confirmation')?.scrollIntoView({ block: 'nearest' }) }}>
+        {reopen ? 'Reopen Audit' : 'Complete Audit'}
+      </button>
+    } />
     <div className="audit-review-card audit-review-overall">
       <div><PanelHeading icon="check" title="Audit readiness"><StatusMarker state={progress.overall.state} compact /></PanelHeading><strong>{status}</strong>
-        <p>{policyLabel ?? 'No completion policy is configured for this audit.'}</p></div>
+        <p>{policyLabel ?? 'No completion policy is configured for this audit.'}</p>
+        {job.review.localCompletion && <p>{job.review.localCompletion.basis === 'manual' ? 'Auditor-confirmed without template verification' : 'Policy-verified local completion'}
+          {' · '}{new Date(job.review.localCompletion.at).toLocaleDateString()}</p>}</div>
       <AuditProgress progress={progress.overall} />
     </div>
     <section className="audit-review-card" aria-label="Section completion">
@@ -136,19 +151,21 @@ export function ReviewWorkspace({ job, repository, result, progress, profile, po
       <h2>Supporting evidence</h2>
       <p>{result?.units.some(unit => unit.kind === 'evidence')
         ? 'This policy includes evidence requirements. Review them under Required findings.'
-        : 'No evidence requirements are configured for this audit.'} Photo and document collection is not available yet.</p>
+        : 'No evidence requirements are configured for this audit.'} Use Select report photos to include assigned photos.</p>
     </section>
-    <section className="audit-review-card" aria-label="Completion actions">
+    <section className="audit-review-card" id="audit-completion-confirmation" aria-label="Completion actions">
       <h2>Local completion</h2>
       <p>Local completion does not submit an audit externally.</p>
       {error && <p role="alert">{error}</p>}
       {confirm && <p role="status">{reopen ? 'Reopen this audit for further review?' : 'Confirm that this audit is ready to complete locally.'}</p>}
+      {confirm && manual && !reopen && <label><input type="checkbox" checked={acknowledged} onChange={event => acknowledge(event.currentTarget.checked)} />
+        {' '}I confirm this audit locally without template-based requirement or program compliance verification.</label>}
       <div className="audit-review-filters">
-        <button type="button" className="audit-button" disabled={!canAct}
+        <button type="button" className="audit-button" disabled={!canAct || confirm && manual && !reopen && !acknowledged}
           onClick={() => confirm ? void changeStatus() : setConfirm(true)}>
           {saving ? 'Saving…' : `${confirm ? 'Confirm: ' : ''}${reopen ? 'Reopen audit' : 'Complete audit'}`}
         </button>
-        {confirm && !saving && <button type="button" className="audit-button audit-button-secondary" onClick={() => setConfirm(false)}>Cancel</button>}
+        {confirm && !saving && <button type="button" className="audit-button audit-button-secondary" onClick={() => { setConfirm(false); acknowledge(false) }}>Cancel</button>}
       </div>
     </section>
   </section>
