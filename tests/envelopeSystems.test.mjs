@@ -6,7 +6,7 @@ import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import { IDBFactory } from 'fake-indexeddb'
 import { answered } from '../src/domain/audit/fields.ts'
-import { createAuditJob, wallSchema, windowSchema, doorSchema, insulationSchema } from '../src/domain/audit/model.ts'
+import { AUDIT_SCHEMA_VERSION, createAuditJob, wallSchema, windowSchema, doorSchema, insulationSchema } from '../src/domain/audit/model.ts'
 import { decodeAuditRecord } from '../src/repositories/auditMigrations.ts'
 import { decodeMeasurementSettings } from '../src/measurements/model.ts'
 import { IndexedDbAuditRepository } from '../src/repositories/IndexedDbAuditRepository.ts'
@@ -52,7 +52,7 @@ test('legacy audit schema 4 opening observations migrate to current schema witho
     if ('glazing' in opening) delete opening.location
   }
   const migrated = decodeAuditRecord(old)
-  assert.equal(migrated.schemaVersion, 8)
+  assert.equal(migrated.schemaVersion, AUDIT_SCHEMA_VERSION)
   assert.equal(migrated.envelope.windows[0].id, 'existing-window')
   assert.equal(migrated.envelope.windows[0].area.value.value, 19.345)
   assert.equal(migrated.envelope.doors[0].area.value.value, 21.33)

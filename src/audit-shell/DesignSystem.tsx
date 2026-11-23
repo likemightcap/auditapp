@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { Icon } from './Icon'
 import type { IconName } from './Icon'
 import type { CompletionState, ProgressPresentation, RequirementState } from './progress'
+import { useRecordRequirements, useSubsectionCompletion } from './review/ReviewContext'
 
 const completionLabels: Record<CompletionState, string> = {
   not_configured: 'Progress not configured', incomplete: 'Incomplete', complete: 'Complete',
@@ -25,6 +26,10 @@ export function RequirementMarker({ state }: { state: RequirementState }) {
     <span className="audit-sr-only">{requirementLabels[state]}</span>
   </span>
 }
+export function RecordRequirement({ path }: { path: string }) {
+  const state = useRecordRequirements()(path)
+  return state ? <RequirementMarker state={state} /> : null
+}
 export function AuditProgress({ progress, ring = false }: { progress: ProgressPresentation; ring?: boolean }) {
   const percentage = progress.percentage
   if (percentage !== null && (!Number.isFinite(percentage) || percentage < 0 || percentage > 100)) {
@@ -43,15 +48,15 @@ export function AuditProgress({ progress, ring = false }: { progress: ProgressPr
     <span className="audit-progress-label">{label}</span>
   </div>
 }
-export function PhotoActions({ scope }: { scope: string }) {
+export function PhotoActions({ scope, onTake, onAdd }: { scope: string; onTake?: () => void; onAdd?: () => void }) {
   return <>
-    <button className="audit-button audit-photo-action" type="button" disabled
-      aria-label={`Take Photos: ${scope} camera capture not available yet`} title={`${scope} camera capture is not available yet`}>
-      <Icon name="camera" /><span>Take Photos <small>Coming later</small></span>
+    <button className="audit-button audit-photo-action" type="button" disabled={!onTake} onClick={onTake}
+      title={onTake ? `${scope}: use the camera where supported, or select a file` : 'Open a saved audit section to take photos'}>
+      <Icon name="camera" /><span>Take Photos</span>
     </button>
-    <button className="audit-button audit-button-secondary audit-photo-action" type="button" disabled
-      aria-label={`Add Photos: ${scope} photo selection not available yet`} title={`${scope} photo selection is not available yet`}>
-      <Icon name="gallery" /><span>Add Photos <small>Coming later</small></span>
+    <button className="audit-button audit-button-secondary audit-photo-action" type="button" disabled={!onAdd} onClick={onAdd}
+      title={onAdd ? `${scope}: select images from this device` : 'Open a saved audit section to add photos'}>
+      <Icon name="gallery" /><span>Add Photos</span>
     </button>
   </>
 }
@@ -59,7 +64,8 @@ export function ModalHeading({ id, icon, title, subtitle }: { id: string; icon: 
   return <div className="audit-modal-heading"><span className="audit-section-emblem"><Icon name={icon} /></span>
     <div><h2 id={id}>{title}</h2><p>{subtitle}</p></div></div>
 }
-export function PanelHeading({ icon, title, children }: { icon: IconName; title: string; children?: ReactNode }) {
+export function PanelHeading({ icon, title, children, subsection }: { icon: IconName; title: string; children?: ReactNode; subsection?: string }) {
+  const completion = useSubsectionCompletion()
   return <div className="audit-panel-heading"><h2><Icon name={icon} />{title}</h2>
-    {children ?? <StatusMarker state="not_configured" compact />}</div>
+    {children}{(!children || subsection) && <StatusMarker state={subsection ? completion(subsection) ?? 'not_configured' : 'not_configured'} compact />}</div>
 }

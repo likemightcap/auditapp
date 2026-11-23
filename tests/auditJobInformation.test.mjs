@@ -6,6 +6,8 @@ import { applyEdits, cellFrom, contactFor, fieldById, jobFields } from '../src/a
 import { JobSession } from '../src/audit-shell/job-info/JobSession.ts'
 import { IndexedDbAuditRepository } from '../src/repositories/IndexedDbAuditRepository.ts'
 import { answered } from '../src/domain/audit/fields.ts'
+import { electricUtilities, gasUtilities, programs } from '../src/domain/options/catalogs.ts'
+import { decodeAuditRecord } from '../src/repositories/auditMigrations.ts'
 
 const starter = () => buildNewJob({
   ...emptyNewJob, customerName: 'Original owner', addressLine1: '10 Example Street', auditDate: '2028-02-29',
@@ -30,6 +32,16 @@ test('Job editor reads the New Job owner, property and date without copying them
     assert.equal(cellFrom(fieldById(id).get(job)).input, value)
   }
   assert.equal(new Set(jobFields.map(({ id }) => id)).size, jobFields.length)
+})
+
+test('customer information exposes exactly six visible fields in the requested order', () => {
+  const customer = jobFields.filter((field) => field.section === 'customer')
+  assert.deepEqual(customer.map((field) => field.id), [
+    'owner-0', 'owner-1', 'phone-primary', 'phone-alternate', 'email-primary', 'email-alternate',
+  ])
+  assert.deepEqual(customer.map((field) => field.label), [
+    'Homeowner', 'Secondary Homeowner', 'Primary Phone', 'Secondary Phone', 'Primary Email', 'Secondary Email',
+  ])
 })
 
 test('every configured editor field maps to a canonical field with manual provenance', () => {
@@ -72,22 +84,78 @@ test('all explicit observation states, reasons, zero, false and no concerns roun
   assert.deepEqual(job.concerns.value, [])
 })
 
-test('contact edits preserve stable entities, unclassified contacts, extra owners and provenance', () => {
+test('contact edits preserve stable entities, hidden additional contacts, extra owners and provenance', () => {
   const job = starter()
   job.customer.owners.push({ id: 'owner-two', name: answered('Owner Two') }, { id: 'owner-three', name: answered('Owner Three') })
+  const hiddenAdditional = {
+    id: 'legacy-additional', kind: { state: 'unanswered' }, primary: answered(false), value: { state: 'unanswered' }, name: answered('Legacy contact'),
+  }
   const contact = { id: 'unclassified', kind: answered('phone'), primary: { state: 'unknown', reason: 'Imported' }, value: answered('555-0100'), name: answered('Other contact') }
-  job.customer.contacts.push(contact)
+  job.customer.contacts.push(contact, hiddenAdditional)
   job.customer.billToName = { state: 'not_observed', reason: 'Billing party unverified' }
-  const changes = { 'owner-1': cell('Updated owner'), 'additional-contact': cell('Non-owner contact'), 'phone-primary': cell('555-0199') }
+  const changes = { 'owner-1': cell('Updated owner'), 'phone-primary': cell('555-0199') }
   const result = applyEdits(job, changes, ids).job
   assert.equal(result.customer.owners[1].id, 'owner-two')
   assert.deepEqual(result.customer.owners[2], job.customer.owners[2])
   assert.deepEqual(result.customer.contacts[0], contact)
+  assert.deepEqual(result.customer.contacts[1], hiddenAdditional)
   assert.deepEqual(result.customer.billToName, job.customer.billToName)
-  assert.equal(result.customer.contacts.find(({ id }) => id === 'stable-additional-contact').kind.state, 'unanswered')
   const repeated = applyEdits(result, changes, ids).job
   assert.equal(repeated.customer.contacts.length, result.customer.contacts.length)
   assert.equal(repeated.customer.owners.length, result.customer.owners.length)
+})
+
+test('gas and electric utility providers use separate approved local defaults, not Funding Program', () => {
+  const gasField = fieldById('/billAccess/gasUtility')
+  const electricField = fieldById('/billAccess/electricUtility')
+  assert.equal(gasField.options, gasUtilities)
+  assert.equal(electricField.options, electricUtilities)
+  assert.deepEqual(gasUtilities.map(item => item.label), ['Elizabethtown Gas (ETG)', 'New Jersey Natural Gas (NJNG)', 'PSE&G',
+    'South Jersey Gas (SJG)', 'Heating Oil Company', 'Propane Supplier', 'Other / Exact'])
+  assert.deepEqual(electricUtilities.map(item => item.label), ['Atlantic City Electric (ACE)', 'Borough of Lavallette Electric',
+    'Borough Of Milltown Electric', 'Borough Of Park Ridge Electric Department', 'Borough Of South River Electric Utility',
+    'Butler Power and Light', 'Jersey Central Power & Light (JCP&L)', 'Madison Water and Electric Department',
+    'Pemberton Borough Lighting', 'PSE&G', 'Rockland Electric', 'Seaside Heights Electric Utility',
+    'Sussex Rural Electric Cooperative', 'Vineland Municipal Electric Utility', 'Other / Exact'])
+  assert.equal(fieldById('/program/code').options, programs)
+  assert.deepEqual(programs.map(item => item.code), ['pseg', 'njng', 'ace', 'sjg', 'jcpl', 'other', 'private'])
+  const edited = applyEdits(starter(), {
+    '/billAccess/gasUtility': cell('njng'),
+    '/billAccess/electricUtility': cell('jcpl'),
+    '/program/code': cell('pseg'),
+  }, ids).job
+  assert.equal(edited.billAccess.gasUtility.value, 'njng')
+  assert.equal(edited.billAccess.electricUtility.value, 'jcpl')
+  assert.equal(edited.program.code.value, 'pseg')
+})
+
+test('v9 utility values and provenance survive migration; Other / Exact saves independently', async t => {
+  const old = starter()
+  old.schemaVersion = 9
+  old.billAccess.gasUtility = answered('private')
+  old.billAccess.electricUtility = answered('njng')
+  delete old.billAccess.gasUtilityOther
+  delete old.billAccess.electricUtilityOther
+  const migrated = decodeAuditRecord(old)
+  assert.deepEqual(migrated.billAccess.gasUtility, old.billAccess.gasUtility)
+  assert.deepEqual(migrated.billAccess.electricUtility, old.billAccess.electricUtility)
+  assert.deepEqual(migrated.billAccess.gasUtilityOther, { state: 'unanswered' })
+  assert.ok(!Object.hasOwn(old.billAccess, 'gasUtilityOther'))
+  const { repository, options } = await setup(t)
+  await repository.create(migrated)
+  const session = new JobSession(migrated.id, repository, () => {})
+  t.after(() => session.pause())
+  await session.load()
+  session.edit('/billAccess/gasUtility', cell('other'))
+  session.edit('/billAccess/gasUtilityOther', cell('Sample independent provider'))
+  await session.save()
+  const reopened = new IndexedDbAuditRepository(options)
+  t.after(() => reopened.close())
+  const saved = await reopened.get(migrated.id)
+  assert.equal(saved.billAccess.gasUtility.value, 'other')
+  assert.equal(saved.billAccess.gasUtilityOther.value, 'Sample independent provider')
+  assert.deepEqual(saved.billAccess.electricUtility, old.billAccess.electricUtility)
+  assert.deepEqual(saved.program, old.program)
 })
 
 test('conditional program description is retained without changing applicability policies', () => {

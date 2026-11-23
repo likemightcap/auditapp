@@ -1,7 +1,7 @@
 import { parseAuditJob, type AuditJob } from '../../domain/audit/model.ts'
 import * as f from '../../domain/audit/fields.ts'
 import * as s from '../../domain/audit/schema.ts'
-import { catalogs, catalogSchema } from '../../domain/options/catalogs.ts'
+import { catalogs, catalogSchema, electricUtilities, gasUtilities, utilityProviderSchema } from '../../domain/options/catalogs.ts'
 import { validateAudit } from '../../domain/validation/validateAudit.ts'
 import { ownershipFor, parseFieldOwnership, presentField, type FieldOwnershipContext } from '../../domain/audit/fieldOwnership.ts'
 import { binding, type BoundField, type BindingContext as Context, type FieldValue as Value } from '../fields/bindings.ts'
@@ -57,19 +57,10 @@ function contact(kind: 'phone' | 'email', primary: boolean, label: string): JobF
 }
 
 export const jobFields: readonly JobField[] = [
-  owner(0, 'Legal owner / primary customer name'),
-  owner(1, 'Secondary legal owner'),
-  binding('additional-contact', 'Additional contact name (not a legal owner)', 'customer', 'text', f.textField,
-    (job) => namedContact(job)?.name ?? unanswered(), (job, value, context) => {
-      const existing = namedContact(job)
-      if (existing) existing.name = value
-      else job.customer.contacts.push({
-        id: context.id('additional-contact'), kind: { state: 'unanswered' }, value: unanswered(),
-        primary: f.answered(false, context.provenance), name: value,
-      })
-    }),
-  contact('phone', true, 'Primary phone'), contact('phone', false, 'Alternate phone'),
-  contact('email', true, 'Primary email'), contact('email', false, 'Alternate email'),
+  owner(0, 'Homeowner'),
+  owner(1, 'Secondary Homeowner'),
+  contact('phone', true, 'Primary Phone'), contact('phone', false, 'Secondary Phone'),
+  contact('email', true, 'Primary Email'), contact('email', false, 'Secondary Email'),
   ...(['addressLine1', 'addressLine2', 'city', 'state', 'postalCode'] as const).map((key, index) =>
     binding(`/property/${key}`, ['Street address', 'Address line 2', 'City', 'State', 'ZIP / postal code'][index],
       'property', 'text', f.textField, (job) => job.property[key], (job, value) => { job.property[key] = value })),
@@ -90,6 +81,15 @@ export const jobFields: readonly JobField[] = [
     (job) => job.billAccess.availability, (job, value) => { job.billAccess.availability = value }, catalogs.billAvailability),
   binding('/billAccess/retrievalMethod', 'Retrieval method', 'bills', 'option', f.field(catalogSchema(catalogs.retrievalMethods)),
     (job) => job.billAccess.retrievalMethod, (job, value) => { job.billAccess.retrievalMethod = value }, catalogs.retrievalMethods),
+  { ...binding('/billAccess/gasUtility', 'Gas Utility', 'bills', 'option', f.field(utilityProviderSchema(gasUtilities)),
+    job => job.billAccess.gasUtility, (job, value) => { job.billAccess.gasUtility = value }, gasUtilities),
+    unknownChoice: true, contextualStates: ['not_observed', 'not_applicable'] },
+  { ...binding('/billAccess/electricUtility', 'Electric Utility', 'bills', 'option', f.field(utilityProviderSchema(electricUtilities)),
+    job => job.billAccess.electricUtility, (job, value) => { job.billAccess.electricUtility = value }, electricUtilities),
+    unknownChoice: true, contextualStates: ['not_observed', 'not_applicable'] },
+  ...(['gasUtilityOther', 'electricUtilityOther'] as const).map(key =>
+    binding(`/billAccess/${key}`, key === 'gasUtilityOther' ? 'Other gas provider' : 'Other electric provider',
+      'bills', 'text', f.textField, job => job.billAccess[key], (job, value) => { job.billAccess[key] = value })),
   ...(['yearsOwned', 'occupants', 'bedrooms', 'bathrooms'] as const).map((key, index) =>
     ({
       ...binding(`/household/${key}`, ['Years owned', 'Number of occupants', 'Bedrooms', 'Bathrooms'][index],

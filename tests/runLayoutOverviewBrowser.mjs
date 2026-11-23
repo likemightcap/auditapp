@@ -78,17 +78,21 @@ try {
         await click('.audit-sidebar-toggle')
         await delay(200)
       }
-      assert.equal(await evaluate(`(()=>{
+      const frame = await evaluate(`(()=>{
         const p=document.querySelector('.audit-layout-previews'), f=document.querySelector('.audit-workflow-footer');
         const overview=document.querySelector('.audit-property-overview'), context=document.querySelector('.audit-job-context');
         const actions=[...document.querySelectorAll('.audit-layout-actions button')];
         const pos=actions.map(a=>a.getBoundingClientRect());
-        return document.documentElement.scrollHeight<=innerHeight && document.documentElement.scrollWidth<=innerWidth &&
-          !document.querySelector('.audit-property-toolbar') &&
-          Math.abs(overview.getBoundingClientRect().top-context.getBoundingClientRect().top)<1 &&
-          p.scrollHeight>p.clientHeight && pos.every(r=>r.height>=44 && r.top>=p.getBoundingClientRect().bottom-1 && r.bottom<=f.getBoundingClientRect().top) &&
-          getComputedStyle(document.querySelector('.audit-floor-grid')).gridTemplateColumns.split(' ').length===2;
-      })()`), true, `${w}x${h}, rail collapsed=${collapsed}`)
+        return { viewport:document.documentElement.scrollHeight<=innerHeight && document.documentElement.scrollWidth<=innerWidth,
+          noToolbar:!document.querySelector('.audit-property-toolbar'),
+          header:Math.abs(overview.getBoundingClientRect().top-context.getBoundingClientRect().top)<1,
+          scroll:p.scrollHeight>p.clientHeight,
+          actions:pos.every(r=>r.height>=44 && r.top>=p.getBoundingClientRect().bottom-1 && r.bottom<=f.getBoundingClientRect().top),
+          columns:getComputedStyle(document.querySelector('.audit-floor-grid')).gridTemplateColumns.split(' ').length,
+          ...(!pos.every(r=>r.height>=44 && r.top>=p.getBoundingClientRect().bottom-1 && r.bottom<=f.getBoundingClientRect().top) &&
+            { positions:[p.getBoundingClientRect().bottom, f.getBoundingClientRect().top, ...pos.map(r=>[r.top,r.bottom,r.height])] }) };
+      })()`)
+      assert.deepEqual(frame, { viewport:true, noToolbar:true, header:true, scroll:true, actions:true, columns:2 }, `${w}x${h}, rail collapsed=${collapsed}`)
       assert.equal(await evaluate(`document.querySelector('.audit-floor-image').src`), initialUrl)
     }
     if (w === 1180) await screenshot('uniform-layout-landscape.png')
@@ -159,6 +163,7 @@ try {
   await wait(`Boolean(document.querySelector('.audit-layout-actions button:first-child'))`)
   await click('.audit-layout-actions button:first-child')
   await wait(`location.pathname.endsWith('/index.html') && Boolean(document.querySelector('svg.workspace'))`)
+  await evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`)
   const camera = () => evaluate(`document.querySelector('svg.workspace > g').getAttribute('transform')`)
   const cameraBefore = await camera()
   await evaluate(`(()=>{

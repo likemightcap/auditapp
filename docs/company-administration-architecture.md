@@ -170,8 +170,10 @@ not change silently when an admin publishes a template.
 
 `review.profileId/profileVersion` are present today, but are not proof of a
 published company template or executable policy. No company/program requiredness
-has been approved. Current completion stays **Not configured**. Mapping template
-policies to all modules, permission grants, and submission rules remains deferred.
+has been approved. Existing jobs stay **Not configured**. The
+[Review and completion contract](./review-completion.md) describes what a future
+template provider must supply. Authoring, publication, permission grants, and
+submission rules remain deferred.
 
 ## Linking a manual job: future backend transaction
 
@@ -259,11 +261,36 @@ confirmed. When CompanyCam is not configured, a local photo workflow should
 still be available. Use the current CompanyCam API, not its deprecated legacy
 API, when implementation begins.
 
+Cleanup Pass 3 supports local image import and a user-initiated browser
+camera picker (`capture="environment"`). The browser may offer ordinary file
+selection instead; physical camera and permission behavior depends on the
+device and installed PWA. Accepted images are local-only IndexedDB blobs, not
+cloud-backed and not part of audit JSON. Clearing site data can remove them.
+Photo assets and job/section assignments have separate IDs, with optional
+subsection, assessment record, and future checklist references. Unassigning
+does not delete the source image from the device or CompanyCam.
+
+Keep internal AuditJob IDs distinct from external CompanyCam Project IDs.
+Future authorized users can link an existing Project or create and link a new
+one; never infer a link from address equality or duplicate a project on retry.
+No Project picker or provider connection exists in this release. A future
+provider adapter should accept an authorized Project link, list that Project's
+media, and save external references with stable photo IDs, handling expired
+access and revoked permissions. Company credentials must stay server-side.
+Without a valid link, retain the local workflow.
+
+Before implementing camera handoff, verify the documented
+[`ccam://camera/<project_id>` mobile deep link](https://docs.companycam.com/docs/mobile-deep-links)
+on target devices and PWA configurations. A Project handoff does not prove a
+capture succeeded or identify which new photo belongs to the audit section;
+require explicit attribution or a verified provider workflow. See
+[CompanyCam Projects](https://help.companycam.com/en/articles/16416068-projects-explained)
+and the current API documentation above. No remote calls, credentials,
+authentication, uploads, or webhooks are implemented.
+
 A comprehensive photo checklist and evidence workflow is deferred. It may
 connect company-created audit templates, required observations, and overall
-audit completion; this refinement does not design the checklist or implement
-capture, selection, storage, synchronization, API requests, credentials,
-authentication, uploads, or webhooks.
+audit completion.
 
 ### Deferred document scanning
 
@@ -380,3 +407,25 @@ Development-only source checks use a separate origin with
 and a permitted note save. Use fresh fixtures for `runJobInformationChecks()`;
 its scenarios deliberately change their synthetic records. Never seed fixtures
 into the review origin or a user's database.
+# Utility provider catalog context (deferred)
+
+The current Gas and Electric Utility dropdowns use separate local development defaults
+and an Other / Exact entry. These are not a universal catalog or a Funding Program lookup.
+Heating Oil Company and Propane Supplier are intentional delivered-fuel choices, not
+assertions that either is a natural-gas utility.
+
+Future catalog resolution should use the job's published template/version and company,
+location and program context. Use verified Snugg Pro program/job options where the API
+actually exposes them, with approved company/admin overrides; otherwise fall back to
+company/template options, context-appropriate local defaults, or manual entry. Keep stable
+provider identities, source attribution, and the job's original option context. A catalog
+update must not rewrite historical selections; unavailable values remain visible as
+retained selections. Administrators may eventually configure catalogs and template
+assignments; field employees should not get company-wide editing permissions by default.
+
+Verify supported endpoints before implementation: [API reference](https://app.snuggpro.com/apidocs/),
+[OpenAPI description](https://app.snuggpro.com/apidocs/swagger.json),
+[API access](https://support.snuggpro.com/en/articles/8285282-api-access), and
+[utility provider rate configuration](https://support.snuggpro.com/en/articles/17612102-configure-utility-provider-rates).
+The provider-rate UI is not evidence of a public provider-list endpoint. No API, admin UI,
+credentials, or synchronization are implemented here.

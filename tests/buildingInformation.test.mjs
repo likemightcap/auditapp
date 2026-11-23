@@ -74,6 +74,14 @@ test('four Building subsections reuse icon tabs, canonical fields and separate p
   }
 })
 
+test('Building systems no longer renders fuel-leak field in this module', () => {
+  assert.equal(buildingFields.some((field) => field.id === '/building/cooking/suspectedFuelLeak'), false)
+  const job = createAuditJob()
+  job.building.cooking.suspectedFuelLeak = answered(true)
+  const result = applyEdits(job, { '/building/cooking/fuel': cell('natural_gas') }, () => 'unused').job
+  assert.equal(result.building.cooking.suspectedFuelLeak.value, true)
+})
+
 test('every Building field binds to the canonical record with explicit units and manual provenance', () => {
   for (const field of buildingFields) {
     const input = /[Yy]ear/.test(field.id) || field.id.endsWith('yearBuilt') ? '1980' : field.kind === 'number' ? '2' :

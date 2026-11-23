@@ -15,12 +15,18 @@ export interface WorkflowProgress {
 
 const neutral = (): ProgressPresentation => ({ state: 'not_configured', percentage: null })
 function present(result: CompletionResult): ProgressPresentation {
+  if (result.status === 'complete' && !result.applicableRequired && !result.undeterminedRequired) {
+    return { state: 'not_applicable', percentage: null }
+  }
   return { state: result.status === 'complete' ? 'complete' :
     result.status === 'needs_attention' ? 'attention' : 'incomplete', percentage: result.percentage }
 }
 function combine(results: CompletionResult[]): ProgressPresentation {
   const required = results.reduce((sum, item) => sum + item.applicableRequired, 0)
   const satisfied = results.reduce((sum, item) => sum + item.satisfied, 0)
+  if (!required && results.every(item => item.status === 'complete' && !item.undeterminedRequired)) {
+    return { state: 'not_applicable', percentage: null }
+  }
   return {
     state: results.some(item => item.status === 'needs_attention') ? 'attention' :
       results.every(item => item.status === 'complete') ? 'complete' : 'incomplete',
@@ -39,5 +45,6 @@ export function presentWorkflowProgress(result: ReturnType<typeof evaluateComple
   }
   sections.job = combine([result.modules.job, result.modules.utilities])
   sections['hvac-dhw'] = combine([result.modules.hvac, result.modules.dhw])
-  return { profile: { id: result.profileId, version: result.profileVersion }, overall: present(result.overall), sections }
+  return { profile: { id: result.profileId, version: result.profileVersion }, overall: result.canComplete && !result.overall.applicableRequired
+    ? { state: 'complete', percentage: 100 } : present(result.overall), sections }
 }

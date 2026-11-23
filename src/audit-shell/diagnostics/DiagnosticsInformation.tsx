@@ -40,7 +40,7 @@ export function DiagnosticsInformation({ session, snapshot }: { session: AtticSe
     <SubsectionNavigation items={subsections} selected={selected.id} panelId={panelId} label="Diagnostics & Safety subsections"
       onSelect={id => { preference.select(id); body.current?.scrollTo({ top: 0, behavior: 'instant' }) }} />
     <div ref={body} id={panelId} className="audit-info-body" role="tabpanel" aria-labelledby={`${panelId}-tab-${selected.id}`} tabIndex={0}>
-      <PanelHeading title={selected.navLabel} icon={selected.icon} />
+      <PanelHeading title={selected.navLabel} icon={selected.icon} subsection={selected.id} />
       {(actionError || Boolean(snapshot.error) || Boolean(snapshot.readError)) && <p role="alert" className="audit-save-error">{actionError ||
         (snapshot.error ? 'Changes could not be saved. Your draft remains in this tab.' : 'Diagnostics could not be loaded or refreshed.')}</p>}
       {snapshot.review && <div className="audit-diagnostic-card">

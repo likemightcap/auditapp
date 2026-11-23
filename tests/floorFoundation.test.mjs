@@ -6,7 +6,7 @@ import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import { IDBFactory } from 'fake-indexeddb'
 import { answered } from '../src/domain/audit/fields.ts'
-import { createAuditJob, parseAuditJob } from '../src/domain/audit/model.ts'
+import { AUDIT_SCHEMA_VERSION, createAuditJob, parseAuditJob } from '../src/domain/audit/model.ts'
 import { decodeAuditRecord } from '../src/repositories/auditMigrations.ts'
 import { IndexedDbAuditRepository } from '../src/repositories/IndexedDbAuditRepository.ts'
 import { AtticSession } from '../src/audit-shell/envelope/AtticSession.ts'
@@ -151,7 +151,7 @@ test('schema 5 foundation migration retains legacy conditioning, rim joists, exa
     }
   }
   const migrated = decodeAuditRecord(old)
-  assert.equal(migrated.schemaVersion, 8)
+  assert.equal(migrated.schemaVersion, AUDIT_SCHEMA_VERSION)
   assert.equal(migrated.envelope.foundations[0].id, 'existing-basement')
   assert.equal(migrated.envelope.foundations[0].conditioning.value, 'incidental')
   assert.equal(migrated.envelope.foundations[0].basementConditioning.state, 'unanswered')

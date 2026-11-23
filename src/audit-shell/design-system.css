@@ -178,6 +178,7 @@
 .audit-status-marker[data-state="complete"] { color: var(--audit-success); }
 .audit-status-marker[data-state="complete"] .audit-status-dot { color: white; background: var(--audit-success); border-color: var(--audit-success); }
 .audit-status-marker[data-state="attention"] .audit-status-dot { background: #ffe6a1; color: #72500e; border-color: #dfa814; }
+.audit-status-marker[data-state="incomplete"] .audit-status-dot { background: #fff4d3; border-color: #bd8619; }
 .audit-requirement-marker { display: inline-flex; font-size: 13px; color: var(--audit-muted); }
 .audit-requirement-marker svg { width: 14px; height: 14px; }
 .audit-requirement-marker[data-requirement="required_unanswered"] { color: #906002; font-weight: 800; }
@@ -474,7 +475,7 @@
   padding: 0; border: 0; background: transparent;
 }
 .audit-shell[data-compact-height="true"] .audit-contextual-workspace .audit-contextual-navigation { padding: 4px; border: 1px solid var(--audit-border); border-radius: var(--audit-radius); }
-.audit-shell[data-compact-height="true"] .audit-contextual-navigation .audit-subsection-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.audit-shell[data-compact-height="true"] .audit-contextual-navigation .audit-subsection-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; max-height: 100px; }
 .audit-shell[data-compact-height="true"][data-job-workspace="true"] .audit-job-context {
   min-height: 26px; padding: 0; margin-bottom: 4px;
 }

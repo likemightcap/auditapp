@@ -26,6 +26,39 @@ export const programs = catalog({
   pseg: "PSE&G", njng: "NJNG", ace: "ACE", sjg: "SJG", jcpl: "JCP&L",
   other: "Other", private: "None / Private",
 });
+export const electricUtilities = catalog({
+  ace: "Atlantic City Electric (ACE)",
+  lavallette: "Borough of Lavallette Electric",
+  milltown: "Borough Of Milltown Electric",
+  park_ridge: "Borough Of Park Ridge Electric Department",
+  south_river: "Borough Of South River Electric Utility",
+  butler: "Butler Power and Light",
+  jcpl: "Jersey Central Power & Light (JCP&L)",
+  madison: "Madison Water and Electric Department",
+  pemberton: "Pemberton Borough Lighting",
+  pseg: "PSE&G",
+  rockland: "Rockland Electric",
+  seaside_heights: "Seaside Heights Electric Utility",
+  sussex: "Sussex Rural Electric Cooperative",
+  vineland: "Vineland Municipal Electric Utility",
+  other: "Other / Exact",
+}, "application");
+export const gasUtilities = catalog({
+  etg: "Elizabethtown Gas (ETG)",
+  njng: "New Jersey Natural Gas (NJNG)",
+  pseg: "PSE&G",
+  sjg: "South Jersey Gas (SJG)",
+  heating_oil: "Heating Oil Company",
+  propane: "Propane Supplier",
+  other: "Other / Exact",
+}, "application");
+
+export function utilityProviderSchema<const Code extends string>(options: readonly Option<Code>[]) {
+  const accepted: readonly Option<Code | typeof programs[number]["code"]>[] = [
+    ...options, ...programs.filter(old => !options.some(option => option.code === old.code)),
+  ];
+  return catalogSchema(accepted);
+}
 export const jobTypes = catalog({
   energy_audit: "Energy Audit", home_assessment: "Home Energy Assessment",
   diagnostic: "Diagnostic Assessment", retrofit_test_out: "Retrofit / Test-Out",

@@ -167,6 +167,9 @@ export function collectObservations(job: AuditJob): AuditObservation[] {
   walk(job.testing.livingSpaceCo, "testing.livingSpaceCo", "/testing/livingSpaceCo", "testing", cazGate);
   walk(job.testing.caz, "testing.caz", "/testing/caz", "testing", cazGate);
   walk(job.testing.safety, "testing.safety", "/testing/safety", "testing");
+  for (const key of ["blowerTests", "pressures", "combustionTests", "ductTests", "screening", "combustionAppliances", "zoneAssessments"] as const) {
+    walk(job.testing[key], `testing.${key}`, `/testing/${key}`, "testing");
+  }
   walk(job.utilityScope, "utilityScope", "/utilityScope", "utilities");
   walk(job.thermostatScope, "thermostatScope", "/thermostatScope", "testing");
   for (const utility of job.utilities) {

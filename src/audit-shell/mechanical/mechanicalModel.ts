@@ -18,9 +18,25 @@ export const coolingTypes = catalogs.equipmentTypes.filter(item => [
 const heatPumps = new Set(['central_heat_pump', 'ductless_heat_pump', 'geothermal', 'packaged_heat_pump'])
 const electricOnly = new Set([...heatPumps, 'resistance', 'electric_furnace'])
 export const isHeatPump = (system: HvacSystem) => heatPumps.has(valueOf(system.type) ?? '')
+export const hasSeparateComponents = (system: HvacSystem) =>
+  ['furnace_ac', 'furnace_heat_pump', 'packaged_furnace_ac'].includes(valueOf(system.type) ?? '') ||
+  (valueOf(system.type) === 'other' && valueOf(system.category) === 'heating_cooling')
+export function equipmentIdentity(system: HvacSystem, mode: 'heating' | 'cooling') {
+  return hasSeparateComponents(system) ? system[mode].identity : system.identity
+}
+export function setDistributionEquipment(job: AuditJob, distributionId: string, selected: readonly string[]) {
+  const ids = new Set(selected)
+  if (selected.some(id => !job.hvacSystems.some(system => system.id === id)))
+    throw new Error('Associated equipment changed elsewhere. Review the latest audit before saving.')
+  for (const system of job.hvacSystems) {
+    const hadLink = system.distributionIds.includes(distributionId)
+    if (hadLink && !ids.has(system.id)) system.distributionIds = system.distributionIds.filter(id => id !== distributionId)
+    if (!hadLink && ids.has(system.id)) system.distributionIds.push(distributionId)
+  }
+}
 export const isCombustion = (system: HvacSystem) => {
   const fuel = valueOf(system.heating.fuel)
-  return fuel !== undefined && !['electricity', 'none'].includes(fuel)
+  return !electricOnly.has(valueOf(system.type) ?? '') && fuel !== undefined && !['electricity', 'none'].includes(fuel)
 }
 export function fuelsForHeating(type: string | undefined) {
   if (type && electricOnly.has(type)) return catalogs.fuels.filter(item => item.code === 'electricity')

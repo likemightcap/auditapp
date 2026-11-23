@@ -10,10 +10,9 @@ export function WorkflowNavigation({ jobId, section, progress }: {
     {auditSections.map(item => <div className="audit-workflow-item" key={item.id}><a href={workspaceHref(jobId, item.id)}
       className="audit-workflow-step" aria-current={section === item.id ? 'step' : undefined}
       data-state={progress.sections[item.id].state}
-      title={item.id === 'review' ? `${item.title}: planned workspace, not implemented` : item.title}>
+      title={item.title}>
       <Icon name={item.id} /><span>{item.id === 'review' ? 'Review' : item.title}</span>
-      <StatusMarker state={progress.sections[item.id].state} compact />
-      {item.id === 'review' && <span className="audit-sr-only">Planned workspace</span>}
+      {item.id !== 'review' && <StatusMarker state={progress.sections[item.id].state} compact />}
     </a></div>)}
   </nav>
 }

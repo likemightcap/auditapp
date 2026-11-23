@@ -3,16 +3,19 @@ import type { AuditJob } from '../../domain/audit/model'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import type { AtticSession } from '../envelope/AtticSession'
 import { RecordEditor } from './DiagnosticEditor'
+import { RecordRequirement } from '../DesignSystem'
 
 type RecordWithId = { id: string }
-export function DiagnosticRecords<T extends RecordWithId>({ title, singular, session, entries, create, summary, fields, update, validate, validateDelete }: {
+export function DiagnosticRecords<T extends RecordWithId>({ title, singular, collection, session, entries, create, summary, fields, update, validate, validateDelete }: {
   title: string; singular: string; session: AtticSession; entries: readonly T[]; create: () => T;
+  collection: keyof AuditJob['testing'];
   summary: (record: T, index: number) => ReactNode;
   fields: (record: T, set: <K extends keyof T>(key: K, value: T[K]) => void) => ReactNode;
   update: (job: AuditJob) => T[]; validate?: (record: T, job: AuditJob) => void
   validateDelete?: (record: T, job: AuditJob) => void
 }) {
   const [editor, setEditor] = useState<{ record: T; existing: boolean } | null>(null)
+  const path = (record: T) => `/testing/${collection}/${encodeURIComponent(record.id)}`
   const save = (record: T, remove = false) => session.saveModal(job => {
     const list = update(job)
     const index = list.findIndex(item => item.id === record.id)
@@ -37,7 +40,9 @@ export function DiagnosticRecords<T extends RecordWithId>({ title, singular, ses
       setEditor({ record: create(), existing: false })}>Add {singular}</button></header>
     {!entries.length && <p>No records entered.</p>}
     {entries.map((record, index) => <button type="button" key={record.id}
-      className="audit-diagnostic-record" onClick={() => setEditor({ record, existing: true })}>{summary(record, index)}</button>)}
+      data-review-record={path(record)} className="audit-diagnostic-record" onClick={() => setEditor({ record, existing: true })}>
+      {summary(record, index)}<RecordRequirement path={path(record)} />
+    </button>)}
     {editor && <RecordEditor key={editor.record.id} initial={editor.record} title={`${editor.existing ? 'Edit' : 'Add'} ${singular}`}
       close={() => setEditor(null)} save={save} remove={editor.existing ? () => save(editor.record, true) : undefined} fields={fields} />}
   </section>

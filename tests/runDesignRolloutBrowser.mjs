@@ -34,7 +34,7 @@ async function key(key, code) {
 async function checkScreen(section, modal = false) {
   const result = await evaluate(`(() => {
     const dialog=document.querySelector('dialog[open]');
-    const panel=dialog?.querySelector('.audit-attic-modal-body') ?? document.querySelector('.audit-info-body,.audit-new-job:not([hidden]) .audit-form-body,.audit-jobs-content') ?? document.querySelector('.audit-workspace');
+    const panel=dialog?.querySelector('.audit-attic-modal-body') ?? document.querySelector('.audit-attachment-panel,.audit-info-body,.audit-new-job:not([hidden]) .audit-form-body,.audit-jobs-content') ?? document.querySelector('.audit-workspace');
     const rect=e=>e.getBoundingClientRect();
     const visible=e=>{const r=rect(e);return r.width>=44&&r.height>=44&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
     const actions=dialog ? [...dialog.querySelectorAll('.audit-attic-modal-close,.audit-attic-modal-footer button')].filter(e=>!e.disabled) :
@@ -92,7 +92,8 @@ try {
   await key('Tab', 9)
   assert.equal(await evaluate(`document.activeElement.matches('.audit-workflow-step[href$="/building"]:focus-visible') &&
     getComputedStyle(document.activeElement).boxShadow!=='none'`), true, 'Workflow keyboard focus must remain visible')
-  for (const [section, subsections] of Object.entries(modules)) {
+  for (const [section, assessmentTabs] of Object.entries(modules)) {
+    const subsections = [...assessmentTabs.filter(id => id !== 'notes'), 'photos', 'notes']
     await navigate(section)
     for (const [width, height] of [...tablets, [768, 360], [390, 360]]) {
       await viewport(width, height)
@@ -109,14 +110,14 @@ try {
           const photos = await evaluate(`(() => {
             const buttons=selector=>[...document.querySelectorAll(selector)];
             const section=buttons('.audit-section-actions .audit-button');
-            return {section:section.map(e=>e.innerText.replace(/\\s*Coming later$/, '')),
+            return {section:section.map(e=>e.innerText.trim()),
               noToolbar:!document.querySelector('.audit-property-toolbar'),
-              honest:section.slice(0,2).every(e=>e.getClientRects().length&&e.disabled&&e.innerText.includes('Coming later')),
+              photoActionsReady:section.slice(0,2).every(e=>e.getClientRects().length&&!e.disabled),
               icons:section.map(e=>e.querySelector('path')?.getAttribute('d'))};
           })()`)
           assert.deepEqual(photos.section, ['Take Photos', 'Add Photos', 'Add Note'])
           assert.equal(photos.noToolbar, true)
-          assert.equal(photos.honest, true)
+          assert.equal(photos.photoActionsReady, true)
           assert.equal(new Set(photos.icons).size, 3)
         }
         await evaluate(`document.querySelector('[role=tab][aria-selected=true]').focus()`)

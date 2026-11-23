@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from './Icon'
 import { StatusMarker } from './DesignSystem'
 import type { CompletionState } from './progress'
+import { useSubsectionCompletion } from './review/ReviewContext'
+import { AttachmentContext } from './attachments/AttachmentContext'
 import './subsection-navigation.css'
 
 export interface SubsectionTab<Id extends string> {
@@ -11,7 +13,7 @@ export interface SubsectionTab<Id extends string> {
   status?: CompletionState
 }
 
-export function SubsectionNavigation<Id extends string>({ items, selected, onSelect, panelId, contextual = true, label = 'Job information subsections' }: {
+export function SubsectionNavigation<Id extends string>({ items: sourceItems, selected: sourceSelected, onSelect: selectSource, panelId, contextual = true, label = 'Job information subsections' }: {
   items: readonly SubsectionTab<Id>[]
   selected: Id
   onSelect: (id: Id) => void
@@ -19,7 +21,27 @@ export function SubsectionNavigation<Id extends string>({ items, selected, onSel
   label?: string
   contextual?: boolean
 }) {
+  const attachments = useContext(AttachmentContext)
+  const register = attachments?.groups
+  useEffect(() => { register?.(sourceItems.filter(item => item.id !== 'notes'), sourceSelected) }, [register, sourceItems, sourceSelected])
+  const items: readonly SubsectionTab<string>[] = attachments ? [
+    ...sourceItems.filter(item => item.id !== 'notes'),
+    ...(attachments.photos ? [{ id: 'photos', navLabel: 'Photos', icon: 'gallery' as const }] : []),
+    { id: 'notes', navLabel: 'Notes', icon: 'notebook' },
+  ] : sourceItems
+  const supplemental = attachments?.selected ?? (attachments && sourceSelected === 'notes' ? 'notes' : null)
+  const selected = supplemental ?? sourceSelected
+  const onSelect = (id: string) => {
+    if (attachments && (id === 'notes' || id === 'photos')) attachments.select(id)
+    else {
+      attachments?.select(null)
+      const item = sourceItems.find(option => option.id === id)
+      if (item) selectSource(item.id)
+    }
+  }
+  const target = (id: string) => attachments && (id === 'notes' || id === 'photos') ? `${panelId}-${id}` : panelId
   const strip = useRef<HTMLDivElement>(null)
+  const completion = useSubsectionCompletion()
   const [vertical, setVertical] = useState(false)
   useEffect(() => {
     if (!contextual || !strip.current) return
@@ -27,14 +49,17 @@ export function SubsectionNavigation<Id extends string>({ items, selected, onSel
     const update = () => {
       const style = getComputedStyle(element)
       setVertical(style.display === 'flex' && style.flexDirection === 'column')
-      element.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
     const observer = new ResizeObserver(update)
     observer.observe(element)
     if (element.firstElementChild) observer.observe(element.firstElementChild)
     update()
     return () => observer.disconnect()
-  }, [contextual, selected])
+  }, [contextual])
+  useEffect(() => {
+    if (contextual) strip.current?.querySelector<HTMLElement>('[aria-selected="true"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+  }, [contextual, selected, vertical])
   const index = items.findIndex(({ id }) => id === selected)
   if (index < 0) throw new Error('Unknown subsection.')
   const step = (offset: -1 | 1, button: HTMLButtonElement) => {
@@ -48,7 +73,7 @@ export function SubsectionNavigation<Id extends string>({ items, selected, onSel
     <div ref={strip} className="audit-subsection-strip" role="tablist" aria-label={label}
       aria-orientation={contextual && vertical ? 'vertical' : 'horizontal'}>
       {items.map((item, position) => <button key={item.id} type="button" role="tab" id={`${panelId}-tab-${item.id}`}
-        data-subsection={item.id} aria-selected={selected === item.id} aria-controls={panelId}
+        data-subsection={item.id} aria-selected={selected === item.id} aria-controls={target(item.id)}
         tabIndex={selected === item.id ? 0 : -1} onClick={() => onSelect(item.id)}
         onKeyDown={(event) => {
           const destination = event.key === 'ArrowRight' || contextual && event.key === 'ArrowDown' ? (position + 1) % items.length :
@@ -61,14 +86,18 @@ export function SubsectionNavigation<Id extends string>({ items, selected, onSel
           tab?.focus({ preventScroll: true })
           tab?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
         }}><Icon name={item.icon} /><span>{item.navLabel}</span>
-          {contextual && <StatusMarker state={item.status ?? 'not_configured'} compact />}</button>)}
+          {contextual && <StatusMarker state={completion(item.id) ?? item.status ?? 'not_configured'} compact />}</button>)}
     </div>
   </nav>
     {contextual && items.length > 1 && <div className="audit-subsection-pager" role="group" aria-label={`${label}: previous and next`}>
       <button type="button" className="audit-button audit-button-secondary" disabled={index === 0}
-        aria-label="Previous subsection" aria-controls={panelId} onClick={event => step(-1, event.currentTarget)}><Icon name="previous" /></button>
+        aria-label="Previous subsection" aria-controls={target(selected)} onClick={event => step(-1, event.currentTarget)}><Icon name="previous" /></button>
       <button type="button" className="audit-button audit-button-secondary" disabled={index === items.length - 1}
-        aria-label="Next subsection" aria-controls={panelId} onClick={event => step(1, event.currentTarget)}><Icon name="next" /></button>
+        aria-label="Next subsection" aria-controls={target(selected)} onClick={event => step(1, event.currentTarget)}><Icon name="next" /></button>
+    </div>}
+    {supplemental && <div id={target(supplemental)} className="audit-info-body audit-scroll-region audit-attachment-panel"
+      role="tabpanel" aria-labelledby={`${panelId}-tab-${supplemental}`} tabIndex={0}>
+      {attachments?.renderPanel(supplemental)}
     </div>}
   </>
 }

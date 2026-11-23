@@ -34,7 +34,7 @@ const render = (field, value, access = { editable: true, sourceLabel: null, capt
   }))
 
 test('ordinary text has one editable input and no field-state selector', () => {
-  for (const key of ['owner-0', 'owner-1', 'additional-contact', 'phone-primary', 'email-primary',
+  for (const key of ['owner-0', 'owner-1', 'phone-primary', 'email-primary',
     '/property/addressLine1', '/property/city', '/property/state', '/property/postalCode', '/auditMetadata/auditor']) {
     const html = render(fieldById(key), { state: 'unanswered', input: '', reason: '' })
     assert.equal((html.match(/<input/g) ?? []).length, 1, key)

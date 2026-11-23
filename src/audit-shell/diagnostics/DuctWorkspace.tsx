@@ -21,7 +21,7 @@ export function DuctWorkspace({ job, session }: { job: AuditJob; session: AtticS
         {flow && 'value' in flow && ` · ${flow.value} CFM`}
         {pressure && 'value' in pressure && ` at ${pressure.value} Pa`}</p>
     })}
-    <DiagnosticRecords title="Duct Leakage Tests" singular="Duct Test" session={session} entries={job.testing.ductTests}
+    <DiagnosticRecords title="Duct Leakage Tests" singular="Duct Test" collection="ductTests" session={session} entries={job.testing.ductTests}
       create={ductTestSchema.create} update={draft => draft.testing.ductTests}
       validate={record => {
         if (!systems.some(([id]) => id === valueOf(record.distributionId))) throw new Error('Select an eligible existing distribution system.')

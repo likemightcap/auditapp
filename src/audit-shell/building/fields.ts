@@ -98,7 +98,5 @@ export const buildingFields: readonly BuildingField[] = [
     measurementUnit: 'degrees', units: [{ code: 'degrees', label: 'Degrees' }, { code: 'rise_per_12', label: 'Rise per 12' }] },
   field('/building/cooking/fuel', 'Cooking / oven fuel', 'systems', 'option', f.field(catalogSchema(c.fuels)),
     job => job.building.cooking.fuel, (job, value) => { job.building.cooking.fuel = value }, c.fuels),
-  field('/building/cooking/suspectedFuelLeak', 'Fuel leak observed / suspected', 'systems', 'boolean', f.booleanField,
-    job => job.building.cooking.suspectedFuelLeak, (job, value) => { job.building.cooking.suspectedFuelLeak = value }),
 ]
 export const sharedHouseholdIds = ['/household/occupants', '/household/bedrooms', '/household/bathrooms'] as const

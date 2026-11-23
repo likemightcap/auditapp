@@ -5,6 +5,7 @@ import type { MeasurementFormat } from './measurementFormatting'
 import { PresetWithCustomInput, SegmentedChoice, TelephoneInput } from './InputControls'
 import { YearInput } from './YearInput'
 import { RequirementMarker } from '../DesignSystem'
+import { useFieldRequirement } from '../review/ReviewContext'
 import type { RequirementState } from '../progress'
 import './field-controls.css'
 
@@ -41,6 +42,7 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
   onCustomMode?: (custom: boolean) => void
 }) {
   const [focused, setFocused] = useState(false)
+  const requirement = useFieldRequirement(field.id) ?? field.requirement
   const id = `job-field-${encodeURIComponent(field.id)}`
   const observation = hasObservation(cell)
   const input = typeof cell.input === 'string' ? cell.input : ''
@@ -52,7 +54,7 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
   const allowUnknownToggle = access.editable && field.unknownChoice && !field.contextualStates?.length && !segmented && field.kind !== 'chips' &&
     field.kind !== 'option' && !(field.kind === 'number' && field.presets)
   const descriptionId = [error && `${id}-error`, access.caption && `${id}-source`, observation && `${id}-observation`,
-    field.unit && `${id}-unit`, field.requirement && `${id}-requirement`].filter(Boolean).join(' ') || undefined
+    field.unit && `${id}-unit`, requirement && `${id}-requirement`].filter(Boolean).join(' ') || undefined
   const displayValue = observation ? `${stateLabel}${cell.reason ? `: ${cell.reason}` : ''}` :
     cell.state === 'unanswered' ? 'Not entered' : field.kind === 'chips'
       ? (Array.isArray(cell.input) ? cell.input.map((code) => choices?.find((choice) => choice.code === code)?.label ?? code).join(', ') : '') || 'No concerns'
@@ -82,7 +84,7 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
         </div>
       </details>
     </div> : fieldLabel}
-    {field.requirement && <span id={`${id}-requirement`}><RequirementMarker state={field.requirement} /></span>}
+    {requirement && <span id={`${id}-requirement`}><RequirementMarker state={requirement} /></span>}
     {access.caption && <span id={`${id}-source`} className="audit-sr-only">{access.caption}</span>}
     {!access.editable ? <textarea id={id} className="audit-managed-value" readOnly rows={field.kind === 'notes' || field.kind === 'chips' ? 3 : 1}
       value={displayValue} title={access.caption ?? 'Read-only'} aria-describedby={descriptionId} /> :

@@ -2,13 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { IDBFactory } from 'fake-indexeddb'
 import { answered } from '../src/domain/audit/fields.ts'
-import { createAuditJob, distributionSchema, hvacSchema, insulationSchema,
+import { AUDIT_SCHEMA_VERSION, createAuditJob, distributionSchema, hvacSchema, insulationSchema,
   parseAuditJob, waterHeaterSchema } from '../src/domain/audit/model.ts'
 import { decodeAuditRecord } from '../src/repositories/auditMigrations.ts'
 import { IndexedDbAuditRepository } from '../src/repositories/IndexedDbAuditRepository.ts'
 import { AtticSession } from '../src/audit-shell/envelope/AtticSession.ts'
-import { fuelsForHeating, fuelsForWater, hasTank, markerOptions,
-  newHvac, totalLoad, tonsToBtu, validateMechanical } from '../src/audit-shell/mechanical/mechanicalModel.ts'
+import { equipmentIdentity, fuelsForHeating, fuelsForWater, hasTank, markerOptions,
+  newHvac, setDistributionEquipment, totalLoad, tonsToBtu, validateMechanical } from '../src/audit-shell/mechanical/mechanicalModel.ts'
 
 const exact = (value, unit) => answered({ kind: 'exact', value, unit })
 const project = () => ({
@@ -29,6 +29,30 @@ async function setup(t) {
   await session.load()
   return { repo, job, session }
 }
+test('component identities share only a physical single unit; distribution edits are atomic and independent', async t => {
+  const { repo, job, session } = await setup(t)
+  const combo = newHvac('heating'), pump = newHvac('cooling')
+  const duct = distributionSchema.create(), other = distributionSchema.create()
+  combo.type = answered('furnace_ac'); combo.category = answered('heating_cooling')
+  pump.type = answered('central_heat_pump'); pump.category = answered('heating_cooling')
+  combo.identity.model = answered('Legacy unassigned')
+  equipmentIdentity(combo, 'heating').model = answered('Furnace A')
+  equipmentIdentity(combo, 'cooling').model = answered('Condenser B')
+  assert.equal(equipmentIdentity(pump, 'heating'), equipmentIdentity(pump, 'cooling'))
+  pump.distributionIds.push(other.id)
+  await session.saveModal(draft => {
+    draft.hvacSystems.push(combo, pump)
+    draft.distributionSystems.push(duct, other)
+    setDistributionEquipment(draft, duct.id, [combo.id, pump.id, combo.id])
+  })
+  let saved = await repo.get(job.id)
+  assert.deepEqual(saved.hvacSystems.map(item => item.distributionIds), [[duct.id], [other.id, duct.id]])
+  assert.deepEqual(saved.hvacSystems[0], { ...combo, distributionIds: [duct.id] })
+  await session.saveModal(draft => setDistributionEquipment(draft, duct.id, [combo.id]))
+  saved = await repo.get(job.id)
+  assert.deepEqual(saved.hvacSystems.map(item => item.distributionIds), [[duct.id], [other.id]])
+  assert.throws(() => setDistributionEquipment(saved, duct.id, ['missing']), /changed elsewhere/)
+})
 test('schema 6 mechanical migration preserves observations, independent IDs and legacy fields', () => {
   const job = createAuditJob()
   const system = hvacSchema.create()
@@ -55,7 +79,7 @@ test('schema 6 mechanical migration preserves observations, independent IDs and 
       'thermalEfficiency', 'tankInsulation', 'pipeInsulation']) delete item[key]
   }
   const migrated = decodeAuditRecord(old)
-  assert.equal(migrated.schemaVersion, 8)
+  assert.equal(migrated.schemaVersion, AUDIT_SCHEMA_VERSION)
   assert.equal(migrated.hvacSystems[0].id, system.id)
   assert.equal(migrated.hvacSystems[0].identity.serialNumber.value, '0012A')
   assert.deepEqual(migrated.hvacSystems[0].cooling.seer, system.cooling.seer)

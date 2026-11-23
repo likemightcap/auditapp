@@ -1,18 +1,20 @@
-import { useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { answered, valueOf, type Field, type Measurement } from '../../domain/audit/fields'
 import { hvacSchema, improvementSchema, type DistributionSystem, type HvacSystem, type WaterHeater } from '../../domain/audit/model'
 import { catalogs, ductLeakageAssumptions } from '../../domain/options/catalogs'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { SubsectionNavigation } from '../SubsectionNavigation'
-import { ModalHeading, PanelHeading } from '../DesignSystem'
+import { ModalHeading, PanelHeading, RecordRequirement } from '../DesignSystem'
 import { Icon } from '../Icon'
 import { useSubsectionPreference } from '../useSubsectionPreference'
 import { useEditingDialog } from '../useEditingDialog'
 import { formatMeasurement } from '../fields/measurementFormatting'
+import { YearInput } from '../fields/YearInput'
+import { chooseObservation } from '../fields/fieldInput'
 import { OptionalField, InsulationLayers } from '../envelope/FloorFoundationFields'
 import type { AtticSession, AtticSnapshot } from '../envelope/AtticSession'
-import { coolingTypes, exact, fuelsForHeating, fuelsForWater, hasTank, heatingTypes, isCombustion,
-  isHeatPump, markerOptions, newDistribution, newHvac, newWaterHeater, tonsToBtu, totalLoad,
+import { coolingTypes, equipmentIdentity, exact, fuelsForHeating, fuelsForWater, hasSeparateComponents, hasTank, heatingTypes, isCombustion,
+  isHeatPump, newDistribution, newHvac, newWaterHeater, setDistributionEquipment, tonsToBtu, totalLoad,
   validateMechanical, type Mode } from './mechanicalModel'
 import '../job-info/job-information.css'
 import '../envelope/envelope-information.css'
@@ -25,11 +27,12 @@ const sections = [
   { id: 'distribution', navLabel: 'Distribution', icon: 'layout' },
   { id: 'water', navLabel: 'Water Heating', icon: 'water-heater' },
 ] as const
+const recordPath = (kind: 'hvac' | 'distribution' | 'water', id: string) =>
+  `/${kind === 'hvac' ? 'hvacSystems' : kind === 'distribution' ? 'distributionSystems' : 'waterHeaters'}/${encodeURIComponent(id)}`
 type Editor = { kind: 'hvac'; mode: 'heating' | 'cooling'; record: HvacSystem; isNew: boolean } |
   { kind: 'distribution'; record: DistributionSystem; isNew: boolean } |
   { kind: 'water'; record: WaterHeater; isNew: boolean }
 type Editable = HvacSystem | DistributionSystem | WaterHeater
-const selection = <T extends string>(value: T) => answered(value)
 const unitCodes: Record<string, string> = {
   '%': 'percent', 'Btu/h': 'btu_per_hour', 'Btu/Wh': 'btu_per_wh',
   'gallons': 'us_gallons', 'R': 'r_value', 'CFM': 'cfm', 'Pa': 'pa', 'sq ft': 'sq_ft',
@@ -40,12 +43,18 @@ const unitCodes: Record<string, string> = {
 const choice = <T extends string>(label: string, value: Field<T>, onChange: (field: Field<T>) => void,
   options: readonly { code: T; label: string }[]) =>
   <OptionalField label={label} value={value} onChange={onChange} options={options} observations />
+function useClearHiddenError(onInvalid: (invalid: boolean) => void) {
+  const report = useRef(onInvalid)
+  useEffect(() => { report.current = onInvalid }, [onInvalid])
+  useEffect(() => () => report.current(false), [])
+}
 function Numeric({ label, value, unit, presets, scalar, onChange, onInvalid }: {
   label: string; value: Field<number> | Field<Measurement>; unit?: string
   presets?: readonly number[]; scalar?: boolean
   onChange: (field: Field<number> | Field<Measurement>) => void
   onInvalid: (invalid: boolean) => void
 }) {
+  useClearHiddenError(onInvalid)
   const [raw, setRaw] = useState<string | null>(null)
   const [custom, setCustom] = useState(false)
   const [invalid, setInvalid] = useState(false)
@@ -101,6 +110,7 @@ function equipmentTitle(system: HvacSystem) {
     catalogs.equipmentTypes.find(item => item.code === valueOf(system.type))?.label ?? 'Equipment'].filter(Boolean).join(' ')
 }
 function equipmentSummary(system: HvacSystem, mode: 'heating' | 'cooling') {
+  const identity = equipmentIdentity(system, mode)
   const capacity = mode === 'heating' ? system.heating.outputCapacity : system.cooling.capacity
   const efficiency = mode === 'heating' ?
     [valueSummary(system.heating.afue, 'AFUE', 'percentage'), valueSummary(system.heating.hspf2, 'HSPF2'),
@@ -111,48 +121,76 @@ function equipmentSummary(system: HvacSystem, mode: 'heating' | 'cooling') {
   const measured = valueOf(capacity)
   const capacityText = measured && measured.kind !== 'range'
     ? `${formatMeasurement(measured.value, measured.unit === 'tons' ? 'decimal' : 'capacity')} ${measured.unit === 'tons' ? 'tons' : 'Btu/h'}` : null
-  return [capacityText, efficiency.find(Boolean),
+  return [[valueOf(identity.manufacturer), valueOf(identity.model)].filter(Boolean).join(' '), capacityText, efficiency.find(Boolean),
     catalogs.mechanicalLocations.find(item => item.code === valueOf(system.equipmentLocation))?.label].filter(Boolean).join(' · ')
 }
-function LayoutMarker({ kind, marker, snapshot, onChange }: {
-  kind: 'heater' | 'condenser' | 'dhw'
-  marker: HvacSystem['marker'] | WaterHeater['marker']
-  snapshot: AtticSnapshot
-  onChange: (marker: HvacSystem['marker'] | WaterHeater['marker'], floorName: string | null) => void
+function InstallationYear({ value, change, invalid }: {
+  value: Field<number>; change: (value: Field<number>) => void; invalid: (bad: boolean) => void
 }) {
-  const options = markerOptions(snapshot.layout, kind)
-  if (!options.length && !marker) return null
-  const selected = options.find(item => item.layoutId === marker?.layoutId &&
-    item.floorId === marker.floorId && item.objectId === marker.objectId)
-  return <label className="audit-attic-association">From Home Layout
-    <select value={selected ? `${selected.floorId}:${selected.objectId}` : ''}
-      onChange={event => {
-        const found = options.find(item => `${item.floorId}:${item.objectId}` === event.target.value)
-        const floor = snapshot.layout?.project.floors.find(item => item.id === found?.floorId)
-        onChange(found ? { layoutId: found.layoutId, floorId: found.floorId, objectId: found.objectId, type: kind } : null,
-          floor?.name ?? null)
-      }}>
-      <option value="">Manual / No marker</option>
-      {options.map(item => <option key={`${item.floorId}:${item.objectId}`}
-        value={`${item.floorId}:${item.objectId}`}>{item.label}</option>)}
-    </select>
-    {marker && !selected && <small role="alert">Saved marker no longer matches this Home Layout. Remove or select another before saving.</small>}
-  </label>
+  useClearHiddenError(invalid)
+  const id = useId()
+  const [custom, setCustom] = useState(false)
+  const [raw, setRaw] = useState<string | null>(null)
+  const text = raw ?? String(valueOf(value) ?? '')
+  const bad = raw !== null && raw.trim() !== '' && (!/^\d+$/.test(raw) || Number(raw) > new Date().getFullYear())
+  const enter = (next: string) => {
+    setRaw(next)
+    const valid = /^\d+$/.test(next) && Number(next) <= new Date().getFullYear()
+    invalid(next.trim() !== '' && !valid)
+    if (valid) change(answered(Number(next)))
+    else if (!next.trim()) change({ state: 'unanswered' })
+  }
+  const cell = { state: value.state, input: text, reason: 'reason' in value ? value.reason : '' }
+  return <div className="audit-attic-association">
+    <label htmlFor={id}>Installation Year</label>
+    <YearInput cell={cell} customMode={custom} onCustomMode={next => {
+      setCustom(next); setRaw(null); invalid(false)
+    }} inputProps={{ id, value: text, 'aria-invalid': bad, onChange: e => enter(e.target.value) }}
+      onChange={enter} onObservation={state => {
+        const observation = chooseObservation(cell, state)
+        if (observation.state !== 'answered') change(observation.state === 'unanswered'
+          ? { state: 'unanswered' } : { state: observation.state, reason: observation.reason })
+        setRaw(null); invalid(false)
+      }} />
+    {bad && <small role="alert">Enter a whole year no later than {new Date().getFullYear()}.</small>}
+  </div>
 }
-function HvacFields({ record, mode, snapshot, update, number }: {
+function HvacFields({ record, mode, snapshot, update, number, invalid }: {
   record: HvacSystem; mode: 'heating' | 'cooling'; snapshot: AtticSnapshot
   update: (mutate: (item: HvacSystem) => void) => void
   number: (label: string, value: Field<number> | Field<Measurement>,
     change: (field: Field<number> | Field<Measurement>) => void, unit?: string,
-    presets?: readonly number[], scalar?: boolean) => React.ReactNode
+    presets?: readonly number[], scalar?: boolean, validationKey?: string) => React.ReactNode
+  invalid: (key: string, bad: boolean) => void
 }) {
   const type = valueOf(record.type)
   const combustion = isCombustion(record)
-  const identity = record.identity
+  const separate = hasSeparateComponents(record)
   const hasHeating = valueOf(record.category) !== 'cooling_only'
   const hasCooling = valueOf(record.category) !== 'heating_only'
   const pump = isHeatPump(record)
-  const dualCapable = pump || ['furnace_ac', 'furnace_heat_pump', 'packaged_furnace_ac'].includes(type ?? '')
+  const dualCapable = !type || pump || separate || type === 'other'
+  const identityFields = (target: 'heating' | 'cooling', keyPrefix: string) => {
+    const identity = equipmentIdentity(record, target)
+    return <>
+      {(['manufacturer', 'model', 'serialNumber'] as const).map(key =>
+        <OptionalField key={key} label={key === 'model' ? 'Model number' : key === 'serialNumber' ? 'Serial number' : 'Manufacturer'}
+          value={identity[key]} onChange={field => update(item => { equipmentIdentity(item, target)[key] = field })} />)}
+      <InstallationYear key={keyPrefix} value={identity.modelYear} invalid={bad => invalid(`${keyPrefix} year`, bad)}
+        change={field => update(item => { equipmentIdentity(item, target).modelYear = field })} />
+      {number('Approximate age', identity.approximateAgeYears,
+        field => update(item => { equipmentIdentity(item, target).approximateAgeYears = field as Field<number> }),
+        'years', undefined, true, `${keyPrefix} age`)}
+    </>
+  }
+  const sharedIdentity = pump && hasHeating && hasCooling
+  const identityLabels = { modelYear: 'Installation year', approximateAgeYears: 'Approximate age', model: 'Model number',
+    manufacturer: 'Manufacturer', serialNumber: 'Serial number' } as const
+  const legacyIdentity = separate ? (Object.keys(identityLabels) as (keyof typeof identityLabels)[])
+    .map(key => ({ key, field: record.identity[key] }))
+    .flatMap(({ key, field }) => field.state === 'answered' &&
+      !(['heating', 'cooling'] as const).some(part => valueOf<string | number>(record[part].identity[key]) === field.value)
+      ? [`${identityLabels[key]}: ${field.value}`] : []) : []
   const ducted = type === undefined || [
     'furnace', 'furnace_ac', 'furnace_heat_pump', 'electric_furnace', 'packaged_furnace_ac',
     'central_ac', 'central_heat_pump', 'geothermal', 'packaged_heat_pump', 'packaged_ac',
@@ -160,33 +198,51 @@ function HvacFields({ record, mode, snapshot, update, number }: {
   const [coolingUnit, setCoolingUnit] = useState<'tons' | 'btu_per_hour'>(
     valueOf(record.cooling.capacity)?.unit === 'btu_per_hour' ? 'btu_per_hour' : 'tons')
   return <>
+    <h3 className="audit-mechanical-group" data-equipment-group="general"><Icon name="hvac-dhw" />General Equipment Information</h3>
     {choice('Equipment type', record.type, field => update(item => { item.type = field;
+      const nextType = valueOf(field)
+      if (nextType && !coolingTypes.some(option => option.code === nextType)) item.category = answered('heating_only')
+      else if (nextType && !heatingTypes.some(option => option.code === nextType)) item.category = answered('cooling_only')
+      else if (nextType && ['furnace_ac', 'furnace_heat_pump', 'packaged_furnace_ac'].includes(nextType))
+        item.category = answered('heating_cooling')
       if (valueOf(item.heating.fuel) && !fuelsForHeating(valueOf(field)).some(option => option.code === valueOf(item.heating.fuel)))
         item.heating.fuel = { state: 'unanswered' }
-    }), mode === 'heating' ? heatingTypes : coolingTypes)}
+    }), catalogs.equipmentTypes.filter(item => item.code === type || (mode === 'heating' ? heatingTypes : coolingTypes).some(option => option.code === item.code)))}
     {dualCapable && choice('Functions', record.category, field => update(item => { item.category = field }),
       catalogs.equipmentCategories)}
-    {hasHeating && choice('Heating fuel', record.heating.fuel, field => update(item => { item.heating.fuel = field }),
-      fuelsForHeating(type))}
-    <LayoutMarker kind={mode === 'heating' ? 'heater' : 'condenser'} marker={record.marker}
-      snapshot={snapshot} onChange={(marker, floor) => update(item => {
-        item.marker = marker as HvacSystem['marker']
-        if (floor) {
-          const location = catalogs.mechanicalLocations.find(option =>
-            option.label.toLowerCase() === floor.toLowerCase())
-          if (location && item.equipmentLocation.state === 'unanswered') item.equipmentLocation = selection(location.code)
-        }
-      })} />
+    {!dualCapable && <p className="audit-attic-association">Functions<br /><strong>{hasHeating ? 'Heating Only' : 'Cooling Only'}</strong></p>}
     {choice('Equipment location', record.equipmentLocation, field => update(item => { item.equipmentLocation = field }),
       catalogs.mechanicalLocations)}
     {choice('Condition', record.condition, field => update(item => { item.condition = field }), catalogs.equipmentConditions)}
-    {(['manufacturer', 'model', 'serialNumber'] as const).map(key =>
-      <OptionalField key={key} label={key === 'model' ? 'Model number' : key === 'serialNumber' ? 'Serial number' : 'Manufacturer'}
-        value={identity[key]} onChange={field => update(item => { item.identity[key] = field })} />)}
-    {number('Installation Year', identity.modelYear, field => update(item => { item.identity.modelYear = field as Field<number> }))}
-    {number('Approximate age', identity.approximateAgeYears,
-      field => update(item => { item.identity.approximateAgeYears = field as Field<number> }), 'years', undefined, true)}
+    {sharedIdentity && identityFields('heating', 'shared')}
+    {legacyIdentity.length > 0 && <p className="audit-mechanical-wide audit-attic-modal-note">
+      Saved system identity (component not assigned): {legacyIdentity.join(' · ')}</p>}
+    {ducted && choice('Airflow direction', record.flow, field => update(item => { item.flow = field }), catalogs.flowDirections)}
+    {ducted && number('Filter width', record.filterWidth,
+      field => update(item => { item.filterWidth = field as Field<Measurement & { unit: 'ft' | 'in' }> }), 'in')}
+    {number('Zone area', record.zoneArea,
+      field => update(item => { item.zoneArea = field as Field<Measurement & { unit: 'sq_ft' }> }), 'sq ft')}
+    {(['height', 'width', 'depth'] as const).map(key =>
+      <div key={key}>{number(`Equipment ${key}`, record.dimensions[key],
+        field => update(item => { item.dimensions[key] = field as Field<Measurement & { unit: 'ft' | 'in' }> }), 'in')}</div>)}
+    <fieldset className="audit-attic-mapped audit-mechanical-wide"><legend>Shared distribution systems</legend>
+      {snapshot.draft?.distributionSystems.map(item => <label key={item.id} className="audit-attic-object">
+        <input type="checkbox" checked={record.distributionIds.includes(item.id)}
+          onChange={event => {
+            const checked = event.currentTarget.checked
+            update(system => { system.distributionIds = checked
+              ? [...new Set([...system.distributionIds, item.id])] : system.distributionIds.filter(id => id !== item.id) })
+          }} />
+        {valueOf(item.type) ? catalogs.distributionTypes.find(option => option.code === valueOf(item.type))?.label : 'Distribution system'}
+      </label>)}
+      {!snapshot.draft?.distributionSystems.length && <small>Add a distribution system in the Distribution tab.</small>}
+    </fieldset>
+    <OptionalField label="Equipment notes" value={record.notes}
+      onChange={field => update(item => { item.notes = field })} multiline />
     {hasHeating && <>
+      <h3 className="audit-mechanical-group" data-equipment-group="heating"><Icon name="hvac-dhw" />Heating Information</h3>
+      {choice('Heating fuel', record.heating.fuel, field => update(item => { item.heating.fuel = field }), fuelsForHeating(type))}
+      {!sharedIdentity && identityFields('heating', 'heating')}
       {combustion && <div className="audit-attic-association">Condensing equipment
         <div className="audit-ff-choice" role="group" aria-label="Condensing equipment">
           {([['yes', true], ['no', false]] as const).map(([label, value]) =>
@@ -197,10 +253,10 @@ function HvacFields({ record, mode, snapshot, update, number }: {
             Not observed</button>
         </div>
       </div>}
-      {number('Input capacity', record.heating.inputCapacity,
+      {combustion && number('Heating input capacity', record.heating.inputCapacity,
         field => update(item => { item.heating.inputCapacity = field as Field<Measurement & { unit: 'btu_per_hour' | 'tons' }> }),
         'Btu/h', heatCapacity)}
-      {number('Output capacity', record.heating.outputCapacity,
+      {number('Heating output capacity', record.heating.outputCapacity,
         field => update(item => { item.heating.outputCapacity = field as Field<Measurement & { unit: 'btu_per_hour' | 'tons' }> }),
         'Btu/h', heatCapacity)}
       {number('Heating load served', record.heatingLoadPercent,
@@ -210,7 +266,7 @@ function HvacFields({ record, mode, snapshot, update, number }: {
       {combustion && number('AFUE', record.heating.afue,
         field => update(item => { item.heating.afue = field as Field<Measurement & { unit: 'percent' }> }),
         '%', [80, 90, 92, 95, 96, 98])}
-      {pump && <>
+      {(pump || type === 'furnace_heat_pump') && <>
         {number('HSPF', record.heating.hspf,
           field => update(item => { item.heating.hspf = field as Field<Measurement & { unit: 'btu_per_wh' }> }), 'Btu/Wh')}
         {number('HSPF2', record.heating.hspf2,
@@ -220,6 +276,8 @@ function HvacFields({ record, mode, snapshot, update, number }: {
       </>}
     </>}
     {hasCooling && <>
+      <h3 className="audit-mechanical-group" data-equipment-group="cooling"><Icon name="hvac-dhw" />Cooling Information</h3>
+      {!sharedIdentity && identityFields('cooling', 'cooling')}
       <div className="audit-mechanical-wide audit-ff-choice" role="group" aria-label="Cooling capacity unit">
         {(['tons', 'btu_per_hour'] as const).map(unit => <button key={unit} type="button"
           aria-pressed={coolingUnit === unit} onClick={() => {
@@ -251,44 +309,28 @@ function HvacFields({ record, mode, snapshot, update, number }: {
           field => update(item => { item.cooling[key] = field as Field<Measurement & { unit: 'btu_per_wh' }> }),
           key.toUpperCase())}</div>)}
     </>}
-    {ducted && choice('Airflow direction', record.flow, field => update(item => { item.flow = field }), catalogs.flowDirections)}
-    {ducted && number('Filter width', record.filterWidth,
-      field => update(item => { item.filterWidth = field as Field<Measurement & { unit: 'ft' | 'in' }> }), 'in')}
-    {number('Zone area', record.zoneArea,
-      field => update(item => { item.zoneArea = field as Field<Measurement & { unit: 'sq_ft' }> }), 'sq ft')}
-    {(['height', 'width', 'depth'] as const).map(key =>
-      <div key={key}>{number(`Equipment ${key}`, record.dimensions[key],
-        field => update(item => { item.dimensions[key] = field as Field<Measurement & { unit: 'ft' | 'in' }> }), 'in')}</div>)}
-    <fieldset className="audit-attic-mapped audit-mechanical-wide"><legend>Shared distribution systems</legend>
-      {snapshot.draft?.distributionSystems.map(item => <label key={item.id} className="audit-attic-object">
-        <input type="checkbox" checked={record.distributionIds.includes(item.id)}
-          onChange={event => update(system => { system.distributionIds = event.target.checked
-            ? [...system.distributionIds, item.id] : system.distributionIds.filter(id => id !== item.id) })} />
-        {valueOf(item.type) ? catalogs.distributionTypes.find(option => option.code === valueOf(item.type))?.label : 'Distribution system'}
-      </label>)}
-      {!snapshot.draft?.distributionSystems.length && <small>Add a distribution system in the Distribution tab.</small>}
-    </fieldset>
-    <OptionalField label="Equipment notes" value={record.notes}
-      onChange={field => update(item => { item.notes = field })} multiline />
   </>
 }
-function DistributionFields({ record, snapshot, update, number, invalid }: {
+function DistributionFields({ record, snapshot, update, number, invalid, associated, onAssociate }: {
   record: DistributionSystem; snapshot: AtticSnapshot
   update: (mutate: (item: DistributionSystem) => void) => void
   number: (label: string, value: Field<number> | Field<Measurement>,
     change: (field: Field<number> | Field<Measurement>) => void, unit?: string,
     presets?: readonly number[], scalar?: boolean) => React.ReactNode
   invalid: (key: string, bad: boolean) => void
+  associated: readonly string[]
+  onAssociate: (id: string, checked: boolean) => void
 }) {
   const ducted = valueOf(record.type) === 'ducted' || record.type.state === 'unanswered'
   return <>
     {choice('Distribution type', record.type, field => update(item => { item.type = field }), catalogs.distributionTypes)}
     <fieldset className="audit-attic-mapped audit-mechanical-wide"><legend>Associated equipment</legend>
       {snapshot.draft?.hvacSystems.map(system => <label key={system.id} className="audit-attic-object">
-        <input type="checkbox" checked={system.distributionIds.includes(record.id)} disabled readOnly />
+        <input type="checkbox" checked={associated.includes(system.id)}
+          onChange={event => onAssociate(system.id, event.currentTarget.checked)} />
         {equipmentTitle(system)}
       </label>)}
-      <small>Link equipment from its Heating or Cooling modal.</small>
+      {!snapshot.draft?.hvacSystems.length && <small>Add equipment in Heating or Cooling first.</small>}
     </fieldset>
     {ducted && <>
       {choice('Duct construction', record.material, field => update(item => { item.material = field }), catalogs.ductMaterials)}
@@ -363,13 +405,6 @@ function WaterFields({ record, snapshot, update, number, invalid }: {
         item.fuel = { state: 'unanswered' }
     }), catalogs.waterHeaterTypes)}
     {choice('Fuel', record.fuel, field => update(item => { item.fuel = field }), fuelsForWater(type))}
-    <LayoutMarker kind="dhw" marker={record.marker} snapshot={snapshot}
-      onChange={(marker, floor) => update(item => {
-        item.marker = marker as WaterHeater['marker']
-        const location = catalogs.mechanicalLocations.find(option =>
-          option.label.toLowerCase() === floor?.toLowerCase())
-        if (location && item.equipmentLocation.state === 'unanswered') item.equipmentLocation = selection(location.code)
-      })} />
     {choice('Equipment location', record.equipmentLocation,
       field => update(item => { item.equipmentLocation = field }), catalogs.mechanicalLocations)}
     {choice('Condition', record.condition, field => update(item => { item.condition = field }), catalogs.equipmentConditions)}
@@ -425,6 +460,8 @@ function MechanicalModal({ editor, session, snapshot, close }: {
   editor: Editor; session: AtticSession; snapshot: AtticSnapshot; close: () => void
 }) {
   const [record, setRecord] = useState<Editable>(() => structuredClone(editor.record))
+  const [associated, setAssociated] = useState(() => editor.kind === 'distribution'
+    ? snapshot.draft?.hvacSystems.filter(system => system.distributionIds.includes(editor.record.id)).map(system => system.id) ?? [] : [])
   const [replacement, setReplacement] = useState(() => editor.kind !== 'distribution'
     ? structuredClone(snapshot.draft?.improvements.find(item => valueOf(item.targetEntityId) === editor.record.id)
       ?? null) : null)
@@ -439,12 +476,13 @@ function MechanicalModal({ editor, session, snapshot, close }: {
     mutate(next)
     return next
   })
-  const invalidField = (key: string, bad: boolean) => setInvalid(previous => ({ ...previous, [key]: bad }))
+  const invalidField = (key: string, bad: boolean) => setInvalid(previous =>
+    Boolean(previous[key]) === bad ? previous : { ...previous, [key]: bad })
   const number = (label: string, value: Field<number> | Field<Measurement>,
     change: (field: Field<number> | Field<Measurement>) => void, unit?: string, presets?: readonly number[],
-    scalar?: boolean) =>
-    <Numeric label={label} value={value} unit={unit} presets={presets} scalar={scalar} onChange={change}
-      onInvalid={bad => invalidField(label, bad)} />
+    scalar?: boolean, validationKey = label) =>
+    <Numeric key={validationKey} label={label} value={value} unit={unit} presets={presets} scalar={scalar} onChange={change}
+      onInvalid={bad => invalidField(validationKey, bad)} />
   const changeReplacement = (mutate: (item: NonNullable<typeof replacement>) => void) => {
     setReplacement(previous => {
       const next = structuredClone(previous ?? improvementSchema.create())
@@ -467,22 +505,22 @@ function MechanicalModal({ editor, session, snapshot, close }: {
         if (remove) {
           if (editor.kind === 'distribution' && job.hvacSystems.some(item => item.distributionIds.includes(record.id)))
             throw new Error('Unlink associated HVAC equipment before deleting this distribution system.')
+          if (editor.kind === 'distribution' && job.testing.ductTests.some(item => valueOf(item.distributionId) === record.id))
+            throw new Error('Unlink associated duct tests before deleting this distribution system.')
           if (editor.kind === 'hvac' && job.waterHeaters.some(item => valueOf(item.boilerId) === record.id))
             throw new Error('Unlink associated water heaters before deleting this boiler.')
           if (editor.kind === 'hvac' && job.improvements.some(item => valueOf(item.targetEntityId) === record.id))
             throw new Error('Remove the linked replacement plan before deleting this HVAC system.')
           if (editor.kind === 'water' && job.improvements.some(item => valueOf(item.targetEntityId) === record.id))
             throw new Error('Remove the linked replacement plan before deleting this water heater.')
+          if (editor.kind !== 'distribution' && (job.testing.caz.some(item => item.equipmentIds.includes(record.id)) ||
+            job.testing.combustionTests.some(item => valueOf(item.equipmentId) === record.id) ||
+            job.testing.safety.some(item => item.details && valueOf(item.details.relatedRecord) === record.id) ||
+            job.thermostats.some(item => item.hvacSystemIds.includes(record.id))))
+            throw new Error('Unlink associated diagnostic observations or thermostats before deleting this equipment.')
           if (index < 0) throw new Error('Unsaved equipment cannot be deleted.')
           list.splice(index, 1)
         } else {
-          if ('marker' in record && record.marker) {
-            const marker = record.marker
-            const found = snapshot.layout?.id === marker.layoutId && snapshot.layout.project.floors.some(floor =>
-              floor.id === marker.floorId && floor.entities.some(entity =>
-                entity.id === marker.objectId && entity.type === marker.type))
-            if (!found) throw new Error('The saved Home Layout marker is unavailable. Remove or select another.')
-          }
           if (editor.kind === 'hvac') {
             if (index < 0) job.hvacSystems.push(record as HvacSystem)
             else job.hvacSystems[index] = record as HvacSystem
@@ -497,6 +535,7 @@ function MechanicalModal({ editor, session, snapshot, close }: {
             }
             if (index < 0) job.distributionSystems.push(duct)
             else job.distributionSystems[index] = duct
+            setDistributionEquipment(job, duct.id, associated)
           } else {
             if (index < 0) job.waterHeaters.push(record as WaterHeater)
             else job.waterHeaters[index] = record as WaterHeater
@@ -525,14 +564,16 @@ function MechanicalModal({ editor, session, snapshot, close }: {
     <header className="audit-attic-modal-header"><ModalHeading id="audit-mechanical-modal-title" title={title}
       icon={editor.kind === 'water' ? 'water-heater' : editor.kind === 'distribution' ? 'layout' : 'hvac-dhw'}
       subtitle={editor.kind === 'hvac' ? 'Heating and cooling equipment' : 'Mechanical equipment'} />
+      <RecordRequirement path={recordPath(editor.kind, record.id)} />
       <button type="button" className="audit-attic-modal-close" aria-label="Close without saving"
         disabled={saving} onClick={close}><Icon name="close" /></button></header>
     <div className="audit-attic-modal-body">
       {editor.kind === 'hvac' ? <HvacFields record={record as HvacSystem} mode={editor.mode} snapshot={snapshot}
-        update={mutate => modify<HvacSystem>(mutate)} number={number} /> :
+        update={mutate => modify<HvacSystem>(mutate)} number={number} invalid={invalidField} /> :
         editor.kind === 'distribution' ? <DistributionFields record={record as DistributionSystem}
           snapshot={snapshot} update={mutate => modify<DistributionSystem>(mutate)}
-          number={number} invalid={invalidField} /> :
+          number={number} invalid={invalidField} associated={associated} onAssociate={(id, checked) =>
+            setAssociated(previous => checked ? [...new Set([...previous, id])] : previous.filter(other => other !== id))} /> :
           <WaterFields record={record as WaterHeater} snapshot={snapshot}
             update={mutate => modify<WaterHeater>(mutate)} number={number} invalid={invalidField} />}
       {editor.kind === 'water' && <details className="audit-mechanical-wide">
@@ -612,7 +653,7 @@ export function MechanicalInformation({ session, snapshot }: { session: AtticSes
     <div ref={body} className="audit-info-body audit-scroll-region" id="audit-mechanical-panel"
       role="tabpanel" aria-labelledby={`audit-mechanical-panel-tab-${section}`} tabIndex={0}>
       {preference.error && <p role="alert">{preference.error}</p>}
-      <div className="audit-mechanical-heading"><PanelHeading icon={selected.icon} title={selected.navLabel}>
+      <div className="audit-mechanical-heading"><PanelHeading icon={selected.icon} title={selected.navLabel} subsection={selected.id}>
         <button type="button" className="audit-attic-add" disabled={!job} onClick={add}>
           <Icon name="plus" />
           Add {section === 'distribution' ? 'distribution system' : section === 'water' ? 'water heater' : 'equipment'}
@@ -639,6 +680,7 @@ export function MechanicalInformation({ session, snapshot }: { session: AtticSes
         <strong>{entries.length} water {entries.length === 1 ? 'heater' : 'heaters'}</strong></div>}
       <div className="audit-mechanical-list">
         {entries.map(item => <button key={item.id} type="button" className="audit-attic-summary audit-attic-assembly-row"
+          data-review-record={recordPath(section === 'water' ? 'water' : section === 'distribution' ? 'distribution' : 'hvac', item.id)}
           onClick={() => setEditor(section === 'distribution'
             ? { kind: 'distribution', record: item as DistributionSystem, isNew: false } :
               section === 'water' ? { kind: 'water', record: item as WaterHeater, isNew: false } :
@@ -648,9 +690,10 @@ export function MechanicalInformation({ session, snapshot }: { session: AtticSes
             ? catalogs.distributionTypes.find(option => option.code === valueOf((item as DistributionSystem).type))?.label ?? 'Distribution system'
             : section === 'water' ? [catalogs.fuels.find(option => option.code === valueOf((item as WaterHeater).fuel))?.label,
               catalogs.waterHeaterTypes.find(option => option.code === valueOf((item as WaterHeater).type))?.label ?? 'Water heater'].filter(Boolean).join(' ')
-              : equipmentTitle(item as HvacSystem)}</strong>
+              : equipmentTitle(item as HvacSystem)} <RecordRequirement path={recordPath(section === 'water' ? 'water' : section === 'distribution' ? 'distribution' : 'hvac', item.id)} /></strong>
           <span>{section === 'distribution'
-            ? `${(item as DistributionSystem).supplyLocations.length} supply · ${(item as DistributionSystem).returnLocations.length} return locations`
+            ? `${(item as DistributionSystem).supplyLocations.length} supply · ${(item as DistributionSystem).returnLocations.length} return locations · ${
+              job?.hvacSystems.filter(system => system.distributionIds.includes(item.id)).length ?? 0} associated`
             : section === 'water' ? [valueSummary((item as WaterHeater).tankCapacity, 'gallons'),
               valueSummary((item as WaterHeater).uef, 'UEF'),
               catalogs.mechanicalLocations.find(option => option.code === valueOf((item as WaterHeater).equipmentLocation))?.label]

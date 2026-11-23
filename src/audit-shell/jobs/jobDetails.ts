@@ -75,7 +75,8 @@ export function jobAddress(job: AuditJob): string {
 export const jobCustomer = (job: AuditJob) => job.customer.owners.length
   ? job.customer.owners.map((owner) => fieldText(owner.name)).join(' / ') : 'Not entered'
 
-export const jobStatus = (job: AuditJob) => jobStatuses.find(({ code }) => code === job.status)!.label
+export const jobStatus = (job: AuditJob) => job.status === 'complete' && job.review.profileId !== null ? 'Locally completed' :
+  jobStatuses.find(({ code }) => code === job.status)!.label
 export const submissionStatus = (job: AuditJob) => job.status === 'submitted' ? 'Marked submitted' : 'Not submitted'
 
 const storageMessages: Record<RepositoryErrorCode, string> = {

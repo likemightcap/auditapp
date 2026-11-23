@@ -1,10 +1,13 @@
 import { parseAuditJob, type AuditJob } from "../domain/audit/model.ts";
+import { evaluateCompletion, resolveCompletionProfile, type CompletionProfile } from "../domain/validation/completion.ts";
 import { valueOf } from "../domain/audit/fields.ts";
 import { AuditDataError, identifier, revision } from "../domain/audit/schema.ts";
 import { AuditRepositoryError, type AuditRepository } from "./AuditRepository.ts";
 import {
   AUDIT_DATABASE_NAME, AUDIT_DATABASE_VERSION, AUDIT_JOB_STORE, AUDIT_LAYOUT_STORE, AUDIT_MEASUREMENT_STORE, decodeAuditRecord, upgradeAuditDatabase,
+  AUDIT_PHOTO_ASSET_STORE, AUDIT_PHOTO_ASSIGNMENT_STORE,
 } from "./auditMigrations.ts";
+import { validatePhotoFiles, type AuditPhotoRepository, type LocalPhoto, type PhotoAssignment, type PhotoScope } from "./AuditPhotos.ts";
 import { parseLayoutDocument, parseLayoutProject, type LayoutDocument, type LayoutRepository, type LayoutVersion } from "../layout/layoutDocument.ts";
 import type { Project } from "../types";
 import { inferFloorPresetFromName, isAtticPreset } from "../constants/floors.ts";
@@ -56,7 +59,9 @@ function validateEnvelopeLinks(job: AuditJob, layout: LayoutDocument | null, set
   }
 }
 
-export class IndexedDbAuditRepository implements AuditRepository, LayoutRepository, MeasurementRepository {
+const photoStores = [AUDIT_PHOTO_ASSET_STORE, AUDIT_PHOTO_ASSIGNMENT_STORE];
+
+export class IndexedDbAuditRepository implements AuditRepository, LayoutRepository, MeasurementRepository, AuditPhotoRepository {
   private readonly factory: IDBFactory | undefined;
   private readonly databaseName: string;
   private database: IDBDatabase | null = null;
@@ -249,6 +254,7 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
           if (current.revision !== snapshot.revision || current.createdAt !== snapshot.createdAt) {
             throw new AuditRepositoryError("conflict", "Audit changed elsewhere. Reload and resolve changes before saving.");
           }
+          if (current.status === "complete" && snapshot.status === "complete" && current.review.profileId !== null) snapshot.status = "in_progress";
           snapshot.revision = revision.parse(current.revision + 1);
           snapshot.updatedAt = new Date(Math.max(Date.now(), Date.parse(current.updatedAt))).toISOString();
           store.put(snapshot);
@@ -258,6 +264,91 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
         }
       };
     });
+  }
+
+  async setLocalCompletion(id: string, expectedRevision: number, action: "complete" | "reopen", profile: CompletionProfile | null): Promise<AuditJob> {
+    return this.transaction("readwrite", (store, done, fail) => {
+      const request = store.get(id);
+      request.onsuccess = () => {
+        try {
+          if (!request.result) throw new AuditRepositoryError("not_found", "Audit no longer exists.");
+          const job = decodeAuditRecord(request.result);
+          if (job.revision !== expectedRevision) throw new AuditRepositoryError("conflict", "Audit changed elsewhere. Reload Review and try again.");
+          if (action === "reopen" && job.status !== "complete" || job.status === "submitted") {
+            throw new AuditRepositoryError("invalid_data", "This audit cannot change local completion status.");
+          }
+          if (action === "complete" && (!profile || !resolveCompletionProfile(job, [profile]) || !evaluateCompletion(job, profile).canComplete)) {
+            throw new AuditRepositoryError("invalid_data", "A matching completion policy and satisfied blocking requirements are needed.");
+          }
+          job.status = action === "complete" ? "complete" : "in_progress";
+          job.revision = revision.parse(job.revision + 1);
+          job.updatedAt = new Date(Math.max(Date.now(), Date.parse(job.updatedAt) + 1)).toISOString();
+          store.put(job);
+          done(job);
+        } catch (error) { fail(error); }
+      };
+    });
+  }
+
+  async listPhotos({ jobId, section }: PhotoScope): Promise<LocalPhoto[]> {
+    return this.transaction("readonly", (_jobs, done, fail, tx) => {
+      const request = tx.objectStore(AUDIT_PHOTO_ASSIGNMENT_STORE).index("section").getAll([jobId, section]);
+      const assets = tx.objectStore(AUDIT_PHOTO_ASSET_STORE);
+      request.onsuccess = () => {
+        const assignments: PhotoAssignment[] = request.result;
+        const photos: LocalPhoto[] = [];
+        if (!assignments.length) done(photos);
+        for (const assignment of assignments) {
+          const get = assets.get(assignment.assetId);
+          get.onsuccess = () => {
+            const entry: Pick<LocalPhoto, "asset" | "image"> | undefined = get.result;
+            if (!entry || entry.asset.jobId !== jobId) return fail(new Error("An assigned photo is unavailable."));
+            photos.push({ ...entry, assignment });
+            if (photos.length === assignments.length) done(photos.sort((a, b) => b.asset.addedAt.localeCompare(a.asset.addedAt)));
+          };
+        }
+      };
+    }, photoStores);
+  }
+
+  async importPhotos(scope: PhotoScope, files: readonly File[], method: "camera-picker" | "file-picker"): Promise<void> {
+    validatePhotoFiles(files);
+    if (!files.length) return;
+    return this.transaction("readwrite", (jobs, done, fail, tx) => {
+      const request = jobs.getKey(scope.jobId);
+      request.onsuccess = () => {
+        if (request.result === undefined) return fail(new AuditRepositoryError("not_found", "The audit no longer exists."));
+        const assets = tx.objectStore(AUDIT_PHOTO_ASSET_STORE);
+        const assignments = tx.objectStore(AUDIT_PHOTO_ASSIGNMENT_STORE);
+        const addedAt = new Date().toISOString();
+        for (const file of files) {
+          const assetId = crypto.randomUUID();
+          assets.add({ asset: { id: assetId, jobId: scope.jobId, filename: file.name, mimeType: file.type, addedAt,
+            source: { provider: "local", captureMethod: method, storage: "local-only" } }, image: file.slice(0, file.size, file.type) });
+          assignments.add({ ...scope, id: crypto.randomUUID(), assetId });
+        }
+        done(undefined);
+      };
+    }, photoStores);
+  }
+
+  async unassignPhoto({ jobId, section }: PhotoScope, assignmentId: string): Promise<void> {
+    return this.transaction("readwrite", (_jobs, done, fail, tx) => {
+      const assignments = tx.objectStore(AUDIT_PHOTO_ASSIGNMENT_STORE);
+      const request = assignments.get(assignmentId);
+      request.onsuccess = () => {
+        const assignment: PhotoAssignment | undefined = request.result;
+        if (!assignment || assignment.jobId !== jobId || assignment.section !== section) {
+          return fail(new AuditRepositoryError("not_found", "The photo is no longer assigned to this section."));
+        }
+        assignments.delete(assignmentId);
+        const remaining = assignments.index("assetId").count(assignment.assetId);
+        remaining.onsuccess = () => {
+          if (!remaining.result) tx.objectStore(AUDIT_PHOTO_ASSET_STORE).delete(assignment.assetId);
+          done(undefined);
+        };
+      };
+    }, photoStores);
   }
 
   async delete(id: string, expectedRevision: number): Promise<void> {
@@ -271,6 +362,13 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
             throw new AuditRepositoryError("conflict", "Audit changed elsewhere; deletion was not performed.");
           }
           store.delete(id);
+          for (const name of photoStores) {
+            const keys = tx.objectStore(name).index("jobId").openKeyCursor(id);
+            keys.onsuccess = () => {
+              const cursor = keys.result;
+              if (cursor) { tx.objectStore(name).delete(cursor.primaryKey); cursor.continue(); }
+            };
+          }
           tx.objectStore(AUDIT_MEASUREMENT_STORE).delete(id);
           const layouts = tx.objectStore(AUDIT_LAYOUT_STORE);
           const linked = layouts.index("jobId").getKey(id);
@@ -282,7 +380,7 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
           fail(error);
         }
       };
-    }, [AUDIT_LAYOUT_STORE, AUDIT_MEASUREMENT_STORE]);
+    }, [AUDIT_LAYOUT_STORE, AUDIT_MEASUREMENT_STORE, ...photoStores]);
   }
 
   async getLayout(jobId: string): Promise<LayoutDocument | null> {
@@ -338,8 +436,9 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
                 revision: (current?.revision ?? 0) + 1, createdAt: current?.createdAt ?? now, updatedAt: now, project: snapshot,
               };
               layouts.put(layout);
-              if (!current) {
-                job.layoutReference = { state: "associated", snapshotId: layout.id, originalProjectId: snapshot.projectId };
+              if (!current || job.status === "complete" && job.review.profileId !== null) {
+                if (!current) job.layoutReference = { state: "associated", snapshotId: layout.id, originalProjectId: snapshot.projectId };
+                if (job.status === "complete" && job.review.profileId !== null) job.status = "in_progress";
                 job.revision += 1;
                 job.updatedAt = new Date(Math.max(Date.now(), Date.parse(job.updatedAt) + 1)).toISOString();
                 jobs.put(job);
@@ -433,6 +532,12 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
                   snapshot.revision = revision.parse((current?.revision ?? 0) + 1);
                   snapshot.updatedAt = new Date(Math.max(Date.now(), current ? Date.parse(current.updatedAt) + 1 : 0)).toISOString();
                   store.put(snapshot);
+                  if (job.status === "complete" && job.review.profileId !== null) {
+                    job.status = "in_progress";
+                    job.revision = revision.parse(job.revision + 1);
+                    job.updatedAt = new Date(Math.max(Date.now(), Date.parse(job.updatedAt) + 1)).toISOString();
+                    jobs.put(job);
+                  }
                   done(snapshot);
                 } catch (error) { fail(error); }
               };
@@ -512,6 +617,7 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
                       throw new AuditRepositoryError("invalid_data", "New geometry links must reference current mapped attic objects.");
                     }
                   }
+                  if (current.status === "complete" && snapshot.status === "complete" && current.review.profileId !== null) snapshot.status = "in_progress";
                   snapshot.revision = revision.parse(current.revision + 1);
                   snapshot.updatedAt = new Date(Math.max(Date.now(), Date.parse(current.updatedAt) + 1)).toISOString();
                   preferences.revision = revision.parse((stored?.revision ?? 0) + 1);

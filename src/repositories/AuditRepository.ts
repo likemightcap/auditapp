@@ -1,4 +1,5 @@
 import type { AuditJob } from "../domain/audit/model.ts";
+import type { CompletionProfile } from "../domain/validation/completion.ts";
 
 export type RepositoryErrorCode =
   | "unavailable" | "blocked" | "closed" | "quota_exceeded" | "conflict" | "not_found"
@@ -19,6 +20,7 @@ export interface AuditRepository {
   get(id: string): Promise<AuditJob | null>;
   list(): Promise<AuditJob[]>;
   save(job: AuditJob): Promise<AuditJob>;
+  setLocalCompletion?(id: string, expectedRevision: number, action: "complete" | "reopen", profile: CompletionProfile | null): Promise<AuditJob>;
   delete(id: string, expectedRevision: number): Promise<void>;
   close(): void;
 }

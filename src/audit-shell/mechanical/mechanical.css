@@ -7,6 +7,12 @@
 .audit-mechanical-list { display: grid; gap: 8px; }
 .audit-mechanical-list .audit-attic-summary { width: 100%; }
 .audit-mechanical-wide { grid-column: 1 / -1; }
+.audit-mechanical-group {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 0;
+  padding: 10px 12px; background: #edf4fc; border: 1px solid #d5dfed; border-radius: 9px;
+  color: #20385e; font-size: 15px;
+}
+.audit-mechanical-group svg { width: 20px; height: 20px; }
 .audit-mechanical-location { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
   padding: 8px 0; border-top: 1px solid #dce5f2; }
 .audit-mechanical-location .audit-attic-delete { justify-self: start; }

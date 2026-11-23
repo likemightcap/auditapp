@@ -1,8 +1,10 @@
 import * as s from "./schema.ts";
 import * as f from "./fields.ts";
-import { catalogs as c, catalogSchema, ductLeakageAssumptions } from "../options/catalogs.ts";
+import { catalogs as c, catalogSchema, ductLeakageAssumptions, electricUtilities, gasUtilities, utilityProviderSchema } from "../options/catalogs.ts";
 
-export const AUDIT_SCHEMA_VERSION = 8;
+export const AUDIT_SCHEMA_VERSION = 11;
+export const attachmentSections = ['job', 'building', 'envelope', 'hvac-dhw', 'testing', 'layout'] as const;
+export type AttachmentSection = typeof attachmentSections[number];
 const t = f.textField;
 const n = f.numberField;
 const b = f.booleanField;
@@ -271,9 +273,20 @@ export const auditJobSchema = s.object({
   }),
   program: s.object({ code: option(c.programs), otherDescription: t }),
   household: s.object({ yearsOwned: n, occupants: n, bedrooms: n, bathrooms: n, hoa: b }),
-  billAccess: s.object({ availability: option(c.billAvailability), retrievalMethod: option(c.retrievalMethods) }),
+  billAccess: s.object({
+    availability: option(c.billAvailability),
+    retrievalMethod: option(c.retrievalMethods),
+    gasUtility: f.field(utilityProviderSchema(gasUtilities)),
+    electricUtility: f.field(utilityProviderSchema(electricUtilities)),
+    gasUtilityOther: t,
+    electricUtilityOther: t,
+  }),
   concerns: f.field(s.array(catalogSchema(c.concerns))),
   notes: s.object({ general: t, mechanical: t, weatherization: t }),
+  contextualNotes: s.array(s.object({
+    ...entity, section: s.choice(attachmentSections), subsection: s.identifier,
+    floorId: s.nullable(s.identifier), text: t, createdAt: s.timestamp,
+  })),
   building: s.object({
     yearBuilt: n, majorRenovationYear: n, atticAirSealingYear: n,
     conditionedArea: measured(f.area), includesBasement: b, averageWallHeight: measured(f.length),

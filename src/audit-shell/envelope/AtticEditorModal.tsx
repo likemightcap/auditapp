@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ModalHeading } from '../DesignSystem'
+import { ModalHeading, RecordRequirement } from '../DesignSystem'
 import { Icon } from '../Icon'
 import { useEditingDialog } from '../useEditingDialog'
 import { answered, valueOf, type Field, type Measurement } from '../../domain/audit/fields'
@@ -221,14 +221,6 @@ export function AtticEditorModal({ editor, session, snapshot, onClose, mappedAre
           }}
           onCommit={value => modify(next => { next.kneeWallSubtype = value })} {...fieldState} />}
         {renderAssociation(ceiling.atticId, value => modify(next => { next.atticId = value }))}
-        <label className="audit-attic-association">Location / identifier
-          <input type="text" list="audit-attic-location-presets" value={valueOf(ceiling.locationDescription) ?? ''}
-            placeholder="Not entered" onChange={event => modify(next => {
-              next.locationDescription = event.target.value ? answered(event.target.value, timestamp()) : { state: 'unanswered' }
-            })} />
-          <datalist id="audit-attic-location-presets">{['Main', 'Front', 'Rear', 'Left', 'Right', 'Addition', 'Garage', 'Other']
-            .map(label => <option key={label} value={label} />)}</datalist>
-        </label>
         <ModalField id="area-coverage" label="Coverage area" value={ceiling.area}
           kind="number" unit="sq ft" format="area" parse={raw => dimension(raw, 'sq_ft')}
           onCommit={value => { modify(next => { next.area = value }); setManualCoverage(true) }} {...fieldState} />
@@ -253,7 +245,8 @@ export function AtticEditorModal({ editor, session, snapshot, onClose, mappedAre
             <ModalField id={`material-${layer.id}`} label="Insulation type" value={layer.material}
               kind="option" buttonFirst={false} options={insulationOptions} parse={raw => catalogSchema(insulationOptions).parse(raw)}
               onCommit={value => modify(next => { next.insulation.find(item => item.id === layer.id)!.material = value })} {...fieldState} />
-            <div className="audit-attic-thickness"><label htmlFor={`thickness-${layer.id}`}>Thickness</label>
+            <div className="audit-attic-thickness" data-field-id={`/envelope/ceilings/${encodeURIComponent(ceiling.id)}/insulation/${encodeURIComponent(layer.id)}/thickness`}>
+              <label htmlFor={`thickness-${layer.id}`}>Thickness <RecordRequirement path={`/envelope/ceilings/${encodeURIComponent(ceiling.id)}/insulation/${encodeURIComponent(layer.id)}/thickness`} /></label>
               <select id={`thickness-${layer.id}`} value={layer.thickness.state === 'answered' &&
                 layer.thickness.value.kind === 'exact' && Number.isInteger(layer.thickness.value.value) &&
                 layer.thickness.value.value >= 0 && layer.thickness.value.value <= 18

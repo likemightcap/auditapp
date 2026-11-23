@@ -11,7 +11,7 @@ export function BlowerWorkspace({ job, session, map }: { job: AuditJob; session:
   const legacy = valueOf(job.testing.airLeakage.cfm50)
   return <>
     {legacy && <p>Previously recorded CFM50: {'value' in legacy ? legacy.value : `${legacy.lower}–${legacy.upper}`} CFM. This original observation is retained separately.</p>}
-    <DiagnosticRecords title="Blower Door Tests" singular="Test" session={session} entries={job.testing.blowerTests}
+    <DiagnosticRecords title="Blower Door Tests" singular="Test" collection="blowerTests" session={session} entries={job.testing.blowerTests}
       create={blowerTestSchema.create} update={draft => draft.testing.blowerTests}
       validate={record => {
         if (valueOf(record.normalizedCfm50) && !valueOf(record.normalizationReference)?.trim())
@@ -52,7 +52,7 @@ export function BlowerWorkspace({ job, session, map }: { job: AuditJob; session:
         <Reading label="Proposed CFM50 target" units={['cfm']} source="manual" field={record.targetCfm50} set={v => change('targetCfm50', v)} />
         <Text label="Notes" multiline field={record.notes} set={v => change('notes', v)} />
       </> }} />
-    <DiagnosticRecords title="Zone Pressure Observations" singular="Pressure Reading" session={session} entries={job.testing.pressures}
+    <DiagnosticRecords title="Zone Pressure Observations" singular="Pressure Reading" collection="pressures" session={session} entries={job.testing.pressures}
       create={pressureObservationSchema.create} update={draft => draft.testing.pressures}
       summary={record => <><strong>{valueOf(record.location) ?? 'Pressure observation'}</strong><p>{valueOf(record.reference) ?? 'Reference not entered'}</p></>}
       fields={(record, change) => <>

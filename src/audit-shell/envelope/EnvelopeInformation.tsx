@@ -6,7 +6,7 @@ import type { AtticCategory, MeasurementSettingsInput, ObjectReference } from '.
 import { measureSelectedMapArea } from '../../measurements/MapDataAdapter'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { SubsectionNavigation } from '../SubsectionNavigation'
-import { ModalHeading, PanelHeading } from '../DesignSystem'
+import { ModalHeading, PanelHeading, RecordRequirement } from '../DesignSystem'
 import { Icon } from '../Icon'
 import { useEditingDialog } from '../useEditingDialog'
 import { useSubsectionPreference } from '../useSubsectionPreference'
@@ -175,7 +175,7 @@ function AtticWorkspace({ session, snapshot }: { session: AtticSession; snapshot
             {coverage.exceeds && <> · Coverage exceeds category area</>}
             {coverage.incomplete && <> · Some areas unanswered</>}
           </div>
-          {job.envelope.ceilings.filter(item => ceilingCategory(item.type) === category).map((ceiling, index) => {
+          {job.envelope.ceilings.filter(item => ceilingCategory(item.type) === category).map((ceiling, index, records) => {
             const layer = ceiling.insulation[0]
             const material = insulationOptions.find(option => option.code === (layer ? valueOf(layer.material) : undefined))?.label
             const coverageArea = valueOf(ceiling.area)
@@ -184,10 +184,12 @@ function AtticWorkspace({ session, snapshot }: { session: AtticSession; snapshot
             const thickness = layer ? valueOf(layer.thickness) : undefined
             const rValue = layer ? valueOf(layer.rValue) : undefined
             return <button type="button" className="audit-attic-summary audit-attic-assembly-row" key={ceiling.id}
+              data-review-record={`/envelope/ceilings/${encodeURIComponent(ceiling.id)}`}
               onClick={() => setEditor({ kind: 'ceiling', category, record: ceiling })}>
               <strong>{category === 'KNEE WALL'
-                ? `Knee Wall — ${valueOf(ceiling.kneeWallSubtype)?.toUpperCase() ?? 'Subtype not entered'}`
-                : valueOf(ceiling.locationDescription) || `${category} area ${index + 1}`}</strong>
+                ? `Knee Wall ${valueOf(ceiling.kneeWallSubtype) === 'vertical' ? 'Vertical' : valueOf(ceiling.kneeWallSubtype) === 'flat' ? 'Flat' : 'Area'}`
+                  + ` ${records.slice(0, index + 1).filter(item => valueOf(item.kneeWallSubtype) === valueOf(ceiling.kneeWallSubtype)).length}`
+                : `${category[0]}${category.slice(1).toLowerCase()} Area ${index + 1}`} <RecordRequirement path={`/envelope/ceilings/${encodeURIComponent(ceiling.id)}`} /></strong>
               <span>{coverageArea ? coverageArea.kind === 'range'
                 ? `${formatMeasurement(coverageArea.lower, 'area')}–${formatMeasurement(coverageArea.upper, 'area')} sq ft`
                 : `${formatMeasurement(coverageArea.value, 'area')} sq ft` : 'Area not entered'}</span>
@@ -228,7 +230,7 @@ export function EnvelopeInformation({ session, snapshot }: { session: AtticSessi
     <div className="audit-info-body audit-scroll-region" ref={body} id="audit-envelope-subsection" role="tabpanel"
       aria-labelledby={`audit-envelope-subsection-tab-${section}`} tabIndex={0}>
       {preference.error && <p role="alert">{preference.error}</p>}
-      <PanelHeading icon={selected.icon} title={selected.navLabel} />
+      <PanelHeading icon={selected.icon} title={selected.navLabel} subsection={selected.id} />
       {snapshot.status === 'loading' && <p role="status">Loading attic observations and saved Layout...</p>}
       {snapshot.readError !== null && <div className="audit-storage-notice" role="alert">
         <p>Attic measurements could not be read. Existing edits remain in this tab.</p>

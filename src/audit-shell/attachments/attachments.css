@@ -1,0 +1,21 @@
+.audit-contextual-workspace:has(> .audit-attachment-panel) > .audit-info-body:not(.audit-attachment-panel) { display: none; }
+.audit-shell .audit-contextual-workspace .audit-layout-panel {
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  padding: 0; border: 0; background: transparent; box-shadow: none;
+}
+.audit-notes-content { grid-column: 1 / -1; min-width: 0; }
+.audit-notes-content details { border: 1px solid #d5dfed; border-radius: 9px; padding: 0 12px; margin: 8px 0; }
+.audit-notes-content summary { min-height: 44px; padding-block: 12px; font-weight: 600; cursor: pointer; }
+.audit-notes-content summary small { color: #526986; margin-inline-start: 8px; }
+.audit-note-field { display: grid; gap: 5px; margin-block: 8px 12px; }
+.audit-notes-content textarea { width: 100%; resize: vertical; min-height: 88px; padding: 10px; font: inherit; font-size: 16px;
+  color: #20385e; background: #f8fbff; border: 1px solid #b8cbe4; border-radius: 7px; }
+.audit-photo-gallery { grid-column: 1 / -1; min-width: 0; }
+.audit-photo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 12px; }
+.audit-photo-tile { display: grid; gap: 5px; align-content: start; min-width: 0; padding: 8px; text-align: left; font: inherit;
+  color: #20385e; background: #f8fbff; border: 1px solid #b8cbe4; border-radius: 9px; overflow-wrap: anywhere; }
+button.audit-photo-tile { cursor: pointer; }
+.audit-photo-tile img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 5px; background: #eaf1fa; }
+.audit-photo-full img { display: block; max-width: 100%; max-height: 55dvh; object-fit: contain; margin-inline: auto; }
+.audit-photo-modal label { display: grid; gap: 4px; margin-bottom: 12px; }
+.audit-photo-modal select { min-height: 44px; max-width: 100%; font: inherit; }

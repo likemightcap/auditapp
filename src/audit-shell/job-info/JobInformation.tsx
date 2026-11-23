@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { programs } from '../../domain/options/catalogs'
 import { fieldText } from '../jobs/jobDetails'
 import { JobSession, type JobSnapshot } from './JobSession'
 import { contactFor, jobFields, jobFieldPresentation, namedContact, sections } from './fields'
@@ -33,7 +34,7 @@ export function JobInformation({ session, snapshot }: { session: JobSession; sna
     <div ref={body} id="audit-job-subsection" className="audit-info-body audit-scroll-region" role="tabpanel"
       aria-labelledby={`audit-job-subsection-tab-${section.id}`} tabIndex={0}>
       <SessionMessages session={session} snapshot={snapshot} module="job" />
-      <PanelHeading icon={section.icon} title={section.label} />
+      <PanelHeading icon={section.icon} title={section.label} subsection={section.id} />
       {sourceCaptions.length > 0 && <aside className="audit-source-summary" aria-label="Field sources">
         {sourceCaptions.map((caption) => <p key={caption}>{caption}</p>)}
         <p>Shaded values are read-only. Other fields remain editable.</p>
@@ -50,7 +51,19 @@ export function JobInformation({ session, snapshot }: { session: JobSession; sna
       </div> : <div className="audit-info-fields">
         {jobFields.filter((field) => field.section === section.id &&
           (field.id !== '/program/otherDescription' || program.state === 'answered' && program.input === 'other'))
-          .map((field) => <FieldEditor key={field.id} field={field} session={session} snapshot={snapshot} />)}
+          .map((field) => {
+            if (/^\/billAccess\/(gas|electric)UtilityOther$/.test(field.id)) {
+              const provider = session.cell(field.id.slice(0, -5))
+              if (provider.state !== 'answered' || provider.input !== 'other') return null
+            }
+            if (field.id === '/billAccess/gasUtility' || field.id === '/billAccess/electricUtility') {
+              const cell = session.cell(field.id)
+              const legacy = cell.state === 'answered' && programs.find(option => option.code === cell.input &&
+                !field.options?.some(current => current.code === option.code))
+              if (legacy) field = { ...field, options: [...(field.options ?? []), { ...legacy, label: `${legacy.label} (retained legacy selection)` }] }
+            }
+            return <FieldEditor key={field.id} field={field} session={session} snapshot={snapshot} />
+          })}
       </div>}
       {section.id === 'program' && !(program.state === 'answered' && program.input === 'other') &&
         session.cell('/program/otherDescription').state !== 'unanswered' && <p className="audit-info-hint">The other-program description is retained. Select Other to edit it.</p>}

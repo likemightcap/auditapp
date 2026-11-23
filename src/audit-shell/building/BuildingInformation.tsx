@@ -67,7 +67,7 @@ export function BuildingInformation({ session, snapshot, repository }: {
     <div ref={body} id="audit-building-subsection" className="audit-info-body audit-scroll-region" role="tabpanel"
       aria-labelledby={`audit-building-subsection-tab-${section.id}`} tabIndex={0}>
       <SessionMessages session={session} snapshot={snapshot} module="building" />
-      <PanelHeading icon={section.icon} title={section.id === 'general' ? 'General Building Information' : section.label} />
+      <PanelHeading icon={section.icon} title={section.id === 'general' ? 'General Building Information' : section.label} subsection={section.id} />
       {sourceCaptions.length > 0 && <aside className="audit-source-summary" aria-label="Field sources">
         {sourceCaptions.map(caption => <p key={caption}>{caption}</p>)}
         <p>Shaded values are read-only. Other fields remain editable.</p>

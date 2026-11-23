@@ -5,7 +5,7 @@ export const auditSections = [
   { id: 'hvac-dhw', title: 'HVAC + DHW', description: 'Heating, cooling, distribution, and domestic hot water.' },
   { id: 'testing', title: 'Diagnostics & Safety', description: 'Document safety concerns, test conditions, and measured results.' },
   { id: 'layout', title: 'Layout', description: 'View the saved floorplans for this property.' },
-  { id: 'review', title: 'Review Audit', description: 'A place to bring the audit together before the next step.' },
+  { id: 'review', title: 'Review Audit', description: 'Review findings, resolve outstanding observations, and confirm local completion.' },
 ] as const
 
 export type SectionId = typeof auditSections[number]['id']

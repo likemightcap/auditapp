@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { parseLayoutDocument, type LayoutDocument, type LayoutRepository } from '../layout/layoutDocument'
 import type { FloorData } from '../types'
 import { Icon } from './Icon'
 import { ModalHeading, PanelHeading } from './DesignSystem'
 import { useEditingDialog } from './useEditingDialog'
 import { FloorPreviewRenderer } from './layout-preview/previewRenderer'
+import { SubsectionNavigation } from './SubsectionNavigation'
+import { AttachmentContext } from './attachments/AttachmentContext'
 import './layout-preview/layout-overview.css'
 
 type LayoutRead = { status: 'loading' | 'error' } | { status: 'ready'; layout: LayoutDocument | null }
+const layoutTabs = [{ id: 'overview', navLabel: 'Overview', icon: 'layout' }] as const
 
 function EnlargedFloor({ layout, renderer, floorId, navigate, close }: {
   layout: LayoutDocument
@@ -167,11 +170,18 @@ export function LayoutWorkspace({ jobId, repository, onOpen, opening }: {
   }, [attempt, jobId, repository])
   const layout = read.status === 'ready' ? read.layout : null
   const count = layout?.project.floors.length ?? 0
-  return <section className="audit-layout-overview" aria-label="Home Layout overview">
+  const attachments = useContext(AttachmentContext)
+  const registerFloors = attachments?.floors
+  useEffect(() => {
+    registerFloors?.(layout?.project.floors.map(floor => ({
+      id: `floor:${floor.id}`, floorId: floor.id, navLabel: floor.name || 'Unnamed level',
+    })) ?? [])
+  }, [registerFloors, layout])
+  const overview = <section className="audit-layout-overview" aria-label="Home Layout overview">
     <div className="audit-layout-heading"><PanelHeading icon="layout" title="Home Layout">
       {count ? <span>{count} saved {count === 1 ? 'level' : 'levels'}</span> : undefined}
     </PanelHeading></div>
-    <div className="audit-layout-previews audit-info-body" tabIndex={0} role="region" aria-label="Saved floorplans">
+    <div className={`audit-layout-previews${attachments ? '' : ' audit-info-body'}`} tabIndex={0} role="region" aria-label="Saved floorplans">
       {jobId === 'preview' ? <div className="audit-layout-empty"><h3>Choose a saved job first</h3></div> :
         read.status === 'loading' ? <p role="status">Loading saved Home Layout…</p> :
         read.status === 'error' ? <div className="audit-layout-empty"><h3 role="alert">Home Layout could not be loaded</h3>
@@ -192,4 +202,8 @@ export function LayoutWorkspace({ jobId, repository, onOpen, opening }: {
       </button>
     </div>
   </section>
+  return attachments ? <section className="audit-job-information audit-contextual-workspace audit-layout-context">
+    <SubsectionNavigation contextual items={layoutTabs} selected="overview" onSelect={() => {}} panelId="audit-layout-panel" label="Layout subsections" />
+    <div id="audit-layout-panel" className="audit-info-body audit-layout-panel" role="tabpanel" aria-labelledby="audit-layout-panel-tab-overview">{overview}</div>
+  </section> : overview
 }

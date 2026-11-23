@@ -27,7 +27,7 @@ export function VentilationWorkspace({ job, session, map }: { job: AuditJob; ses
           draft.testing.ventilationPresent = value ? answered(value === 'yes') : { state: 'unanswered' }
         })} />
     </section>
-    <DiagnosticRecords title="Ventilation Equipment" singular="Fan" session={session} entries={job.testing.ventilation}
+    <DiagnosticRecords title="Ventilation Equipment" singular="Fan" collection="ventilation" session={session} entries={job.testing.ventilation}
       create={ventilationSchema.create} update={draft => draft.testing.ventilation}
       summary={(record, index) => <><strong>{fanTypes.find(([id]) => id === valueOf(record.category))?.[1] ??
         ventilationTypes.find(entry => entry.code === valueOf(record.type))?.label ?? `Ventilation record ${index + 1}`}</strong>

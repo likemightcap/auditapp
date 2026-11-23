@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { evaluateCompletion, resolveCompletionProfile, type CompletionProfile } from '../domain/validation/completion'
+import { ReviewContext } from './review/ReviewContext'
+import { ReviewWorkspace } from './review/ReviewWorkspace'
+import { sectionFor, subsectionFor, type ReviewFinding } from './review/presentation'
 import { Icon } from './Icon'
 import type { IconName } from './Icon'
 import { auditSections, parseAuditRoute, routeTitle, workspaceHref } from './routes'
@@ -13,6 +17,8 @@ import { JobRecord } from './jobs/JobRecord'
 import { JobContext } from './jobs/JobContext'
 import type { ReadState } from './jobs/useAuditRead'
 import { LayoutWorkspace } from './LayoutWorkspace'
+import { NotesWorkspace } from './attachments/NotesWorkspace'
+import { attachmentSections } from '../domain/audit/model'
 import { useSidebarPreference } from './useSidebarPreference'
 import { useJobSession } from './job-info/useJobSession'
 import { JobInformation } from './job-info/JobInformation'
@@ -24,6 +30,8 @@ import { DiagnosticsInformation } from './diagnostics/DiagnosticsInformation'
 import type { FieldOwnershipResolver } from '../domain/audit/fieldOwnership'
 import { mapHref, parseLayoutReturn, RETURN_KEY } from '../layout/navigation'
 import { PhotoActions } from './DesignSystem'
+import type { PhotoAction } from './attachments/PhotoWorkspace'
+import type { AuditPhotoRepository } from '../repositories/AuditPhotos'
 import { presentWorkflowProgress } from './progress'
 import { WorkflowFooter, WorkflowNavigation } from './WorkflowNavigation'
 import { readWorkspacePreference, rememberWorkspace } from './workspacePreference'
@@ -107,7 +115,11 @@ function RouteContent({ route, repository, jobState, onRetry, recordsVersion, on
   }
 }
 
-export function AuditShell({ repository, resolveOwnership }: { repository: ShellRepository; resolveOwnership?: FieldOwnershipResolver }) {
+const noProfiles: readonly CompletionProfile[] = []
+export function AuditShell({ repository, resolveOwnership, completionProfiles = noProfiles, policyLabel }: {
+  repository: ShellRepository; resolveOwnership?: FieldOwnershipResolver
+  completionProfiles?: readonly CompletionProfile[]; policyLabel?: string
+}) {
   const hash = useSyncExternalStore(subscribeToHash, getHash)
   const route = parseAuditRoute(hash)
   const title = routeTitle(route)
@@ -120,6 +132,12 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Shell
   const [layoutError, setLayoutError] = useState<string | null>(null)
   const [restoredJob, setRestoredJob] = useState<string | null>(null)
   const navigating = useRef(false)
+  const notesFlush = useRef<(() => Promise<void>) | null>(null)
+  const notePending = useRef(false)
+  const photoLaunch = useRef<((action: PhotoAction) => void) | null>(null)
+  const photoRepository = 'listPhotos' in repository && 'importPhotos' in repository && 'unassignPhoto' in repository
+    ? repository as AuditPhotoRepository : undefined
+  const [notesOwner, setNotesOwner] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
   const shell = useRef<HTMLDivElement>(null)
   const workspace = useRef<HTMLDivElement>(null)
@@ -138,7 +156,48 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Shell
   const jobState = snapshot.read
   const loadedJobId = snapshot.base?.id
   const currentSection = route.page === 'section' ? route.section : undefined
-  const progress = presentWorkflowProgress(null)
+  const savedJob = jobState.status === 'ready' && jobState.data?.id === activeJobId ? jobState.data : null
+  const attachmentJob = savedJob ?? (jobState.status === 'loading' && snapshot.base?.id === activeJobId ? snapshot.base : null)
+  const attachmentSection = attachmentSections.find(section => section === currentSection)
+  const attachmentKey = attachmentJob && attachmentSection ? `${attachmentJob.id}:${attachmentSection}` : ''
+  const profile = savedJob ? resolveCompletionProfile(savedJob, completionProfiles) : null
+  const evaluatedJob = useMemo(() => {
+    if (!savedJob || !profile) return savedJob
+    if (editingMeasuredWorkspace && attic.snapshot?.draft?.id === savedJob.id) return attic.snapshot.draft
+    if (session && snapshot.base?.id === savedJob.id && snapshot.dirty.length) return session.preview().job
+    return savedJob
+  }, [savedJob, profile, editingMeasuredWorkspace, attic.snapshot?.draft, session, snapshot])
+  const result = useMemo(() => evaluatedJob && profile ? evaluateCompletion(evaluatedJob, profile) : null, [evaluatedJob, profile])
+  const progress = presentWorkflowProgress(result)
+  const [resolution, setResolution] = useState<{ jobId: string; section: SectionId; finding: ReviewFinding } | null>(null)
+  const resolveFinding = (finding: ReviewFinding) => workspaceHref(activeJobId ?? 'preview', sectionFor(finding.module))
+  useEffect(() => {
+    if (!resolution || resolution.jobId !== activeJobId || resolution.section !== currentSection) return
+    const { finding } = resolution
+    const subsection = subsectionFor(finding.module, finding.path)
+    let openedRecord = false
+    let attempts = 0
+    const timer = window.setInterval(() => {
+      const panel = workspace.current
+      if (!panel || ++attempts > 40) { window.clearInterval(timer); return }
+      const tab = subsection ? panel.querySelector<HTMLButtonElement>(`[data-subsection="${subsection}"]`) : null
+      if (tab && tab.getAttribute('aria-selected') !== 'true') { tab.click(); return }
+      if (!openedRecord) {
+        const record = Array.from(panel.querySelectorAll<HTMLButtonElement>('button[data-review-record]')).find(button =>
+          finding.path === button.dataset.reviewRecord || finding.path.startsWith(`${button.dataset.reviewRecord}/`))
+        if (record) { openedRecord = true; record.click(); return }
+      }
+      const field = panel.querySelector<HTMLElement>(`[data-field-id="${CSS.escape(finding.path)}"]`)
+      if (!field && attempts < 6) return
+      const focus = field?.querySelector<HTMLElement>('input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])') ??
+        (openedRecord ? null : tab)
+      field?.scrollIntoView({ block: 'nearest' })
+      focus?.focus({ preventScroll: true })
+      window.clearInterval(timer)
+      setResolution(null)
+    }, 75)
+    return () => window.clearInterval(timer)
+  }, [activeJobId, currentSection, resolution])
   const editingJob = route.page === 'section' && route.section === 'job' && session !== null && snapshot.base !== null &&
     !(jobState.status === 'ready' && jobState.data === null && snapshot.dirty.length === 0)
   const editingBuilding = route.page === 'section' && route.section === 'building' && session !== null && snapshot.base !== null &&
@@ -202,6 +261,7 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Shell
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
       await flushAll()
       await attic.flushAll()
+      await notesFlush.current?.()
       const current = await repository.get(activeJobId)
       if (!current) throw new Error('This job was deleted. No map was opened.')
       if (window.location.hash !== hash) throw new Error('The audit location changed. Open Layout again from the current job.')
@@ -268,11 +328,29 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Shell
     workspace.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [hash, title, route.page])
 
+  const workspaceContent = <ReviewContext.Provider value={{ result, section: currentSection }}>
+    {currentSection === 'review' && savedJob ? <ReviewWorkspace key={savedJob.id} job={savedJob} repository={repository}
+      result={result} progress={progress} profile={profile} policyLabel={profile ? policyLabel : undefined}
+      prepare={async () => { await flushAll(); await attic.flushAll() }}
+      pending={Boolean(unsaved.length || attic.unsaved.length || snapshot.saving)}
+      onSaved={() => { refreshJob(); onJobSaved() }} resolve={resolveFinding} onResolve={finding => {
+        setResolution({ jobId: savedJob.id, section: sectionFor(finding.module), finding })
+      }} /> :
+      editingJob && session ? <JobInformation key={session.id} session={session} snapshot={snapshot} /> :
+      editingBuilding && session ? <BuildingInformation key={session.id} session={session} snapshot={snapshot} repository={repository} /> :
+      editingEnvelope && attic.session && attic.snapshot ? <EnvelopeInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
+      editingMechanical && attic.session && attic.snapshot ? <MechanicalInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
+      editingDiagnostics && attic.session && attic.snapshot ? <DiagnosticsInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
+      editingMeasuredWorkspace ? <section role="alert">Editing requires an audit repository with measurement support. No changes were saved.</section> :
+      <RouteContent recordsVersion={createdVersion} route={route} repository={repository} jobState={jobState} onRetry={refreshJob}
+        onOpenLayout={() => { void openLayout() }} openingLayout={openingLayout} />}
+  </ReviewContext.Provider>
   return <div className="audit-shell" ref={shell} data-job-workspace={hasWorkspace} data-sidebar-collapsed={sidebar.collapsed}
     onClickCapture={(event) => {
       const anchor = event.target instanceof Element ? event.target.closest('a') : null
       const href = anchor?.getAttribute('href')
-      if (href?.startsWith('#/') && href !== hash && (unsaved.length || attic.unsaved.length || snapshot.saving)) {
+      if (href?.startsWith('#/') && !anchor?.closest('.audit-review-findings')) setResolution(null)
+      if (href?.startsWith('#/') && href !== hash && (unsaved.length || attic.unsaved.length || snapshot.saving || notePending.current)) {
         event.preventDefault()
         if (navigating.current) return
         navigating.current = true
@@ -281,6 +359,7 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Shell
           try {
             await flushAll()
             await attic.flushAll()
+            await notesFlush.current?.()
             if (window.location.hash === hash) window.location.hash = href
           } catch (error) {
             setLayoutError(error instanceof Error ? error.message : 'Changes are not saved. Correct the entry or retry before leaving.')
@@ -372,24 +451,26 @@ export function AuditShell({ repository, resolveOwnership }: { repository: Shell
           {route.page === 'recent' && <a className="audit-button" href="#/new"><Icon name="plus" />New Job</a>}
           {route.page === 'new' && <a className="audit-button audit-button-secondary" href="#/">Recent Jobs</a>}
           {route.page === 'section' && <div className="audit-section-actions">
-            <PhotoActions scope={title} />
-            <a className="audit-button audit-button-secondary" href={workspaceHref(jobId, 'job')}
-              title="Open existing Job notes" onClick={() => session?.selectSection('notes')}>
-              <Icon name="notebook" /><span>Add Note</span></a>
+            <PhotoActions scope={title}
+              onTake={attachmentKey && photoRepository ? () => photoLaunch.current?.('camera-picker') : undefined}
+              onAdd={attachmentKey && photoRepository ? () => photoLaunch.current?.('file-picker') : undefined} />
+            <button type="button" className="audit-button audit-button-secondary" disabled={!attachmentKey}
+              onClick={() => setNotesOwner(attachmentKey)}>
+              <Icon name="notebook" /><span>Add Note</span></button>
           </div>}
         </div>
         <div ref={workspace} className={`audit-workspace ${route.page === 'new' || route.page === 'recent' || editingForm || currentSection === 'layout' ? 'audit-workspace-panel' : 'audit-scroll-region'}`}
           role="region" aria-label={`${title} content`} tabIndex={0}>
           <NewJob repository={repository} hidden={route.page !== 'new'} onCreated={() => setCreatedVersion((value) => value + 1)}
             onSaveState={setCreationState} />
-          {editingJob && session ? <JobInformation key={session.id} session={session} snapshot={snapshot} /> :
-            editingBuilding && session ? <BuildingInformation key={session.id} session={session} snapshot={snapshot} repository={repository} /> :
-            editingEnvelope && attic.session && attic.snapshot ? <EnvelopeInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
-            editingMechanical && attic.session && attic.snapshot ? <MechanicalInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
-            editingDiagnostics && attic.session && attic.snapshot ? <DiagnosticsInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
-            editingMeasuredWorkspace ? <section role="alert">Editing requires an audit repository with measurement support. No changes were saved.</section> :
-            <RouteContent recordsVersion={createdVersion} route={route} repository={repository} jobState={jobState} onRetry={refreshJob}
-              onOpenLayout={() => { void openLayout() }} openingLayout={openingLayout} />}
+          {attachmentJob && attachmentSection ? <NotesWorkspace key={attachmentKey} job={attachmentJob} section={attachmentSection}
+            title={title} repository={repository} resolveOwnership={resolveOwnership} flushRef={notesFlush}
+            photoRepository={photoRepository} photoLaunch={photoLaunch} notePending={notePending}
+            prepare={async () => { await flushAll(); await attic.flushAll() }}
+            onSaved={() => { refreshJob(); attic.refresh(); onJobSaved() }}
+            open={notesOwner === attachmentKey} setOpen={open => setNotesOwner(open ? attachmentKey : '')}>
+            {workspaceContent}
+          </NotesWorkspace> : workspaceContent}
         </div>
         {hasWorkspace ? <WorkflowFooter jobId={jobId} section={currentSection ?? 'job'} progress={progress} /> :
         <footer className="audit-footer" data-save-state={creationState}><span>HOME AUDIT</span><span role="status">{creationState === 'saving'

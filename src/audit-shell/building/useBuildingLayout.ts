@@ -4,7 +4,7 @@ import { readJobMeasurements } from '../../measurements/MeasurementBridge'
 import type { MapMeasurements, MeasurementRepository } from '../../measurements/model'
 
 export type BuildingLayoutState = { status: 'loading' } | { status: 'error'; error: unknown } |
-  { status: 'ready'; map: MapMeasurements | null }
+  { status: 'ready'; map: MapMeasurements | null; measurements: Awaited<ReturnType<typeof readJobMeasurements>> }
 
 function supportsMeasurements(repository: AuditRepository): repository is AuditRepository & MeasurementRepository {
   return 'getMeasurementContext' in repository && typeof repository.getMeasurementContext === 'function' &&
@@ -21,7 +21,7 @@ export function useBuildingLayout(repository: AuditRepository, jobId: string) {
       if (!supportsMeasurements(repository)) throw new Error('This repository does not support saved Layout measurements.')
       const data = await readJobMeasurements(repository, jobId)
       if (data.jobId !== jobId || data.map && data.map.source.jobId !== jobId) throw new Error('Layout measurements do not belong to this audit.')
-      if (request === epoch.current.version) setResult({ jobId, state: { status: 'ready', map: data.map } })
+      if (request === epoch.current.version) setResult({ jobId, state: { status: 'ready', map: data.map, measurements: data } })
     } catch (error) {
       if (request === epoch.current.version) setResult({ jobId, state: { status: 'error', error } })
     }

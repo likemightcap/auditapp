@@ -3,10 +3,12 @@ import { AuditDataError, record } from "../domain/audit/schema.ts";
 import { AuditRepositoryError } from "./AuditRepository.ts";
 
 export const AUDIT_DATABASE_NAME = "audit-app-audit-records";
-export const AUDIT_DATABASE_VERSION = 3;
+export const AUDIT_DATABASE_VERSION = 4;
 export const AUDIT_JOB_STORE = "jobs";
 export const AUDIT_LAYOUT_STORE = "layouts";
 export const AUDIT_MEASUREMENT_STORE = "measurementSettings";
+export const AUDIT_PHOTO_ASSET_STORE = "photoAssets";
+export const AUDIT_PHOTO_ASSIGNMENT_STORE = "photoAssignments";
 
 export function decodeAuditRecord(value: unknown): AuditJob {
   try {
@@ -142,6 +144,29 @@ export function decodeAuditRecord(value: unknown): AuditJob {
         ductTests: [],
       } };
     }
+    if (input.schemaVersion === 8) {
+      const billAccess = record(input.billAccess, "$.billAccess");
+      input = { ...input, schemaVersion: 9, billAccess: {
+        ...billAccess,
+        gasUtility: Object.hasOwn(billAccess, "gasUtility")
+          ? billAccess.gasUtility
+          : { state: "unanswered" },
+        electricUtility: Object.hasOwn(billAccess, "electricUtility")
+          ? billAccess.electricUtility
+          : { state: "unanswered" },
+      } };
+    }
+    if (input.schemaVersion === 9) {
+      const billAccess = record(input.billAccess, "$.billAccess");
+      input = { ...input, schemaVersion: 10, billAccess: {
+        ...billAccess,
+        gasUtilityOther: Object.hasOwn(billAccess, "gasUtilityOther") ? billAccess.gasUtilityOther : { state: "unanswered" },
+        electricUtilityOther: Object.hasOwn(billAccess, "electricUtilityOther") ? billAccess.electricUtilityOther : { state: "unanswered" },
+      } };
+    }
+    if (input.schemaVersion === 10) {
+      input = { contextualNotes: [], ...input, schemaVersion: 11 };
+    }
     if (input.schemaVersion !== AUDIT_SCHEMA_VERSION) {
       throw new AuditRepositoryError("unsupported_schema",
         `Unsupported audit record schema ${String(input.schemaVersion)}; original data has not been changed.`);
@@ -157,7 +182,7 @@ export function decodeAuditRecord(value: unknown): AuditJob {
 }
 
 export function upgradeAuditDatabase(database: IDBDatabase, oldVersion: number): void {
-  if (oldVersion !== 0 && oldVersion !== 1 && oldVersion !== 2) {
+  if (oldVersion !== 0 && oldVersion !== 1 && oldVersion !== 2 && oldVersion !== 3) {
     throw new AuditRepositoryError("unsupported_schema",
       `No approved migration from database version ${oldVersion}.`);
   }
@@ -170,5 +195,11 @@ export function upgradeAuditDatabase(database: IDBDatabase, oldVersion: number):
     const layouts = database.createObjectStore(AUDIT_LAYOUT_STORE, { keyPath: "id" });
     layouts.createIndex("jobId", "jobId", { unique: true });
   }
-  database.createObjectStore(AUDIT_MEASUREMENT_STORE, { keyPath: "jobId" });
+  if (oldVersion < 3) database.createObjectStore(AUDIT_MEASUREMENT_STORE, { keyPath: "jobId" });
+  const assets = database.createObjectStore(AUDIT_PHOTO_ASSET_STORE, { keyPath: "asset.id" });
+  assets.createIndex("jobId", "asset.jobId");
+  const assignments = database.createObjectStore(AUDIT_PHOTO_ASSIGNMENT_STORE, { keyPath: "id" });
+  assignments.createIndex("jobId", "jobId");
+  assignments.createIndex("section", ["jobId", "section"]);
+  assignments.createIndex("assetId", "assetId");
 }

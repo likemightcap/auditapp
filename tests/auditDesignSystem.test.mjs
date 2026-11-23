@@ -70,7 +70,7 @@ test('workflow has seven freely reachable stable routes and clear future placeho
   for (const section of ['job', 'building', 'envelope', 'hvac-dhw', 'testing', 'layout', 'review']) {
     assert.match(html, new RegExp(`href="#/jobs/opaque%2Fid/${section}"`))
   }
-  assert.equal((html.match(/Planned workspace<\/span>/g) ?? []).length, 1)
+  assert.doesNotMatch(html, /Planned workspace|not implemented/)
   const start = render(WorkflowFooter, { jobId: 'job', section: 'job', progress })
   const end = render(WorkflowFooter, { jobId: 'job', section: 'review', progress })
   assert.match(start, /Step 1 of 7/); assert.match(start, /disabled/); assert.match(start, /Next: Building/)

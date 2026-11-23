@@ -31,7 +31,9 @@ Job, Building, Envelope, and HVAC + DHW share contextual landscape navigation,
 compact portrait tabs, refined controls, and a fixed Layout/workflow footer.
 Major assessment editors share the near-fullscreen native dialog standard.
 My Jobs, New Job, and the existing Layout/Testing/Review workspaces use the same
-visual foundation. Testing and Review remain placeholders, not new functionality.
+visual foundation. Diagnostics & Safety records observations and tests. Review
+summarizes findings and uses the [completion policy architecture](docs/review-completion.md);
+audits without a matching configured policy do not receive a percentage.
 Stages A/B were approved and checkpointed in `77baade`; **Stage C is uncommitted
 for visual review**. Phase 9 has not started.
 See [Phase 8B design contracts, scope, file inventory, and verification](./docs/phase-8b-design-system.md).

@@ -32,7 +32,7 @@ export function CombustionWorkspace({ job, session }: { job: AuditJob; session: 
   return <>
     {urgent && <p className="audit-diagnostic-urgent" role="alert">Stop testing if an immediate hazard is suspected. Respond from a safe location before entering more data.</p>}
     <p className="audit-diagnostic-intro">Record instrument results and qualified auditor assessments. This workspace does not determine whether an appliance or home is safe.</p>
-    <DiagnosticRecords title="Ambient CO & Fuel Leak Screening" singular="Screening" entries={testing.screening} session={session}
+    <DiagnosticRecords title="Ambient CO & Fuel Leak Screening" singular="Screening" collection="screening" entries={testing.screening} session={session}
       create={screeningSchema.create} update={draft => draft.testing.screening}
       summary={record => {
         const ambient = valueOf(record.ambientCo)
@@ -56,7 +56,7 @@ export function CombustionWorkspace({ job, session }: { job: AuditJob; session: 
         <Linked label="Related Health & Safety observation" field={record.concernId} options={concerns} set={v => change('concernId', v)} />
         <Text label="Notes" multiline field={record.notes} set={v => change('notes', v)} />
       </>} />
-    <DiagnosticRecords title="Combustion Appliance Zones" singular="Zone" entries={testing.caz} session={session}
+    <DiagnosticRecords title="Combustion Appliance Zones" singular="Zone" collection="caz" entries={testing.caz} session={session}
       create={cazSchema.create} update={draft => draft.testing.caz}
       validate={(zone, draft) => {
         if (draft.testing.caz.some(other => other.id !== zone.id &&
@@ -88,7 +88,7 @@ export function CombustionWorkspace({ job, session }: { job: AuditJob; session: 
         </fieldset>
         <Text label="Zone notes" multiline field={zone.notes} set={v => change('notes', v)} />
       </>} />
-    <DiagnosticRecords title="Additional Combustion Appliances" singular="Appliance" entries={testing.combustionAppliances} session={session}
+    <DiagnosticRecords title="Additional Combustion Appliances" singular="Appliance" collection="combustionAppliances" entries={testing.combustionAppliances} session={session}
       create={combustionApplianceSchema.create} update={draft => draft.testing.combustionAppliances}
       validate={(record, draft) => {
         if (!draft.testing.caz.some(zone => zone.id === valueOf(record.zoneId))) throw new Error('Select an existing zone.')
@@ -115,7 +115,7 @@ export function CombustionWorkspace({ job, session }: { job: AuditJob; session: 
         ]} set={value => { change('fuel', value ? answered(value) : { state: 'unanswered' }) }} />
         <Text label="Notes" multiline field={record.notes} set={v => change('notes', v)} />
       </>} />
-    <DiagnosticRecords title="CAZ Pressure & Configuration" singular="Zone Assessment" entries={testing.zoneAssessments} session={session}
+    <DiagnosticRecords title="CAZ Pressure & Configuration" singular="Zone Assessment" collection="zoneAssessments" entries={testing.zoneAssessments} session={session}
       create={zoneAssessmentSchema.create} update={draft => draft.testing.zoneAssessments}
       validate={(record, draft) => {
         if (!draft.testing.caz.some(zone => zone.id === valueOf(record.zoneId))) throw new Error('Select an existing zone.')
@@ -136,7 +136,7 @@ export function CombustionWorkspace({ job, session }: { job: AuditJob; session: 
         <Text label="Original Total CAZ Dimension (verbatim, optional)" field={record.rawDimension} set={v => change('rawDimension', v)} />
         <Text label="Notes" multiline field={record.notes} set={v => change('notes', v)} />
       </>} />
-    <DiagnosticRecords title="Appliance-Specific Combustion Tests" singular="Combustion Test" entries={testing.combustionTests} session={session}
+    <DiagnosticRecords title="Appliance-Specific Combustion Tests" singular="Combustion Test" collection="combustionTests" entries={testing.combustionTests} session={session}
       create={combustionTestSchema.create} update={draft => draft.testing.combustionTests}
       validate={(record, draft) => {
         const zone = draft.testing.caz.find(zone => zone.id === valueOf(record.zoneId))
