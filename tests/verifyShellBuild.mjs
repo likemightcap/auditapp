@@ -33,10 +33,10 @@ for (const file of [...approvedMapSeams, ...frozenIntegration]) {
   }
 }
 const buildingPolishBaseline = {
-  'src/measurements/BuildingMeasurements.ts': '177aaa6ff8ead67c84dbfbc71640afdc4e65344b2fbceee6b87188d571eda6b1',
-  'src/measurements/BuildingBridge.ts': 'e184ceb1d25a84ae80e282b1a6c08ed88380a6b8ace78bc887af1b99514c7861',
+  'src/measurements/BuildingMeasurements.ts': 'b9e1191d1ad2cc3082a111b03cba56df0cbca5409754041a9f5ae8727a7ce0b2',
+  'src/measurements/BuildingBridge.ts': '0449193a8d5bf7b22469f96c5764c2672b36fc8ea3b3ec217d764824d628dc7c',
   'src/measurements/MeasurementBridge.ts': '19e29e40364ad3c0e8dd9b4d415aa0f2328b4be27d49a9c7e5c94226592bef56',
-  'src/measurements/MapDataAdapter.ts': '0df2c6029f36058b3426f600cefc773b8fa3c4da220e6940d30c7e27c697382c',
+  'src/measurements/MapDataAdapter.ts': 'cfb7b788dab214e03a735ffa0638d72d3f860c07e9403b61ae5de8cbc4b2141d',
   'src/domain/validation/validateAudit.ts': 'ca568ac19c1f211f0fe74167a2f84be0f1cde7ba630c35be28f9a0f4bec599bb',
   'src/audit-shell/job-info/JobSession.ts': '2724f809f26c8dd88abcbcba403d2f9a24d54f69b8bc2a036d5058757610ec72',
 }

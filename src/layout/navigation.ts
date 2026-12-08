@@ -4,7 +4,7 @@ import type { SectionId } from '../audit-shell/routes'
 import { record, text, number } from '../domain/audit/schema.ts'
 
 export const RETURN_KEY = 'audit-app-layout-return-v1'
-const subsections = ['customer', 'property', 'audit', 'program', 'bills', 'household', 'concerns'] as const
+const subsections = ['customer', 'property', 'audit', 'program', 'bills', 'household', 'concerns', 'notes'] as const
 export type JobSubsection = typeof subsections[number]
 const buildingSubsections = ['general', 'configuration', 'foundation', 'systems'] as const
 export type BuildingSubsection = typeof buildingSubsections[number]
