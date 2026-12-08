@@ -4,12 +4,14 @@ import { fieldText, jobAddress, jobCustomer, jobStatus } from './jobDetails'
 import type { ReadState } from './useAuditRead'
 import { AuditProgress } from '../DesignSystem'
 import type { ProgressPresentation } from '../progress'
+import type { PropertyPhotoRepository } from '../../repositories/AuditPhotos'
+import { PropertyPhoto } from './PropertyPhoto'
 
-export function JobContext({ preview, state, saveFeedback,
+export function JobContext({ preview, state, saveFeedback, photos,
   progress = { state: 'not_configured', percentage: null } }: {
   preview: boolean; state: ReadState<AuditJob | null>
   saveFeedback?: { state: 'saving' | 'error' | 'dirty'; label: string }
-  progress?: ProgressPresentation
+  progress?: ProgressPresentation; photos?: PropertyPhotoRepository
 }) {
   const job = !preview && state.status === 'ready' ? state.data : null
   const message = preview ? 'Workspace preview'
@@ -19,9 +21,9 @@ export function JobContext({ preview, state, saveFeedback,
   return <section className={`audit-job-context${job ? ' audit-record-summary' : ''}`}
     data-job-id={job?.id} aria-label="Active job">
     <div className="audit-property-overview">
-      <div className="audit-property-image" role="img" aria-label="No property photo">
+      {job ? <PropertyPhoto jobId={job.id} repository={photos} /> : <div className="audit-property-image" role="img" aria-label="No property photo">
         <Icon name="home" /><span>No property photo</span>
-      </div>
+      </div>}
       <div className="audit-job-context-text" role="region" aria-label="Job identity" tabIndex={0}
         title={job ? jobAddress(job) : undefined}>
         <strong>{job ? fieldText(job.property.addressLine1) : message}</strong>

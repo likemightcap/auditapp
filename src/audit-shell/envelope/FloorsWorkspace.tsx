@@ -7,7 +7,7 @@ import { catalogs } from '../../domain/options/catalogs'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { formatMeasurement } from '../fields/measurementFormatting'
 import { FramingFields, InsulationLayers, OptionalField } from './FloorFoundationFields'
-import { floorCategories, floorTitle, garageCoverage, garageOverlap, measuredValue, newFloor, type Floor } from './floorFoundationModel'
+import { floorCategories, floorTitle, cantileverOverlap, garageCoverage, garageOverlap, measuredValue, newFloor, type Floor } from './floorFoundationModel'
 import type { AtticSession, AtticSnapshot } from './AtticSession'
 import './floor-foundation.css'
 
@@ -17,6 +17,7 @@ export function FloorsWorkspace({ session, snapshot }: { session: AtticSession; 
   const floors = snapshot.draft?.envelope.floors ?? []
   const mapped = garageOverlap(snapshot)
   const coverage = garageCoverage(floors, mapped)
+  const cantilever = cantileverOverlap(snapshot)
   return <section className="audit-ff-workspace" aria-label="Floors">
     <p className="audit-attic-muted">Floor assemblies separating conditioned from unconditioned space. Map adjacency is
       used only when the conditioned floor overlap above a garage is verified; other exposed floors need measured areas.</p>
@@ -31,6 +32,8 @@ export function FloorsWorkspace({ session, snapshot }: { session: AtticSession; 
               Math.abs(coverage.difference) > 0.01 && ` · recorded area differs by ${formatMeasurement(Math.abs(coverage.difference), 'area')} sq ft`}
             {coverage.difference !== null && coverage.difference > 0.01 && ' · check overlapping assemblies'}
           </p>}
+        {category.code === 'cantilever' && cantilever !== null &&
+          <p className="audit-attic-category-coverage">From Home Layout · cantilever / overhang area: {formatMeasurement(cantilever, 'area')} sq ft</p>}
         {entries.map(item => <button key={item.id} type="button" className="audit-attic-summary audit-attic-assembly-row"
           onClick={() => { setIsNew(false); setRecord(item) }}>
           <strong>{floorTitle(item)}</strong>

@@ -121,6 +121,13 @@ export function garageOverlap(snapshot: AtticSnapshot): number | null {
   const measurement = map.building.values.floorAboveGarageArea
   return measurement.status === 'valid' && typeof measurement.value === 'number' ? measurement.value : null
 }
+export function cantileverOverlap(snapshot: AtticSnapshot): number | null {
+  const map = snapshot.map
+  if (!map || !snapshot.layout || snapshot.layout.id !== map.source.layoutId ||
+    snapshot.layout.revision !== map.source.layoutRevision) return null
+  const measurement = map.building.values.cantileverArea
+  return measurement.status === 'valid' && typeof measurement.value === 'number' ? measurement.value : null
+}
 export function garageCoverage(floors: Floor[], mapped: number | null) {
   const areas = floors.filter(floor => valueOf(floor.type) === 'over_garage').map(floor => measuredValue(floor.area))
   const assigned = areas.reduce<number>((sum, area) => sum + (area ?? 0), 0)

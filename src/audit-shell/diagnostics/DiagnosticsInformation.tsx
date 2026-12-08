@@ -37,7 +37,7 @@ export function DiagnosticsInformation({ session, snapshot }: { session: AtticSe
     }
   }
   return <section className="audit-job-information audit-contextual-workspace audit-diagnostics-workspace">
-    <SubsectionNavigation items={subsections} selected={selected.id} panelId={panelId} label="Diagnostics & Safety subsections"
+    <SubsectionNavigation items={subsections} selected={selected.id} panelId={panelId} label="Testing & Safety subsections"
       onSelect={id => { preference.select(id); body.current?.scrollTo({ top: 0, behavior: 'instant' }) }} />
     <div ref={body} id={panelId} className="audit-info-body" role="tabpanel" aria-labelledby={`${panelId}-tab-${selected.id}`} tabIndex={0}>
       <PanelHeading title={selected.navLabel} icon={selected.icon} subsection={selected.id} />

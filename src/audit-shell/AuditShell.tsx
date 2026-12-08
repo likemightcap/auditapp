@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { evaluateCompletion, resolveCompletionProfile, type CompletionProfile } from '../domain/validation/completion'
+import { createDefaultAuditProfile, DEFAULT_PROFILE_ID, DEFAULT_PROFILE_LABEL } from '../domain/validation/defaultProfile'
+import { useBuildingLayout } from './building/useBuildingLayout'
 import { ReviewContext } from './review/ReviewContext'
 import { ReviewWorkspace } from './review/ReviewWorkspace'
 import { sectionFor, subsectionFor, type ReviewFinding } from './review/presentation'
@@ -31,6 +33,7 @@ import type { FieldOwnershipResolver } from '../domain/audit/fieldOwnership'
 import { mapHref, parseLayoutReturn, RETURN_KEY } from '../layout/navigation'
 import { PhotoActions } from './DesignSystem'
 import type { PhotoAction } from './attachments/PhotoWorkspace'
+import type { PropertyPhotoRepository } from '../repositories/AuditPhotos'
 import type { AuditPhotoRepository } from '../repositories/AuditPhotos'
 import { presentWorkflowProgress } from './progress'
 import { WorkflowFooter, WorkflowNavigation } from './WorkflowNavigation'
@@ -160,7 +163,11 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
   const attachmentJob = savedJob ?? (jobState.status === 'loading' && snapshot.base?.id === activeJobId ? snapshot.base : null)
   const attachmentSection = attachmentSections.find(section => section === currentSection)
   const attachmentKey = attachmentJob && attachmentSection ? `${attachmentJob.id}:${attachmentSection}` : ''
-  const profile = savedJob ? resolveCompletionProfile(savedJob, completionProfiles) : null
+  const layout = useBuildingLayout(repository, activeJobId ?? 'preview')
+  const layoutMap = activeJobId && layout.state.status === 'ready' ? layout.state.map : null
+  const defaultProfile = useMemo(() => createDefaultAuditProfile(layoutMap), [layoutMap])
+  const profile = savedJob ? resolveCompletionProfile(savedJob, [...completionProfiles, defaultProfile]) ??
+    (savedJob.review.profileId === null ? defaultProfile : null) : null
   const evaluatedJob = useMemo(() => {
     if (!savedJob || !profile) return savedJob
     if (editingMeasuredWorkspace && attic.snapshot?.draft?.id === savedJob.id) return attic.snapshot.draft
@@ -330,7 +337,7 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
 
   const workspaceContent = <ReviewContext.Provider value={{ result, section: currentSection }}>
     {currentSection === 'review' && attachmentJob ? <ReviewWorkspace key={attachmentJob.id} job={attachmentJob} repository={repository}
-      result={result} progress={progress} profile={profile} policyLabel={profile ? policyLabel : undefined}
+      result={result} progress={progress} profile={profile} policyLabel={profile ? profile.id === DEFAULT_PROFILE_ID ? `${DEFAULT_PROFILE_LABEL} - no audit template assigned` : policyLabel : undefined}
       prepare={async () => {
         await flushAll()
         await attic.flushAll()
@@ -413,14 +420,6 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
     <div className="audit-shell-body">
       {hasWorkspace && <aside id="audit-navigation" className={`audit-sidebar${navigationOpen ? ' audit-sidebar-open' : ''}`}>
         <a className="audit-rail-brand" href="#/" aria-label="Home Audit, My Jobs" title="My Jobs"><Icon name="home" /><span>HOME AUDIT</span></a>
-        <div className="audit-sidebar-toolbar">
-          <span className="audit-nav-label">Navigation</span>
-          <button className="audit-sidebar-toggle" type="button" aria-controls="audit-section-links"
-            aria-expanded={!sidebar.collapsed} aria-label={sidebar.collapsed ? 'Expand navigation' : 'Collapse navigation'}
-            title={sidebar.collapsed ? 'Expand navigation' : 'Collapse navigation'} onClick={sidebar.toggle}>
-            <Icon name={sidebar.collapsed ? 'expand' : 'collapse'} />
-          </button>
-        </div>
         <nav id="audit-section-links" aria-label="Application navigation" onClick={(event) => {
           if (event.target instanceof Element && event.target.closest('a')) {
             setNavigationOpen(false)
@@ -436,13 +435,21 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
           <button type="button" className="audit-nav-link" disabled title="Settings is not available yet"
             aria-label="Settings: not available yet"><Icon name="settings" /><span>Settings · Later</span></button>
         </nav>
+        <div className="audit-sidebar-toolbar">
+          <button className="audit-sidebar-toggle" type="button" aria-controls="audit-section-links"
+            aria-expanded={!sidebar.collapsed} aria-label={sidebar.collapsed ? 'Expand navigation' : 'Collapse navigation'}
+            title={sidebar.collapsed ? 'Expand navigation' : 'Collapse navigation'} onClick={sidebar.toggle}>
+            <Icon name={sidebar.collapsed ? 'expand' : 'collapse'} />
+          </button>
+        </div>
       </aside>}
       <main className="audit-main" id="audit-content">
         {hasWorkspace && <>
           <button ref={menuButton} className="audit-menu-button" type="button" aria-controls="audit-navigation"
             aria-label={navigationOpen ? 'Close navigation' : 'Navigation'} aria-expanded={navigationOpen}
             onClick={() => setNavigationOpen(!navigationOpen)}><Icon name="menu" /></button>
-          <JobContext preview={jobId === 'preview'} state={jobState} saveFeedback={saveFeedback} progress={progress.overall} />
+          <JobContext preview={jobId === 'preview'} state={jobState} saveFeedback={saveFeedback} progress={progress.overall}
+            photos={'getPropertyPhotos' in repository && 'setPropertyPhoto' in repository ? repository as PropertyPhotoRepository : undefined} />
           <WorkflowNavigation jobId={jobId} section={currentSection ?? 'job'} progress={progress} />
         </>}
         {!hasWorkspace && <div className="audit-context"><span>Your local workspace</span><span className="audit-context-detail">No cloud sync</span></div>}

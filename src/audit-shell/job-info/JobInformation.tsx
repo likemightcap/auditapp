@@ -15,8 +15,6 @@ export function JobInformation({ session, snapshot }: { session: JobSession; sna
   const base = snapshot.base
   if (!base) throw new Error('Job Information needs a loaded record.')
   const program = session.cell('/program/code')
-  const concerns = session.cell('/concerns')
-  const otherConcern = concerns.state === 'answered' && Array.isArray(concerns.input) && concerns.input.includes('other')
   const selectSection = (index: number) => {
     session.selectSection(sections[index].id)
     body.current?.scrollTo({ top: 0, behavior: 'instant' })
@@ -42,13 +40,7 @@ export function JobInformation({ session, snapshot }: { session: JobSession; sna
       {section.id === 'audit' && <p className="audit-info-hint">Audit stage is visit metadata, not the job's internal completion or submission status.</p>}
       {section.id === 'bills' && <p className="audit-info-hint">Retrieval methods describe access only. No utility portal or ServiceTitan connection is made.</p>}
       {section.id === 'customer' && <p className="audit-info-hint">Legal owners and contacts are separate. Phone numbers may include extensions.</p>}
-      {section.id === 'notes' ? <div className="audit-optional-notes">
-        {jobFields.filter((field) => field.section === 'notes').map((field) =>
-          <details key={field.id} open={field.id === '/notes/general' && otherConcern ? true : undefined}>
-            <summary>{field.label}{field.id === '/notes/general' && otherConcern ? ' - Other concern selected' : ''}</summary>
-            <FieldEditor field={field} session={session} snapshot={snapshot} />
-          </details>)}
-      </div> : <div className="audit-info-fields">
+      <div className="audit-info-fields">
         {jobFields.filter((field) => field.section === section.id &&
           (field.id !== '/program/otherDescription' || program.state === 'answered' && program.input === 'other'))
           .map((field) => {
@@ -64,11 +56,9 @@ export function JobInformation({ session, snapshot }: { session: JobSession; sna
             }
             return <FieldEditor key={field.id} field={field} session={session} snapshot={snapshot} />
           })}
-      </div>}
+      </div>
       {section.id === 'program' && !(program.state === 'answered' && program.input === 'other') &&
         session.cell('/program/otherDescription').state !== 'unanswered' && <p className="audit-info-hint">The other-program description is retained. Select Other to edit it.</p>}
-      {section.id === 'concerns' && otherConcern && <button type="button" className="audit-button audit-button-secondary"
-        onClick={() => selectSection(sections.findIndex(({ id }) => id === 'notes'))}>Add detail in customer notes</button>}
       {section.id === 'customer' && (extraContacts.length > 0 || base.customer.owners.length > 2) &&
         <details className="audit-retained-contacts"><summary>Additional saved people (retained unchanged)</summary>
           {base.customer.owners.slice(2).map((owner) => <p key={owner.id}>Owner: {fieldText(owner.name)}</p>)}

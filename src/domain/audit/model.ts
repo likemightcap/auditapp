@@ -2,7 +2,7 @@ import * as s from "./schema.ts";
 import * as f from "./fields.ts";
 import { catalogs as c, catalogSchema, ductLeakageAssumptions, electricUtilities, gasUtilities, utilityProviderSchema } from "../options/catalogs.ts";
 
-export const AUDIT_SCHEMA_VERSION = 12;
+export const AUDIT_SCHEMA_VERSION = 13;
 export const attachmentSections = ['job', 'building', 'envelope', 'hvac-dhw', 'testing', 'layout'] as const;
 export type AttachmentSection = typeof attachmentSections[number];
 const t = f.textField;
@@ -299,6 +299,8 @@ export const auditJobSchema = s.object({
     floorAboveUnconditioned: option(c.unconditionedFloorLocations),
     garagePresent: b, garageCapacity: n, garageArea: measured(f.area),
     floorAboveGarageArea: measured(f.area),
+    cantileverArea: measured(f.area),
+    recessedLighting: s.object({ present: b, count: n }),
     pool: s.object({ present: b, heated: b, fuel: option(c.fuels) }),
     electricallyHeatedHotTub: b,
     solar: s.object({

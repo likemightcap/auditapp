@@ -1,5 +1,6 @@
 import { parseAuditJob, type AuditJob } from "../domain/audit/model.ts";
 import { evaluateCompletion, resolveCompletionProfile, type CompletionProfile } from "../domain/validation/completion.ts";
+import { DEFAULT_PROFILE_ID } from "../domain/validation/defaultProfile.ts";
 import { validateAudit } from "../domain/validation/validateAudit.ts";
 import { valueOf } from "../domain/audit/fields.ts";
 import { AuditDataError, identifier, revision } from "../domain/audit/schema.ts";
@@ -8,7 +9,7 @@ import {
   AUDIT_DATABASE_NAME, AUDIT_DATABASE_VERSION, AUDIT_JOB_STORE, AUDIT_LAYOUT_STORE, AUDIT_MEASUREMENT_STORE, decodeAuditRecord, upgradeAuditDatabase,
   AUDIT_PHOTO_ASSET_STORE, AUDIT_PHOTO_ASSIGNMENT_STORE,
 } from "./auditMigrations.ts";
-import { validatePhotoFiles, type AuditPhotoRepository, type LocalPhoto, type PhotoAssignment, type PhotoScope } from "./AuditPhotos.ts";
+import { PROPERTY_PHOTO_SUBSECTION, validatePhotoFiles, type AuditPhotoRepository, type LocalPhoto, type PhotoAssignment, type PhotoScope, type PropertyPhotoRepository } from "./AuditPhotos.ts";
 import type { AuditReportSource } from "./AuditReportSource.ts";
 import { parseLayoutDocument, parseLayoutProject, type LayoutDocument, type LayoutRepository, type LayoutVersion } from "../layout/layoutDocument.ts";
 import type { Project } from "../types";
@@ -68,7 +69,7 @@ function invalidateCompletion(job: AuditJob): void {
   job.review.localCompletion = null;
 }
 
-export class IndexedDbAuditRepository implements AuditRepository, LayoutRepository, MeasurementRepository, AuditPhotoRepository {
+export class IndexedDbAuditRepository implements AuditRepository, LayoutRepository, MeasurementRepository, AuditPhotoRepository, PropertyPhotoRepository {
   private readonly factory: IDBFactory | undefined;
   private readonly databaseName: string;
   private database: IDBDatabase | null = null;
@@ -285,7 +286,8 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
             throw new AuditRepositoryError("invalid_data", "This audit cannot change local completion status.");
           }
           if (action === "complete") {
-            if (profile ? !resolveCompletionProfile(job, [profile]) || !evaluateCompletion(job, profile).canComplete :
+            const usesDefault = profile?.id === DEFAULT_PROFILE_ID && job.review.profileId === null;
+            if (profile ? !(usesDefault || resolveCompletionProfile(job, [profile])) || !evaluateCompletion(job, profile).canComplete :
               !acknowledgeManual || job.review.profileId !== null || validateAudit(job).some(issue => issue.severity === "error")) {
               throw new AuditRepositoryError("invalid_data", "Resolve blocking audit errors and satisfy the assigned policy, or explicitly acknowledge completion without a policy.");
             }
@@ -293,6 +295,10 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
           job.status = action === "complete" ? "complete" : "in_progress";
           job.revision = revision.parse(job.revision + 1);
           job.updatedAt = new Date(Math.max(Date.now(), Date.parse(job.updatedAt) + 1)).toISOString();
+          if (action === "complete" && profile?.id === DEFAULT_PROFILE_ID && job.review.profileId === null) {
+            job.review.profileId = profile.id;
+            job.review.profileVersion = profile.version;
+          }
           job.review.localCompletion = action === "complete" ? { at: job.updatedAt, basis: profile ? "policy" : "manual" } : null;
           store.put(job);
           done(job);
@@ -323,7 +329,58 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
   }
 
   async listPhotos({ jobId, section }: PhotoScope): Promise<LocalPhoto[]> {
-    return this.transaction("readonly", (_jobs, done, fail, tx) => this.readPhotos(tx, jobId, done, fail, section), photoStores);
+    return this.transaction("readonly", (_jobs, done, fail, tx) => this.readPhotos(tx, jobId,
+      items => done(items.filter(item => item.assignment.subsectionId !== PROPERTY_PHOTO_SUBSECTION)), fail, section), photoStores);
+  }
+
+  async getPropertyPhotos(jobIds: readonly string[]): Promise<Map<string, LocalPhoto>> {
+    return this.transaction("readonly", (_jobs, done, fail, tx) => {
+      const photos = new Map<string, LocalPhoto>();
+      if (!jobIds.length) return done(photos);
+      let pending = jobIds.length;
+      const settle = () => { if (--pending === 0) done(photos); };
+      for (const jobId of jobIds) {
+        const request = tx.objectStore(AUDIT_PHOTO_ASSIGNMENT_STORE).index("section").getAll([jobId, "job"]);
+        request.onerror = () => fail(request.error);
+        request.onsuccess = () => {
+          const assignment: PhotoAssignment | undefined = request.result.find(
+            (item: PhotoAssignment) => item.subsectionId === PROPERTY_PHOTO_SUBSECTION);
+          if (!assignment) return settle();
+          const get = tx.objectStore(AUDIT_PHOTO_ASSET_STORE).get(assignment.assetId);
+          get.onerror = () => fail(get.error);
+          get.onsuccess = () => {
+            const entry: Pick<LocalPhoto, "asset" | "image"> | undefined = get.result;
+            if (entry) photos.set(jobId, { ...entry, assignment });
+            settle();
+          };
+        };
+      }
+    }, photoStores);
+  }
+
+  async setPropertyPhoto(jobId: string, file: File, method: "camera-picker" | "file-picker"): Promise<void> {
+    validatePhotoFiles([file]);
+    return this.transaction("readwrite", (jobs, done, fail, tx) => {
+      const exists = jobs.getKey(jobId);
+      exists.onsuccess = () => {
+        if (exists.result === undefined) return fail(new AuditRepositoryError("not_found", "The audit no longer exists."));
+        const assets = tx.objectStore(AUDIT_PHOTO_ASSET_STORE);
+        const assignments = tx.objectStore(AUDIT_PHOTO_ASSIGNMENT_STORE);
+        const existing = assignments.index("section").getAll([jobId, "job"]);
+        existing.onsuccess = () => {
+          for (const old of existing.result as PhotoAssignment[]) {
+            if (old.subsectionId !== PROPERTY_PHOTO_SUBSECTION) continue;
+            assignments.delete(old.id);
+            assets.delete(old.assetId);
+          }
+          const assetId = crypto.randomUUID();
+          assets.add({ asset: { id: assetId, jobId, filename: file.name, mimeType: file.type, addedAt: new Date().toISOString(),
+            source: { provider: "local", captureMethod: method, storage: "local-only" } }, image: file.slice(0, file.size, file.type) });
+          assignments.add({ jobId, section: "job", subsectionId: PROPERTY_PHOTO_SUBSECTION, id: crypto.randomUUID(), assetId });
+          done(undefined);
+        };
+      };
+    }, photoStores);
   }
 
   async importPhotos(scope: PhotoScope, files: readonly File[], method: "camera-picker" | "file-picker"): Promise<void> {

@@ -3,8 +3,18 @@
 The [completion evaluator](../src/domain/validation/completion.ts) is the
 authority for configured jobs. The shell receives a trusted policy catalog and
 selects only the exact `review.profileId` and `review.profileVersion` stored on
-the job. The production catalog is empty in Phase 10A; there is no schema
-migration or automatic assignment. The configured example lives in a separate
+the job. The production catalog of assigned templates is still empty. Audits
+without an assigned template use the built-in
+[default audit requirements](../src/domain/validation/defaultProfile.ts), which
+remain the fallback after templates are introduced. The default set covers the
+primary homeowner and phone, address and audit details, program, household and
+bill availability, core building characteristics and conditional configuration
+(garage, cantilever, recessed lighting), at least one attic/ceiling, wall, window and door
+record, at least one heating/cooling system and water heater (unless scoped out), and a saved Home Layout. Optional notes, supplemental observations and individual safety items
+are not required. Values Home Layout can supply (conditioned area, wall height,
+orientation, garage and cantilever areas, foundation distribution) satisfy their
+requirement without duplicate entry. Completing an audit against the default set
+records its profile on the job. The configured example lives in a separate
 [test page](../tests/fixtures/audit-review.html) and database.
 
 Each applicable observation has one canonical path, with stable IDs for

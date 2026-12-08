@@ -46,6 +46,14 @@ export interface AuditPhotoRepository {
   unassignPhoto(scope: PhotoScope, assignmentId: string): Promise<void>
 }
 
+// The primary property photo is a job-section assignment with this reserved subsection, kept out of the Photos gallery.
+export const PROPERTY_PHOTO_SUBSECTION = 'property-photo'
+
+export interface PropertyPhotoRepository {
+  getPropertyPhotos(jobIds: readonly string[]): Promise<Map<string, LocalPhoto>>
+  setPropertyPhoto(jobId: string, file: File, method: 'camera-picker' | 'file-picker'): Promise<void>
+}
+
 export const photoTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'] as const
 export const photoAccept = photoTypes.join(',')
 export function validatePhotoFiles(files: readonly File[]): void {

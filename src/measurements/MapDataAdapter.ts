@@ -74,10 +74,11 @@ export function extractMapMeasurements(input: LayoutDocument): MapMeasurements {
     if (kneeWalls.length) {
       const union = footprintUnion(project, floor)
       kneeWallArea += union(kneeWalls.filter(entity =>
-        getKneeWallSubtype(entity) === 'FLAT' && !invalidDimensions(entity) && entity.rotation % 360 === 0))
+        getKneeWallSubtype(entity) !== 'VERTICAL' && !invalidDimensions(entity) && entity.rotation % 360 === 0))
       for (const entity of kneeWalls) {
         const subtype = getKneeWallSubtype(entity)!
-        const usable = subtype === 'FLAT' && !invalidDimensions(entity) && entity.rotation % 360 === 0
+        // The Home Layout "Kneewall" preset has no Flat/Vertical split, so its footprint is the mapped area.
+        const usable = subtype !== 'VERTICAL' && !invalidDimensions(entity) && entity.rotation % 360 === 0
         const surfaceArea = metric(usable ? union([entity]) : 0, 'sq_ft', [reference(floor, entity)], true)
         if (!usable) {
           surfaceArea.status = 'review_required'
@@ -87,7 +88,7 @@ export function extractMapMeasurements(input: LayoutDocument): MapMeasurements {
               ? 'Vertical Knee Wall height is not stored; its footprint is not wall surface area. Enter measured coverage manually.'
               : subtype === 'FLAT'
                 ? 'Flat Knee Wall geometry is invalid or rotated; confirm the surface area manually.'
-                : 'Knee Wall preset has no Flat/Vertical surface classification or wall height. Enter measured coverage manually.',
+                : 'Knee Wall geometry is invalid or rotated; confirm the surface area manually.',
             objects: [reference(floor, entity)] })
         }
         kneeWallObjects.push({ reference: reference(floor, entity), subtype, geometry: entity, surfaceArea })
@@ -226,7 +227,7 @@ export function measureSelectedMapArea(
     result.status = 'review_required'
     return result
   }
-  if (category === 'KNEE WALL' && chosen.some(object => !('subtype' in object) || object.subtype !== 'FLAT')) result.status = 'review_required'
+  if (category === 'KNEE WALL' && chosen.some(object => !('subtype' in object) || object.subtype === 'VERTICAL')) result.status = 'review_required'
   if (chosen.some(object => 'surfaceArea' in object ? object.surfaceArea.status !== 'valid' : object.area.status !== 'valid')) {
     result.status = 'review_required'
   }

@@ -170,6 +170,12 @@ export function decodeAuditRecord(value: unknown): AuditJob {
     if (input.schemaVersion === 11) {
       input = { ...input, schemaVersion: 12, review: { ...record(input.review, "$.review"), localCompletion: null } };
     }
+    if (input.schemaVersion === 12) {
+      const building = record(input.building, "$.building");
+      const empty = { state: "unanswered" };
+      input = { ...input, schemaVersion: 13, building: { cantileverArea: empty,
+        recessedLighting: { present: empty, count: empty }, ...building } };
+    }
     if (input.schemaVersion !== AUDIT_SCHEMA_VERSION) {
       throw new AuditRepositoryError("unsupported_schema",
         `Unsupported audit record schema ${String(input.schemaVersion)}; original data has not been changed.`);

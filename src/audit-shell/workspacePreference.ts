@@ -2,7 +2,7 @@ import { auditSections, type SectionId } from './routes.ts'
 
 export const workspacePreferenceKey = (jobId: string) => `audit-app.audit-ui.workspace.v1.${encodeURIComponent(jobId)}`
 export const workspaceSubsections = {
-  job: ['customer', 'property', 'audit', 'program', 'bills', 'household', 'concerns', 'notes'],
+  job: ['customer', 'property', 'audit', 'program', 'bills', 'household', 'concerns'],
   building: ['general', 'configuration', 'foundation', 'systems'],
   envelope: ['attics', 'walls', 'openings', 'floors', 'foundations'],
   'hvac-dhw': ['heating', 'cooling', 'distribution', 'water'],
@@ -25,7 +25,7 @@ export function readWorkspacePreference(storage: Pick<Storage, 'getItem'>, jobId
   const subsections: WorkspacePreference['subsections'] = {}
   for (const module of Object.keys(workspaceSubsections) as SubsectionModule[]) {
     const subsection: unknown = Reflect.get(value.subsections, module)
-    if (subsection === undefined) continue
+    if (subsection === undefined || module === 'job' && subsection === 'notes') continue
     if (typeof subsection !== 'string' || !workspaceSubsections[module].some(id => id === subsection)) {
       throw new Error(`Invalid saved ${module} subsection.`)
     }

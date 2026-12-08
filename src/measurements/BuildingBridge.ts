@@ -38,14 +38,14 @@ export function resolveBuildingMeasurements(map: MapMeasurements | null, job: Au
   const overrides: Record<BuildingMeasurementKey, Field<BuildingValue>> = {
     averageWallHeight: b.averageWallHeight, houseLength: b.houseLength, houseWidth: b.houseWidth,
     includesBasement: b.includesBasement, orientation: b.orientation, garageArea: b.garageArea,
-    floorAboveGarageArea: b.floorAboveGarageArea,
+    floorAboveGarageArea: b.floorAboveGarageArea, cantileverArea: b.cantileverArea,
     'foundation.basement': b.foundation.basement, 'foundation.crawlspace': b.foundation.crawlspace,
     'foundation.slab': b.foundation.slab, 'foundation.frame_floor': b.foundation.frame_floor, 'foundation.other': b.foundation.other,
   }
   const resolve = (key: BuildingMeasurementKey) => resolveBuildingValue(map?.building.values[key] ?? null, overrides[key], map?.source ?? null)
   return { averageWallHeight: resolve('averageWallHeight'), houseLength: resolve('houseLength'), houseWidth: resolve('houseWidth'),
     includesBasement: resolve('includesBasement'), orientation: resolve('orientation'), garageArea: resolve('garageArea'),
-    floorAboveGarageArea: resolve('floorAboveGarageArea'),
+    floorAboveGarageArea: resolve('floorAboveGarageArea'), cantileverArea: resolve('cantileverArea'),
     foundation: { basement: resolve('foundation.basement'), crawlspace: resolve('foundation.crawlspace'),
       slab: resolve('foundation.slab'), frame_floor: resolve('foundation.frame_floor'), other: resolve('foundation.other') } }
 }

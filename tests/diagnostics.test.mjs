@@ -12,8 +12,8 @@ import { AtticSession } from '../src/audit-shell/envelope/AtticSession.ts'
 
 const exact = (value, unit) => answered({ kind: 'exact', value, unit })
 
-test('the original testing route is retained with the Diagnostics & Safety title', () => {
-  assert.equal(routeTitle(parseAuditRoute('#/jobs/example/testing')), 'Diagnostics & Safety')
+test('the original testing route is retained with the Testing & Safety title', () => {
+  assert.equal(routeTitle(parseAuditRoute('#/jobs/example/testing')), 'Testing & Safety')
 })
 
 test('measured CFM50 requires 50 Pa and valid positive airflow; ACH50 requires compatible nonzero volume', () => {

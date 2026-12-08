@@ -22,7 +22,6 @@ export const sections: readonly (SubsectionTab<Section> & { label: string })[] =
   { id: 'bills', label: 'Utility bill access', navLabel: 'Utility Bills', icon: 'receipt' },
   { id: 'household', label: 'Household', navLabel: 'Household', icon: 'household' },
   { id: 'concerns', label: 'Customer concerns', navLabel: 'Concerns', icon: 'message' },
-  { id: 'notes', label: 'Optional notes', navLabel: 'Notes', icon: 'notebook' },
 ]
 export type JobField = BoundField<Section>
 const unanswered = (): f.Field<string> => ({ state: 'unanswered' })

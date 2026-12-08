@@ -1,12 +1,12 @@
 import type { FloorData, MapEntity, Project } from '../types'
-import { calculateProjectMetrics, conditionedRectangleCells } from '../utils/calculations.ts'
+import { calculateProjectDetailsReport, calculateProjectMetrics, conditionedRectangleCells } from '../utils/calculations.ts'
 import type { MapMeasurement, ObjectReference } from './model.ts'
 
 export const buildingCalculationMethod = 'home-layout-conditioned-cells-building-v1'
 export const foundationKeys = ['basement', 'crawlspace', 'slab', 'frame_floor', 'other'] as const
 export type FoundationKey = typeof foundationKeys[number]
 export type BuildingMeasurementKey = 'averageWallHeight' | 'houseLength' | 'houseWidth' | 'includesBasement' |
-  'orientation' | 'garageArea' | 'floorAboveGarageArea' | `foundation.${FoundationKey}`
+  'orientation' | 'garageArea' | 'floorAboveGarageArea' | 'cantileverArea' | `foundation.${FoundationKey}`
 export interface BuildingDerivedValue {
   value: number | boolean | string | null
   unit: 'ft' | 'sq_ft' | 'percent' | 'direction' | 'boolean'
@@ -74,6 +74,7 @@ export function extractBuildingMeasurements(project: Project, ceiling: MapMeasur
     orientation: measure('direction', 'Layout front-door direction; confirm the map setting, which defaults to S.'),
     garageArea: measure('sq_ft', 'No explicitly classified garage footprint.'),
     floorAboveGarageArea: measure('sq_ft', 'No verified adjacent garage/floor relationship; manual entry is available.'),
+    cantileverArea: measure('sq_ft', 'No cantilever or overhang area was identified in Home Layout; manual entry is available.'),
     'foundation.basement': measure('percent', 'Foundation classification or coverage is incomplete.'),
     'foundation.crawlspace': measure('percent', 'Foundation classification or coverage is incomplete.'),
     'foundation.slab': measure('percent', 'Foundation classification or coverage is incomplete.'),
@@ -165,6 +166,16 @@ export function extractBuildingMeasurements(project: Project, ceiling: MapMeasur
       note: valid ? 'Intersection with the unique immediately higher numbered level, using shared map coordinates. Verify split levels/elevations in the field.' :
         'Adjacent numbered levels are missing, duplicated, or ambiguous. No upper-floor area was invented.',
       objects: garageRelationships.flatMap(item => item.objects) }
+  }
+  const overhangs = calculateProjectDetailsReport(project).overhangs
+  if (overhangs.totalAreaFt2 > 0) {
+    values.cantileverArea = { value: overhangs.totalAreaFt2, unit: 'sq_ft',
+      status: data.some(item => item.ambiguous) ? 'review_required' : 'valid',
+      note: 'Total Home Layout overhang area: conditioned floor extending beyond the lower level or foundation and not over a labeled unconditioned space.',
+      objects: overhangs.areas.flatMap(area => {
+        const item = data.find(entry => entry.floor.id === area.floorId)
+        return item ? refs(item.floor, item.conditioned) : []
+      }) }
   }
   const foundation: BuildingMeasurements['foundation'] = { footprintArea: 0, classifiedArea: 0, conflictingArea: 0, unclassifiedArea: 0,
     areas: { basement: 0, crawlspace: 0, slab: 0, frame_floor: 0, other: 0 }, completeCoverage: false }

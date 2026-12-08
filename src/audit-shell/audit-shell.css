@@ -44,7 +44,7 @@
   display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden;
 }
 .audit-sidebar nav { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
-.audit-sidebar-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 4px; flex-shrink: 0; }
+.audit-sidebar-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 4px; flex-shrink: 0; }
 .audit-sidebar-toolbar .audit-nav-label { margin: 0; padding-left: 12px; }
 .audit-sidebar-toggle { display: inline-grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border: 1px solid #c9d8ed; border-radius: 9px; background: #fff; color: #24539c; cursor: pointer; }
 .audit-sidebar-toggle:hover { background: #eaf1fb; }

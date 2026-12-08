@@ -16,7 +16,7 @@ export function subsectionFor(module: AuditModule, path: string): string | undef
   const root = path.split('/')[1]
   switch (module) {
     case 'job': return jobFields.find(field => field.id === path)?.section ??
-      (root === 'property' ? 'property' : root === 'notes' ? 'notes' : root === 'auditMetadata' ? 'audit' : 'customer')
+      (root === 'property' ? 'property' : root === 'auditMetadata' ? 'audit' : 'customer')
     case 'building': return buildingFields.find(field => field.id === path)?.section ??
       (path.startsWith('/building/foundation') ? 'foundation' : 'general')
     case 'envelope': {
@@ -37,6 +37,8 @@ export function subsectionFor(module: AuditModule, path: string): string | undef
 }
 
 export function fieldTitle(path: string) {
+  const bound = [...jobFields, ...buildingFields].find(field => field.id === path)
+  if (bound) return bound.label
   const leaf = path.split('/').at(-1) ?? ''
   if (!/^[a-zA-Z]+(?:_[a-zA-Z]+)*$/.test(leaf)) return 'Assessment record'
   const text = leaf.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ')

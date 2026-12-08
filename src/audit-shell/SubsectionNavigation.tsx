@@ -23,26 +23,39 @@ export function SubsectionNavigation<Id extends string>({ items: sourceItems, se
 }) {
   const attachments = useContext(AttachmentContext)
   const register = attachments?.groups
-  useEffect(() => { register?.(sourceItems.filter(item => item.id !== 'notes'), sourceSelected) }, [register, sourceItems, sourceSelected])
+  useEffect(() => { register?.(sourceItems, sourceSelected) }, [register, sourceItems, sourceSelected])
   const items: readonly SubsectionTab<string>[] = attachments ? [
-    ...sourceItems.filter(item => item.id !== 'notes'),
+    ...sourceItems,
     ...(attachments.photos ? [{ id: 'photos', navLabel: 'Photos', icon: 'gallery' as const }] : []),
-    { id: 'notes', navLabel: 'Notes', icon: 'notebook' },
   ] : sourceItems
-  const supplemental = attachments?.selected ?? (attachments && sourceSelected === 'notes' ? 'notes' : null)
+  const supplemental = attachments?.selected ?? null
   const selected = supplemental ?? sourceSelected
   const onSelect = (id: string) => {
-    if (attachments && (id === 'notes' || id === 'photos')) attachments.select(id)
+    if (attachments && id === 'photos') attachments.select(id)
     else {
       attachments?.select(null)
       const item = sourceItems.find(option => option.id === id)
       if (item) selectSource(item.id)
     }
   }
-  const target = (id: string) => attachments && (id === 'notes' || id === 'photos') ? `${panelId}-${id}` : panelId
+  const target = (id: string) => attachments && id === 'photos' ? `${panelId}-${id}` : panelId
   const strip = useRef<HTMLDivElement>(null)
   const completion = useSubsectionCompletion()
   const [vertical, setVertical] = useState(false)
+  const [overflow, setOverflow] = useState({ start: false, end: false })
+  useEffect(() => {
+    const element = strip.current
+    if (!contextual || !element) return
+    const update = () => setOverflow({
+      start: element.scrollLeft > 4,
+      end: element.scrollLeft + element.clientWidth < element.scrollWidth - 4,
+    })
+    element.addEventListener('scroll', update, { passive: true })
+    const observer = new ResizeObserver(update)
+    observer.observe(element)
+    update()
+    return () => { element.removeEventListener('scroll', update); observer.disconnect() }
+  }, [contextual, items.length])
   useEffect(() => {
     if (!contextual || !strip.current) return
     const element = strip.current
@@ -88,6 +101,8 @@ export function SubsectionNavigation<Id extends string>({ items: sourceItems, se
         }}><Icon name={item.icon} /><span>{item.navLabel}</span>
           {contextual && <StatusMarker state={completion(item.id) ?? item.status ?? 'not_configured'} compact />}</button>)}
     </div>
+    {contextual && !vertical && overflow.start && <span className="audit-subsection-more" data-edge="start" aria-hidden="true"><Icon name="next" /></span>}
+    {contextual && !vertical && overflow.end && <span className="audit-subsection-more" data-edge="end" aria-hidden="true"><Icon name="next" /></span>}
   </nav>
     {contextual && items.length > 1 && <div className="audit-subsection-pager" role="group" aria-label={`${label}: previous and next`}>
       <button type="button" className="audit-button audit-button-secondary" disabled={index === 0}

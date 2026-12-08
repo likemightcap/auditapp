@@ -110,7 +110,7 @@ export function RecordEditor<T extends { id: string }>({ initial, title, save, r
     onCancel={event => { event.preventDefault(); if (!saving) close() }}>
     <form onSubmit={submit}>
       <header className="audit-attic-modal-header">
-        <ModalHeading id="diagnostic-editor-title" title={title} icon="testing" subtitle="Diagnostics & Safety" />
+        <ModalHeading id="diagnostic-editor-title" title={title} icon="testing" subtitle="Testing & Safety" />
         <button type="button" className="audit-attic-modal-close" aria-label="Close without saving" disabled={saving} onClick={close}><Icon name="close" /></button>
       </header>
       <div className="audit-attic-modal-body">

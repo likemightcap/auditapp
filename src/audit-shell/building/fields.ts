@@ -18,7 +18,7 @@ export type BuildingField = BoundField<BuildingSection> & { derivedKey?: Buildin
 const derivedFields: Record<string, BuildingMeasurementKey> = {
   '/building/averageWallHeight': 'averageWallHeight', '/building/houseLength': 'houseLength', '/building/houseWidth': 'houseWidth',
   '/building/includesBasement': 'includesBasement', '/building/orientation': 'orientation',
-  '/building/garageArea': 'garageArea', '/building/floorAboveGarageArea': 'floorAboveGarageArea',
+  '/building/garageArea': 'garageArea', '/building/floorAboveGarageArea': 'floorAboveGarageArea', '/building/cantileverArea': 'cantileverArea',
   '/building/foundation/basement': 'foundation.basement', '/building/foundation/crawlspace': 'foundation.crawlspace',
   '/building/foundation/slab': 'foundation.slab', '/building/foundation/frame_floor': 'foundation.frame_floor',
   '/building/foundation/other': 'foundation.other',
@@ -67,6 +67,8 @@ export const buildingFields: readonly BuildingField[] = [
     job => job.building.garageArea, (job, value) => { job.building.garageArea = value }), measurementUnit: 'sq_ft', unit: 'sq ft', measurementFormat: 'area' },
   { ...field('/building/floorAboveGarageArea', 'Conditioned floor area above garage', 'configuration', 'number', f.field(f.area),
     job => job.building.floorAboveGarageArea, (job, value) => { job.building.floorAboveGarageArea = value }), measurementUnit: 'sq_ft', unit: 'sq ft', measurementFormat: 'area' },
+  { ...field('/building/cantileverArea', 'Cantilever / overhang area', 'configuration', 'number', f.field(f.area),
+    job => job.building.cantileverArea, (job, value) => { job.building.cantileverArea = value }), measurementUnit: 'sq_ft', unit: 'sq ft', measurementFormat: 'area' },
   ...(['basement', 'crawlspace', 'slab', 'frame_floor', 'other'] as const).map((key, index): BuildingField => ({
     ...field(`/building/foundation/${key}`, ['Basement', 'Crawlspace', 'Slab', 'Frame floor / manufactured', 'Other'][index],
       'foundation', 'number', f.numberField,       job => job.building.foundation[key], (job, value) => { job.building.foundation[key] = value }), unit: '%', measurementFormat: 'percentage',
@@ -81,6 +83,10 @@ export const buildingFields: readonly BuildingField[] = [
     job => job.building.pool.heated, (job, value) => { job.building.pool.heated = value }),
   field('/building/pool/fuel', 'Pool heating fuel', 'systems', 'option', f.field(catalogSchema(c.fuels)),
     job => job.building.pool.fuel, (job, value) => { job.building.pool.fuel = value }, c.fuels),
+  field('/building/recessedLighting/present', 'Recessed lighting', 'systems', 'boolean', f.booleanField,
+    job => job.building.recessedLighting.present, (job, value) => { job.building.recessedLighting.present = value }),
+  { ...field('/building/recessedLighting/count', 'Total recessed lights', 'systems', 'number', f.numberField,
+    job => job.building.recessedLighting.count, (job, value) => { job.building.recessedLighting.count = value }), unit: 'lights' },
   field('/building/electricallyHeatedHotTub', 'Electrically heated hot tub', 'systems', 'boolean', f.booleanField,
     job => job.building.electricallyHeatedHotTub, (job, value) => { job.building.electricallyHeatedHotTub = value }),
   field('/building/solar/present', 'Existing solar PV', 'systems', 'boolean', f.booleanField,

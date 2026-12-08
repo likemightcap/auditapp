@@ -23,7 +23,7 @@ test('dashboard links round-trip opaque job identifiers without changing them', 
 
 test('all seven sections round-trip and preserve the workspace identifier', () => {
   assert.deepEqual(auditSections.map(({ title }) => title),
-    ['Job', 'Building', 'Envelope', 'HVAC + DHW', 'Diagnostics & Safety', 'Layout', 'Review Audit'])
+    ['Job', 'Building', 'Envelope', 'HVAC + DHW', 'Testing & Safety', 'Layout', 'Review Audit'])
   for (const { id, title } of auditSections) {
     const route = parseAuditRoute(workspaceHref('job/audit 1', id))
     assert.deepEqual(route, { page: 'section', jobId: 'job/audit 1', section: id })

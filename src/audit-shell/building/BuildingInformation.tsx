@@ -37,7 +37,9 @@ export function BuildingInformation({ session, snapshot, repository }: {
       map?.building.values.garageArea.status === 'valid' ||
       field.id === '/building/floorAboveGarageArea' && draft.building.floorAboveUnconditioned.state === 'unanswered' &&
       valueOf(draft.building.garagePresent) !== false &&
-      (draft.building.floorAboveGarageArea.state !== 'unanswered' || map?.building.values.floorAboveGarageArea.status === 'valid')))
+      (draft.building.floorAboveGarageArea.state !== 'unanswered' || map?.building.values.floorAboveGarageArea.status === 'valid') ||
+      field.id === '/building/cantileverArea' && draft.building.floorAboveUnconditioned.state === 'unanswered' &&
+      (draft.building.cantileverArea.state !== 'unanswered' || map?.building.values.cantileverArea.status === 'valid')))
   const household = section.id === 'general' ? jobFields.filter(field => sharedHouseholdIds.some(id => id === field.id)) : []
   const sourceCaptions = [...new Set([...fields, ...household].map(field => jobFieldPresentation(base, field, snapshot.ownership).caption).filter(Boolean))]
   const select = (id: BuildingSection) => {

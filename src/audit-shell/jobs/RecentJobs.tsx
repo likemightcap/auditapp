@@ -1,4 +1,6 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import type { PropertyPhotoRepository } from '../../repositories/AuditPhotos'
+import { JobThumbnail } from './PropertyPhoto'
 import type { AuditRepository } from '../../repositories/AuditRepository'
 import { Icon } from '../Icon'
 import { workspaceHref } from '../routes'
@@ -11,6 +13,15 @@ const modifiedDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', t
 export function RecentJobs({ repository }: { repository: AuditRepository }) {
   const read = useCallback(() => repository.list(), [repository])
   const { state, refresh } = useAuditRead(read)
+  const [thumbnails, setThumbnails] = useState<ReadonlyMap<string, Blob>>(new Map())
+  const jobs = state.status === 'ready' ? state.data : null
+  useEffect(() => {
+    if (!jobs || !('getPropertyPhotos' in repository)) return
+    let current = true
+    void (repository as AuditRepository & PropertyPhotoRepository).getPropertyPhotos(jobs.map(job => job.id)).then(
+      photos => { if (current) setThumbnails(new Map([...photos].map(([id, photo]) => [id, photo.image]))) }, () => {})
+    return () => { current = false }
+  }, [jobs, repository])
   return <section className="audit-jobs-page" aria-label="Local audit jobs">
     <div className="audit-jobs-toolbar"><p>Saved in this browser only. No cloud sync.</p>
       <button className="audit-button audit-button-secondary" type="button" onClick={refresh}
@@ -28,7 +39,8 @@ export function RecentJobs({ repository }: { repository: AuditRepository }) {
           <p className="audit-list-summary">{state.data.length} {state.data.length === 1 ? 'job' : 'jobs'} · Most recently modified first</p>
           <ul className="audit-job-list">{state.data.map((job) =>
             <li key={job.id}><a className="audit-job-row" href={workspaceHref(job.id)} aria-label={`Open job at ${jobAddress(job)}`}>
-              <div className="audit-job-identity"><span className="audit-section-emblem"><Icon name="home" /></span>
+              <div className="audit-job-identity"><span className={`audit-section-emblem${thumbnails.has(job.id) ? ' has-photo' : ''}`}>
+                  {thumbnails.has(job.id) ? <JobThumbnail image={thumbnails.get(job.id)} /> : <Icon name="home" />}</span>
                 <div><h2>{jobAddress(job)}</h2><p>{jobCustomer(job)}</p></div>
                 <span className="audit-job-status">{jobStatus(job)}</span></div>
               <dl className="audit-job-facts">

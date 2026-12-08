@@ -47,3 +47,10 @@
 .audit-shell[data-compact-height="true"] .audit-subsection-navigation.is-stacked button {
   padding: 4px 2px;
 }
+
+.audit-subsection-more { display: none; position: absolute; top: 0; bottom: 0; width: 34px; align-items: center; pointer-events: none; z-index: 1; color: #24539c; }
+.audit-subsection-more[data-edge="start"] { left: 0; justify-content: flex-start; padding-left: 3px; background: linear-gradient(90deg, #fff 35%, #fff0); border-radius: 12px 0 0 12px; }
+.audit-subsection-more[data-edge="end"] { right: 0; justify-content: flex-end; padding-right: 3px; background: linear-gradient(270deg, #fff 35%, #fff0); border-radius: 0 12px 12px 0; }
+.audit-subsection-more[hidden] { display: none !important; }
+.audit-subsection-more svg { width: 18px; height: 18px; }
+.audit-subsection-more[data-edge="start"] svg { transform: scaleX(-1); }

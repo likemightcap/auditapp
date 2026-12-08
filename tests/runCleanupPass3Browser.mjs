@@ -12,7 +12,7 @@ const repo = body => evaluate(`(async()=>{
 })()`)
 const shown = selector => wait(`Boolean(document.querySelector(${JSON.stringify(selector)}))`)
 const text = (selector, value) => wait(`document.querySelector(${JSON.stringify(selector)})?.textContent.includes(${JSON.stringify(value)})`)
-const titles = { job: 'Job', building: 'Building', envelope: 'Envelope', 'hvac-dhw': 'HVAC + DHW', testing: 'Diagnostics & Safety', layout: 'Layout' }
+const titles = { job: 'Job', building: 'Building', envelope: 'Envelope', 'hvac-dhw': 'HVAC + DHW', testing: 'Testing & Safety', layout: 'Layout' }
 const go = async section => {
   await evaluate(`location.hash='#/jobs/${id}/${section}'`)
   await wait(`document.querySelector('h1')?.textContent===${JSON.stringify(titles[section])}`)

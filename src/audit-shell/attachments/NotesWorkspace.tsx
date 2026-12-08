@@ -44,7 +44,7 @@ export function NotesWorkspace({ job, section, title, repository, prepare, onSav
   const [selected, setSelected] = useState<'notes' | 'photos' | null>(() => {
     try {
       const saved = localStorage.getItem(panelKey)
-      return saved === 'notes' || saved === 'photos' && photoRepository ? saved : null
+      return saved === 'photos' && photoRepository ? saved : null
     } catch { return null }
   })
   const select = (id: 'notes' | 'photos' | null) => {
