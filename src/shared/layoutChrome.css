@@ -1,0 +1,49 @@
+/* Layout tool chrome only (toolbar, header, buttons, modals); the map canvas and drawing rules are not touched. */
+html .left-toolbar { border-color: var(--ui-border); border-radius: var(--ui-radius); box-shadow: var(--ui-shadow); }
+html .main-stage { border-color: var(--ui-border); border-radius: var(--ui-radius); box-shadow: var(--ui-shadow); }
+html .stage-header { color: var(--ui-navy); border-bottom-color: var(--ui-border); }
+html .tool-group h3, html .details-panel h3, html .dev-controls h3 { color: var(--ui-navy); }
+
+html .tool-btn { border-color: var(--ui-border); border-radius: 12px; }
+html .tool-btn.active { background: var(--ui-primary); border-color: var(--ui-primary-border); }
+
+/* Primary actions */
+html .export-pdf-btn, html .create-layout-btn, html .modal-actions .okay {
+  background: var(--ui-primary); border: 1px solid var(--ui-primary-border); color: #fff; border-radius: 12px;
+  box-shadow: 0 3px 6px #0c4ca626, inset 0 1px 0 #ffffff30; }
+html .stepper button { background: var(--ui-primary); border-radius: 8px; box-shadow: 0 2px 5px #0c4ca626; }
+
+/* Secondary actions */
+html .save-load-btn, html .return-btn, html .modal-actions .cancel, html .header-actions button,
+html .header-orientation-btn, html .modal-panel-collapse-btn {
+  background: var(--ui-secondary); border: 1px solid var(--ui-secondary-border); color: var(--ui-secondary-text);
+  border-radius: 12px; box-shadow: 0 3px 6px #0c4ca618, inset 0 1px 0 #fff; }
+html .header-actions button.danger { color: var(--ui-danger); border-color: #f1d5da; background: #fff; }
+html .modal-actions .danger { border-radius: 12px; }
+
+/* Touch target sizes */
+html .save-load-btn, html .export-pdf-btn, html .header-actions button,
+html .modal-actions button, html .level-modal-actions button,
+html .modal-backdrop-docked .modal-actions button { min-height: var(--ui-control-height); }
+html .header-orientation-btn { width: var(--ui-control-height); height: var(--ui-control-height); }
+html .modal-panel-collapse-btn, html .modal-backdrop-docked .modal-panel-collapse-btn { width: 40px; height: 40px; }
+html .rectangle-modal h2, html .text-modal h2 { padding-right: 52px; }
+html .modal-backdrop-docked .modal-row select,
+html .modal-backdrop-docked .modal-row input:not([type="checkbox"]):not([type="radio"]),
+html .modal-backdrop-docked .modal-inline-button { min-height: var(--ui-control-height); font-size: 0.95rem; }
+html .stepper, html .modal-backdrop-docked .stepper { grid-template-columns: 44px minmax(0, 1fr) 18px 44px; }
+html .stepper button, html .modal-backdrop-docked .stepper button { min-height: 40px; }
+html .stepper input, html .modal-backdrop-docked .stepper input { min-height: 40px; }
+
+/* Modals and fields */
+html .rectangle-modal, html .text-modal { border-radius: var(--ui-radius); border-color: var(--ui-border); }
+html .modal-panel-docked { border-color: var(--ui-border); }
+html .rectangle-modal h2, html .text-modal h2 { color: var(--ui-navy); border-bottom-color: var(--ui-border); }
+html .modal-row label { color: var(--ui-muted); }
+html .modal-row select, html .modal-row input:not([type="checkbox"]):not([type="radio"]), html .modal-inline-button,
+html .stepper { border-color: var(--ui-border); border-radius: var(--ui-control-radius); }
+html .modal-row select, html .modal-row input:not([type="checkbox"]):not([type="radio"]), html .modal-inline-button { color: var(--ui-ink); }
+html .modal-row select:focus, html .modal-row input:not([type="checkbox"]):not([type="radio"]):focus, html .modal-inline-button:focus {
+  border-color: var(--ui-focus); box-shadow: 0 0 0 3px #1671d933; }
+html .modal-checkbox input { width: 22px; height: 22px; }
+html button:focus-visible, html .tool-btn:focus-visible { outline: 3px solid var(--ui-focus); outline-offset: 2px; }

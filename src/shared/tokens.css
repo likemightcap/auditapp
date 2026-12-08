@@ -1,0 +1,30 @@
+/* Single source for design values shared by the audit shell and the Layout tool. */
+:root {
+  --ui-ink: #101d43;
+  --ui-muted: #496184;
+  --ui-blue: #0751c3;
+  --ui-navy: #072856;
+  --ui-border: #ccdcf5;
+  --ui-panel: #f8fbff;
+  --ui-gold: #ffbd19;
+  --ui-success: #147d35;
+  --ui-danger: #b0232c;
+  --ui-radius: 18px;
+  --ui-control-radius: 10px;
+  --ui-control-height: 44px;
+  --ui-shadow: 0 4px 12px #174e9420, 0 1px 2px #174e9410;
+  --ui-space: 16px;
+  --ui-focus: #1671d9;
+  --ui-primary: linear-gradient(165deg, #1879e4 0%, #0753c6 45%, #00327f 100%);
+  --ui-primary-border: #0d62cf;
+  --ui-secondary: linear-gradient(#fff, #eaf3ff);
+  --ui-secondary-border: #c0d7fa;
+  --ui-secondary-text: #0645aa;
+}
+
+/* Layout tool aliases; html:root outranks index.css regardless of load order. */
+html:root {
+  --text-main: var(--ui-ink);
+  --text-dim: var(--ui-muted);
+  --bg-panel: var(--ui-panel);
+}
