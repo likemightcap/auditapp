@@ -176,6 +176,15 @@ export function decodeAuditRecord(value: unknown): AuditJob {
       input = { ...input, schemaVersion: 13, building: { cantileverArea: empty,
         recessedLighting: { present: empty, count: empty }, ...building } };
     }
+    if (input.schemaVersion === 13) {
+      const hvacSystems = input.hvacSystems;
+      if (!Array.isArray(hvacSystems)) throw new AuditDataError("$.hvacSystems", "Expected an array");
+      const empty = { state: "unanswered" };
+      // Existing equipment stays unzoned (with its saved load shares) until the auditor assigns a zone.
+      input = { ...input, schemaVersion: 14, hvacZones: [],
+        hvacSystems: hvacSystems.map((entry, index) => ({ hvacZoneId: empty, zoneHeatingSharePercent: empty,
+          zoneCoolingSharePercent: empty, ...record(entry, `$.hvacSystems[${index}]`) })) };
+    }
     if (input.schemaVersion !== AUDIT_SCHEMA_VERSION) {
       throw new AuditRepositoryError("unsupported_schema",
         `Unsupported audit record schema ${String(input.schemaVersion)}; original data has not been changed.`);

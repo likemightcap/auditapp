@@ -28,7 +28,7 @@ export function subsectionFor(module: AuditModule, path: string): string | undef
       if (['windows', 'doors', 'skylights'].includes(area)) return 'openings'
       return undefined
     }
-    case 'hvac': return root === 'distributionSystems' ? 'distribution' : path.includes('/cooling/') ? 'cooling' : 'heating'
+    case 'hvac': return 'zones'
     case 'dhw': return 'water'
     case 'testing': return /^\/testing\/(airLeakage|blowerTests|pressures)(\/|$)/.test(path) ? 'blower' :
       /^\/testing\/(caz\w*|livingSpaceCo|combustionTests|screening|combustionAppliances|zoneAssessments)(\/|$)/.test(path) ? 'caz' :

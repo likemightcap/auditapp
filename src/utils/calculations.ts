@@ -337,7 +337,7 @@ function bumpOutPolygonPoints(
   ];
 }
 
-function bumpOutWorldPolygon(entity: MapEntity): Array<{ x: number; y: number }> {
+export function bumpOutWorldPolygon(entity: MapEntity): Array<{ x: number; y: number }> {
   const hostEdge = (entity.metadata.hostEdge as RectEdge | undefined) ?? "top";
   const flats = getBumpOutFlats(entity);
   const width = Math.max(1, entity.width);

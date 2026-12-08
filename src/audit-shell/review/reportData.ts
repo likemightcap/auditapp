@@ -12,7 +12,7 @@ export const reportCoverage = [
   ['Property & audit overview', ['customer', 'property', 'auditMetadata', 'program', 'billAccess', 'concerns', 'utilityScope', 'utilities', 'unresolvedObservations']],
   ['Building & household', ['building', 'household']],
   ['Building envelope', ['envelope']],
-  ['HVAC & domestic hot water', ['equipmentScope', 'loadGroups', 'hvacSystems', 'distributionSystems', 'waterHeaters', 'thermostatScope', 'thermostats', 'improvements']],
+  ['HVAC & domestic hot water', ['equipmentScope', 'loadGroups', 'hvacZones', 'hvacSystems', 'distributionSystems', 'waterHeaters', 'thermostatScope', 'thermostats', 'improvements']],
   ['Diagnostics & safety', ['testing']],
   ['Notes', ['notes', 'contextualNotes']],
 ] as const satisfies readonly (readonly [string, readonly (keyof AuditJob)[]])[]
@@ -31,12 +31,14 @@ const labels: Record<string, string> = {
   gasUtilityOther: 'Other gas utility', electricUtilityOther: 'Other electric utility', notes: 'Notes',
   equipmentScope: 'Equipment assessment scope', hvac: 'HVAC', waterHeatersScope: 'Water heater scope',
   heatingLoadPercent: 'Heating load share', coolingLoadPercent: 'Cooling load share',
+  hvacZones: 'HVAC zones', hvacZone: 'HVAC zone', zoneHeatingSharePercent: 'Share of zone heating load',
+  zoneCoolingSharePercent: 'Share of zone cooling load',
 }
 const singular: Record<string, string> = {
   owners: 'Homeowner', contacts: 'Contact', ceilings: 'Ceiling assembly', attics: 'Attic', entrances: 'Attic entrance',
   windows: 'Window system', skylights: 'Skylight system', doors: 'Door system', walls: 'Wall assembly', floors: 'Floor assembly',
   foundations: 'Foundation assessment', insulation: 'Insulation layer', hvacSystems: 'HVAC system',
-  waterHeaters: 'Water heater', distributionSystems: 'Distribution system', loadGroups: 'Load group',
+  waterHeaters: 'Water heater', distributionSystems: 'Distribution system', loadGroups: 'Load group', hvacZones: 'Zone',
   blowerTests: 'Blower door test', ductTests: 'Duct leakage test', pressures: 'Pressure observation',
   combustionTests: 'Combustion test', caz: 'Combustion appliance zone', safety: 'Safety observation',
   safetyReviews: 'Safety category', zoneAssessments: 'Zone assessment', ventilation: 'Ventilation system',
@@ -186,6 +188,10 @@ export function normalizeReport(saved: AuditJob, map: MapMeasurements | null = n
           childPath === '/program/otherDescription' && valueOf(job.program.code) !== 'other' ||
           childPath === '/billAccess/gasUtilityOther' && valueOf(job.billAccess.gasUtility) !== 'other' ||
           childPath === '/billAccess/electricUtilityOther' && valueOf(job.billAccess.electricUtility) !== 'other') continue
+      if (parent === 'hvacZones' && key === 'spaces' && Array.isArray(child)) {
+        if (child.length) out.lines.push({ label: 'Assigned Home Layout spaces', text: String(child.length), path: childPath })
+        continue
+      }
       if (Array.isArray(child) && child.every(isObject)) {
         child.forEach((entry, index) => {
           const entryKey = typeof entry.id === 'string' ? encodeURIComponent(entry.id) : String(index)
@@ -212,7 +218,7 @@ export function normalizeReport(saved: AuditJob, map: MapMeasurements | null = n
         if (hasContent(nested)) out.children.push(nested)
         continue
       }
-      const refKey = ['zoneId', 'equipmentId', 'loadGroupId', 'boilerId', 'concernId', 'targetEntityId', 'distributionId'].includes(key)
+      const refKey = ['zoneId', 'hvacZoneId', 'equipmentId', 'loadGroupId', 'boilerId', 'concernId', 'targetEntityId', 'distributionId'].includes(key)
       const refList = ['distributionIds', 'hvacSystemIds', 'equipmentIds'].includes(key)
       const text = refKey && textValue(child) ? references.get(textValue(child)) ?? 'Related record unavailable' : refList && Array.isArray(child)
         ? child.map(id => typeof id === 'string' ? references.get(id) ?? 'Related record unavailable' : '').filter(Boolean).join(', ')

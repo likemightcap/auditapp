@@ -15,6 +15,7 @@ import type { FloorData, FloorPreset, Project } from "./types";
 import type { LayoutSession } from "./layout/LayoutSession";
 import { useLayoutActivity } from "./layout/useLayoutActivity";
 import { LayoutSaveStatus } from "./layout/LayoutSaveStatus";
+import { HvacZoneLayer } from "./hvac-zones/ZoneLayer";
 
 const SIDEBAR_BASE_WIDTH = 280;
 const SIDEBAR_COLLAPSED_BASE_WIDTH = 84;
@@ -410,6 +411,7 @@ function EditorShell() {
         </header>
 
         <Workspace resetNavigationSignal={canvasResetSignal} />
+        {integration && <HvacZoneLayer />}
         {!hasLayout && (
           <div className="layout-lock-overlay">
             <button type="button" className="create-layout-btn" onClick={openCreateLevelModal}>

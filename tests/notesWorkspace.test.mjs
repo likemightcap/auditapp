@@ -21,11 +21,11 @@ test('legacy Job and record notes stay authoritative; general and floor notes ar
   const legacy = { ...job, schemaVersion: 10 }
   delete legacy.contextualNotes
   const saved = await repository.create(decodeAuditRecord(legacy))
-  const groups = ['heating', 'cooling', 'distribution'].map(id => ({ id, navLabel: id }))
+  const groups = ['zones', 'water'].map(id => ({ id, navLabel: id }))
   const hvac = noteBindings(saved, 'hvac-dhw', groups)
   assert.equal(hvac.filter(item => item.recordId === equipment.id).length, 1)
   const bound = hvac.find(item => item.recordId === duct.id)
-  assert.equal(bound.subsection, 'distribution')
+  assert.equal(bound.subsection, 'zones')
   applyNoteEdits(saved, 'hvac-dhw', groups, [{ key: bound.key, original: bound.read, text: 'Edited from Notes' }], () => true)
   const floor = { id: 'floor:level', floorId: 'level', navLabel: 'Attic' }
   applyNoteEdits(saved, 'layout', [floor], [{ key: 'general:floor:level', original: { state: 'unanswered' }, text: 'Floor note' }], () => true)

@@ -1,4 +1,3 @@
-.audit-mechanical .audit-subsection-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .audit-mechanical-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .audit-mechanical-heading h2 { margin: 0; }
 .audit-mechanical-overview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px;
@@ -20,4 +19,93 @@
 @media (max-width: 600px) {
   .audit-mechanical .audit-subsection-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .audit-mechanical-location { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* HVAC Zones: numbered zone cards shared with Home Layout zone colors. */
+.audit-mechanical .audit-subsection-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.audit-zone-overview { gap: 6px 14px; }
+.audit-zone-overview [data-status] { padding: 3px 9px; border-radius: 999px; background: #e6eefb; color: #20385e; font-weight: 600; font-size: 13px; }
+.audit-zone-overview [data-status="complete"] { background: #e3f4ea; color: #1d6b3c; }
+.audit-zone-overview [data-status="over"] { background: #fde8e8; color: #a3261f; }
+.audit-zone-overview-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.audit-zone-overview-actions .audit-button svg, .audit-zone-actions .audit-button svg { width: 18px; height: 18px; }
+.audit-zone-issues { flex-basis: 100%; display: grid; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
+.audit-zone-issues li { display: flex; align-items: flex-start; gap: 6px; color: #7a4b00; font-size: 13px; }
+.audit-zone-issues li[data-severity="error"] { color: #a3261f; }
+.audit-zone-issues svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+.audit-zone-list { display: grid; gap: 10px; }
+.audit-zone-card { --zone-color: #7d8fa9; border: 1px solid #c9d8ed; border-left: 6px solid var(--zone-color);
+  border-radius: 12px; background: #fff; box-shadow: 0 2px 8px rgba(28, 56, 100, 0.06); overflow: hidden; }
+.audit-zone-card[data-dashed="true"] { border-left-style: dashed; }
+.audit-zone-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px;
+  width: 100%; min-height: 64px; padding: 10px 14px; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; }
+button.audit-zone-header { cursor: pointer; }
+button.audit-zone-header:hover { background: #f5f8fd; }
+.audit-zone-chevron { display: grid; place-items: center; width: 28px; height: 28px; color: #4a6285; transition: transform 140ms ease; }
+.audit-zone-chevron svg { width: 20px; height: 20px; }
+[aria-expanded="true"] > .audit-zone-chevron { transform: rotate(90deg); }
+.audit-zone-swatch { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px;
+  background: var(--zone-color, #7d8fa9); color: #fff; font-weight: 800; font-size: 16px; }
+.audit-zone-swatch[data-dashed="true"] { outline: 2px dashed #fff; outline-offset: -5px; }
+.audit-zone-heading { display: grid; gap: 2px; min-width: 0; }
+.audit-zone-heading strong { font-size: 16px; color: #142a4c; }
+.audit-zone-heading span { color: #526986; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audit-zone-equipment { color: #20385e !important; }
+.audit-zone-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.audit-zone-chips > span { padding: 3px 8px; border-radius: 999px; background: #eef3fb; color: #20385e; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.audit-zone-chips > span[data-mode="heating"] { background: #fff0e6; color: #8a3a06; }
+.audit-zone-chips > span[data-mode="cooling"] { background: #e7f1fd; color: #1c4f8f; }
+.audit-zone-flag { display: inline-flex; align-items: center; gap: 3px; background: #fff4d6 !important; color: #7a4b00 !important; }
+.audit-zone-flag svg { width: 14px; height: 14px; }
+.audit-zone-body { display: grid; gap: 10px; padding: 4px 14px 14px; border-top: 1px solid #e1e9f4; }
+.audit-zone-section { display: grid; gap: 8px; padding-top: 8px; }
+.audit-zone-section h4 { margin: 0; color: #20385e; font-size: 14px; text-transform: uppercase; letter-spacing: 0.03em; }
+.audit-zone-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 14px; margin: 0; }
+.audit-zone-details div { display: grid; gap: 1px; }
+.audit-zone-details dt { color: #526986; font-size: 12px; }
+.audit-zone-details dd { margin: 0; color: #142a4c; font-weight: 600; font-size: 14px; }
+.audit-zone-spaces { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: #33496b; }
+.audit-zone-spaces strong { color: #142a4c; margin-right: 4px; }
+.audit-zone-actions, .audit-zone-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.audit-zone-add { padding-top: 6px; border-top: 1px dashed #d5dfed; }
+.audit-zone-system { border: 1px solid #d5dfed; border-radius: 10px; background: #fbfdff; }
+.audit-zone-system-toggle { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px;
+  width: 100%; min-height: 56px; padding: 8px 12px; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.audit-zone-system-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #e5efff; color: #2457a5; }
+.audit-zone-system-icon svg { width: 22px; height: 22px; }
+.audit-zone-system-text { display: grid; gap: 2px; min-width: 0; }
+.audit-zone-system-text strong { font-size: 14px; }
+.audit-zone-system-text span { font-size: 13px; color: #526986; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audit-zone-system-body { display: grid; gap: 10px; padding: 4px 12px 12px; border-top: 1px solid #e1e9f4; }
+.audit-zone-distribution-list { display: grid; gap: 6px; padding-left: 12px; border-left: 3px solid #d5dfed; }
+.audit-zone-distribution-list h5 { margin: 0; font-size: 12px; color: #526986; text-transform: uppercase; letter-spacing: 0.03em; }
+.audit-zone-distribution { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; width: 100%;
+  min-height: 48px; padding: 8px 12px; border: 1px solid #d5dfed; border-radius: 9px; background: #fff; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.audit-zone-distribution:hover { background: #f5f8fd; }
+.audit-zone-distribution > svg { width: 20px; height: 20px; color: #2457a5; }
+.audit-zone-distribution > span { display: grid; gap: 2px; min-width: 0; }
+.audit-zone-distribution > span span { font-size: 13px; color: #526986; }
+.audit-zone-share { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #33496b; }
+.audit-zone-share select { min-height: 44px; max-width: 260px; }
+.audit-zone-unassigned { --zone-color: #9aa8bd; }
+.audit-zone-unzoned { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.audit-zone-empty { padding: 16px; border: 1px dashed #b8c9e2; border-radius: 12px; background: #f8fbff; color: #33496b; }
+.audit-zone-empty p { margin: 0; }
+.audit-zone-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 10px; background: #f3f7fd; }
+.audit-zone-picker > span { margin-right: 4px; color: #33496b; font-weight: 700; font-size: 14px; }
+.audit-zone-picker button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 12px;
+  border: 1px solid #bfd0e8; border-radius: 999px; background: #fff; color: #20385e; font: inherit; font-weight: 600; cursor: pointer; }
+.audit-zone-picker button[aria-pressed="true"] { border-color: var(--zone-color, #29569f); box-shadow: inset 0 0 0 2px var(--zone-color, #29569f); background: #fff; }
+.audit-zone-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--zone-color, #9aa8bd); }
+.audit-mechanical-load { display: grid; gap: 4px; }
+.audit-mechanical-load p { margin: 0; }
+.audit-mechanical-load small { color: #526986; }
+@media (max-width: 600px) {
+  .audit-mechanical .audit-subsection-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .audit-zone-header { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .audit-zone-header .audit-zone-chips { grid-column: 2 / -1; justify-content: flex-start; }
+  .audit-zone-system-toggle { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .audit-zone-system-toggle .audit-zone-chips { grid-column: 2 / -1; justify-content: flex-start; }
+  .audit-zone-unzoned { grid-template-columns: minmax(0, 1fr); }
+  .audit-zone-overview-actions { margin-left: 0; }
 }

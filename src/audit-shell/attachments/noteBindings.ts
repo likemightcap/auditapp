@@ -59,14 +59,20 @@ export function noteBindings(job: AuditJob, section: AttachmentSection, groups: 
       `/envelope/foundations/${encodeURIComponent(parent.id)}/assemblies`, `Foundation ${index + 1} assembly`, parent.assemblies))
   }
   if (section === 'hvac-dhw') {
+    // General notes saved under the former Heating, Cooling and Distribution subsections stay editable in Zones.
+    for (const [id, label] of [['heating', 'Heating'], ['cooling', 'Cooling'], ['distribution', 'Distribution']] as const) {
+      const legacy = job.contextualNotes.find(note => note.section === section && note.subsection === id && note.floorId === null)
+      if (legacy) field(`general:${id}`, 'zones', `Earlier ${label} notes`, legacy.text, value => { legacy.text = value })
+    }
+    job.hvacZones.forEach((record, index) => field(`/hvacZones/${encodeURIComponent(record.id)}/notes`, 'zones',
+      `Zone ${index + 1} - Zone notes`, record.notes, value => { record.notes = value }, record.id))
     job.hvacSystems.forEach((record, index) => {
       const name = `${catalogs.equipmentTypes.find(option => option.code === valueOf(record.type))?.label ?? 'Equipment'} ${index + 1}`
       const path = `/hvacSystems/${encodeURIComponent(record.id)}`
-      const category = valueOf(record.category)
-      field(`${path}/notes`, category === 'cooling_only' ? 'cooling' : 'heating', `${name} - Equipment notes`,
+      field(`${path}/notes`, 'zones', `${name} - Equipment notes`,
         record.notes, value => { record.notes = value }, record.id)
     })
-    records('distribution', '/distributionSystems', 'Distribution system', job.distributionSystems, item => valueOf(item.name))
+    records('zones', '/distributionSystems', 'Distribution system', job.distributionSystems, item => valueOf(item.name))
     records('water', '/waterHeaters', 'Water heater', job.waterHeaters, item => valueOf(item.identity.model))
   }
   if (section === 'testing') {

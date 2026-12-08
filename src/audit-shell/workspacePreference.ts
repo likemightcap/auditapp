@@ -5,7 +5,7 @@ export const workspaceSubsections = {
   job: ['customer', 'property', 'audit', 'program', 'bills', 'household', 'concerns'],
   building: ['general', 'configuration', 'foundation', 'systems'],
   envelope: ['attics', 'walls', 'openings', 'floors', 'foundations'],
-  'hvac-dhw': ['heating', 'cooling', 'distribution', 'water'],
+  'hvac-dhw': ['zones', 'water'],
   testing: ['safety', 'blower', 'caz', 'duct', 'ventilation'],
 } as const
 export type SubsectionModule = keyof typeof workspaceSubsections
@@ -26,6 +26,11 @@ export function readWorkspacePreference(storage: Pick<Storage, 'getItem'>, jobId
   for (const module of Object.keys(workspaceSubsections) as SubsectionModule[]) {
     const subsection: unknown = Reflect.get(value.subsections, module)
     if (subsection === undefined || module === 'job' && subsection === 'notes') continue
+    // Heating, Cooling and Distribution were consolidated into Zones.
+    if (module === 'hvac-dhw' && ['heating', 'cooling', 'distribution'].includes(String(subsection))) {
+      subsections[module] = 'zones'
+      continue
+    }
     if (typeof subsection !== 'string' || !workspaceSubsections[module].some(id => id === subsection)) {
       throw new Error(`Invalid saved ${module} subsection.`)
     }

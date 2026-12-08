@@ -2,7 +2,7 @@ import * as s from "./schema.ts";
 import * as f from "./fields.ts";
 import { catalogs as c, catalogSchema, ductLeakageAssumptions, electricUtilities, gasUtilities, utilityProviderSchema } from "../options/catalogs.ts";
 
-export const AUDIT_SCHEMA_VERSION = 13;
+export const AUDIT_SCHEMA_VERSION = 14;
 export const attachmentSections = ['job', 'building', 'envelope', 'hvac-dhw', 'testing', 'layout'] as const;
 export type AttachmentSection = typeof attachmentSections[number];
 const t = f.textField;
@@ -81,8 +81,18 @@ export const foundationSchema = s.object({
 export const loadGroupSchema = s.object({
   ...entity, name: t, heatingSystemsComplete: b, coolingSystemsComplete: b,
 });
+// One numbered HVAC zone shared by the HVAC section and Home Layout. The zone number is its
+// position in `hvacZones`; spaces reference conditioned Home Layout rectangles without copying geometry.
+export const hvacZoneSchema = s.object({
+  ...entity,
+  spaces: s.array(s.object({ floorId: s.identifier, objectId: s.identifier })),
+  // Manual allocations of the whole-home load; unanswered means the Home Layout estimate applies.
+  heatingLoadPercent: n, coolingLoadPercent: n, ...notes,
+});
 export const hvacSchema = s.object({
-  ...entity, name: t, zone: t, location: option(c.locations), category: option(c.equipmentCategories),
+  ...entity, name: t, zone: t, hvacZoneId: idReference,
+  // Share of the zone's load, needed only when several systems serve the same zone and mode.
+  zoneHeatingSharePercent: n, zoneCoolingSharePercent: n, location: option(c.locations), category: option(c.equipmentCategories),
   equipmentLocation: option(c.mechanicalLocations), identity: equipmentIdentity,
   condition: option(c.equipmentConditions),
   marker: s.nullable(s.object({ layoutId: s.identifier, floorId: s.identifier,
@@ -322,7 +332,7 @@ export const auditJobSchema = s.object({
     doors: s.array(doorSchema), floors: s.array(floorSchema), foundations: s.array(foundationSchema),
   }),
   equipmentScope: s.object({ hvac: b, waterHeaters: b }),
-  loadGroups: s.array(loadGroupSchema), hvacSystems: s.array(hvacSchema),
+  loadGroups: s.array(loadGroupSchema), hvacZones: s.array(hvacZoneSchema), hvacSystems: s.array(hvacSchema),
   distributionSystems: s.array(distributionSchema), waterHeaters: s.array(waterHeaterSchema),
   improvements: s.array(improvementSchema),
   testing: s.object({
@@ -381,6 +391,7 @@ export type AuditJob = s.Infer<typeof auditJobSchema>;
 export type HvacSystem = s.Infer<typeof hvacSchema>;
 export type WaterHeater = s.Infer<typeof waterHeaterSchema>;
 export type DistributionSystem = s.Infer<typeof distributionSchema>;
+export type HvacZone = s.Infer<typeof hvacZoneSchema>;
 
 export function createAuditJob(): AuditJob {
   const job = auditJobSchema.create();
@@ -409,6 +420,19 @@ export function parseAuditJob(value: unknown): AuditJob {
   for (const system of job.hvacSystems) {
     for (const id of system.distributionIds) {
       if (!distributions.has(id)) throw new s.AuditDataError("$.hvacSystems.distributionIds", "Missing distribution system");
+    }
+  }
+  const zones = new Set(job.hvacZones.map(item => item.id));
+  for (const system of job.hvacSystems) {
+    const zone = f.valueOf(system.hvacZoneId);
+    if (zone && !zones.has(zone)) throw new s.AuditDataError("$.hvacSystems.hvacZoneId", "Missing HVAC zone");
+  }
+  const spaces = new Set<string>();
+  for (const zone of job.hvacZones) {
+    for (const space of zone.spaces) {
+      const key = `${space.floorId}/${space.objectId}`;
+      if (spaces.has(key)) throw new s.AuditDataError("$.hvacZones.spaces", "A Home Layout space belongs to only one HVAC zone");
+      spaces.add(key);
     }
   }
   const hvacIds = new Set(job.hvacSystems.map(item => item.id));

@@ -33,6 +33,15 @@ Run all map and audit tests with `npm test`, and the audit-only strict TypeScrip
 checks with `npm run test:audit:types`. IndexedDB tests use a development-only
 `fake-indexeddb` dependency and share contract cases with native browser tests.
 
+## HVAC zones (Phase 11)
+
+HVAC & DHW organizes heating, cooling and distribution into automatically numbered
+**Zones** shared with Home Layout. In a job's layout, the yellow **ZONES** button opens
+zone mode to assign conditioned spaces; zones created in either place appear in the
+other. Zone loads are estimated from mapped conditioned area and can be overridden.
+See [Phase 11 HVAC zones](./docs/phase-11-hvac-zones.md) for the data model, workflows,
+load allocation, Snugg Pro relationship and the approved map seams.
+
 ## Audit application preview (Phase 9)
 
 The fifth workflow step, [Diagnostics & Safety](./docs/phase-9-diagnostics.md),

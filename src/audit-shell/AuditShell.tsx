@@ -65,7 +65,7 @@ const sectionTopics: Record<SectionId, readonly string[]> = {
   job: ['Customer & property', 'Visit details', 'Job notes'],
   building: ['Home characteristics', 'Occupancy', 'Utility context'],
   envelope: ['Attics & Ceilings', 'Walls', 'Windows & Doors', 'Floors', 'Foundations'],
-  'hvac-dhw': ['Heating & cooling', 'Distribution', 'Domestic hot water'],
+  'hvac-dhw': ['HVAC zones', 'Heating, cooling & distribution', 'Domestic hot water'],
   testing: ['Health & Safety', 'Blower Door', 'Combustion & CAZ', 'Duct Testing', 'Ventilation'],
   layout: ['Saved Home Layout'],
   review: ['Section overview', 'Unresolved observations', 'Review notes'],
@@ -354,7 +354,8 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
       editingJob && session ? <JobInformation key={session.id} session={session} snapshot={snapshot} /> :
       editingBuilding && session ? <BuildingInformation key={session.id} session={session} snapshot={snapshot} repository={repository} /> :
       editingEnvelope && attic.session && attic.snapshot ? <EnvelopeInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
-      editingMechanical && attic.session && attic.snapshot ? <MechanicalInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
+      editingMechanical && attic.session && attic.snapshot ? <MechanicalInformation key={jobId} session={attic.session} snapshot={attic.snapshot}
+        onOpenLayout={() => { void openLayout() }} /> :
       editingDiagnostics && attic.session && attic.snapshot ? <DiagnosticsInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
       editingMeasuredWorkspace ? <section role="alert">Editing requires an audit repository with measurement support. No changes were saved.</section> :
       <RouteContent recordsVersion={createdVersion} route={route} repository={repository} jobState={jobState} onRetry={refreshJob}

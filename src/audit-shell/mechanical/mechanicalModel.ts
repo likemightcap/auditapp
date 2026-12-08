@@ -2,6 +2,7 @@ import { answered, valueOf, type Field, type Measurement } from '../../domain/au
 import { distributionSchema, hvacSchema, waterHeaterSchema, type AuditJob, type HvacSystem, type WaterHeater } from '../../domain/audit/model.ts'
 import { catalogs } from '../../domain/options/catalogs.ts'
 import type { LayoutDocument } from '../../layout/layoutDocument.ts'
+import { validateZones } from '../../domain/hvac/zones.ts'
 
 export type Mode = 'heating' | 'cooling' | 'distribution' | 'water'
 export const heatingTypes = catalogs.equipmentTypes.filter(item => [
@@ -64,8 +65,10 @@ export const newWaterHeater = () => waterHeaterSchema.create()
 export const exact = (value: number, unit: string): Field<Measurement> =>
   answered({ kind: 'exact', value, unit })
 export const tonsToBtu = (tons: number) => tons * 12000
+// Legacy equipment-level allocation; zoned equipment is allocated through its zone instead.
 export function totalLoad(systems: HvacSystem[], mode: 'heating' | 'cooling') {
-  return systems.filter(item => valueOf(item.category) !== (mode === 'heating' ? 'cooling_only' : 'heating_only'))
+  return systems.filter(item => !valueOf(item.hvacZoneId) &&
+    valueOf(item.category) !== (mode === 'heating' ? 'cooling_only' : 'heating_only'))
     .reduce((sum, item) => sum + (valueOf(mode === 'heating' ? item.heatingLoadPercent : item.coolingLoadPercent) ?? 0), 0)
 }
 export function validateMechanical(job: AuditJob) {
@@ -90,6 +93,7 @@ export function validateMechanical(job: AuditJob) {
   }
   if (totalLoad(job.hvacSystems, 'heating') > 100 || totalLoad(job.hvacSystems, 'cooling') > 100)
     throw new Error('Equipment load allocation exceeds 100%.')
+  validateZones(job)
   for (const distribution of job.distributionSystems) {
     for (const locations of [distribution.locations, distribution.supplyLocations, distribution.returnLocations]) {
       if (locations.reduce((sum, item) => sum + (valueOf(item.percent) ?? 0), 0) > 100)

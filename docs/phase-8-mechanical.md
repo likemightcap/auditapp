@@ -1,5 +1,9 @@
 # Phase 8: Heating, Cooling, Distribution and Water Heating
 
+> Phase 11 replaced the Heating, Cooling and Distribution tabs with numbered HVAC
+> Zones; equipment records and fields below are unchanged. See
+> [Phase 11 HVAC zones](./phase-11-hvac-zones.md).
+
 The mechanical workspace has four stationary icon tabs with compact overviews and
 revision-safe modal editing. Equipment is not created from a map marker. All
 observations remain in the job's canonical IndexedDB record; modal saves use the

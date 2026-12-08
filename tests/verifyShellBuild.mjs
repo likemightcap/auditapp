@@ -13,11 +13,12 @@ const approvedMapSeams = new Set([
   'src/components/Workspace.tsx', 'src/components/LeftToolbar.tsx', 'src/components/LevelModal.tsx',
 ])
 const phase5Checkpoint = '56005a47336d80fe592f673e6ed1b15842458e51'
-// Pin the complete bytes of the two explicitly approved Phase 9B export seams;
-// neither file is exempted from subsequent protected-map checks.
+// Pin the complete bytes of explicitly approved seams: the two Phase 9B export seams and the
+// Phase 11 HVAC zone layer mount in App.tsx. None is exempted from subsequent protected-map checks.
 const approvedExportSources = {
   'src/main.tsx': '5bb343fb5549087781d645bb3ee8b8b3e8e4f0d4acbed9054a6ca8d1634e9e8b',
   'src/components/LeftToolbar.tsx': '4fb15a88638b10f567bf6ebecdbfc50ba65fe36be6fb89f660d060a37ec0fc11',
+  'src/App.tsx': '26777078c39c817b5730e2c9bd652229cdfcd0f630f7b6f81af0e66776ec6932',
 }
 const approvedMeasurements = new Set(['src/measurements/model.ts', 'src/measurements/MapDataAdapter.ts', 'src/measurements/MeasurementBridge.ts'])
 const frozenIntegration = execFileSync('git', ['ls-tree', '-r', '--name-only', phase5Checkpoint, '--', 'src/layout', 'src/measurements'],
@@ -50,8 +51,10 @@ for (const file of protectedFiles) {
   const original = execFileSync('git', ['show', `${baseline}:${file}`])
   // These deployment files have explicit contracts below; map code, styles and assets stay pinned.
   if (['index.html', 'public/sw.js', 'public/manifest.webmanifest'].includes(file)) continue
+  // Only the conditioned-cell and bump-out outline helpers are exported for zone geometry; their logic is unchanged.
   const expected = file === 'src/utils/calculations.ts'
-    ? Buffer.from(original.toString().replace('function conditionedRectangleCells(', 'export function conditionedRectangleCells(')) : original
+    ? Buffer.from(original.toString().replace('function conditionedRectangleCells(', 'export function conditionedRectangleCells(')
+      .replace('\nfunction bumpOutWorldPolygon(', '\nexport function bumpOutWorldPolygon(')) : original
   assert.deepEqual(await readFile(new URL(`../${file}`, import.meta.url)), expected,
     `Protected source changed outside approved integration seams: ${file}`)
 }
