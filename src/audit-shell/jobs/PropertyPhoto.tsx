@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { photoAccept, validatePhotoFiles, type PropertyPhotoRepository } from '../../repositories/AuditPhotos'
+import { validatePhotoFiles, type PropertyPhotoRepository } from '../../repositories/AuditPhotos'
 import { Icon } from '../Icon'
 import { useEditingDialog } from '../useEditingDialog'
 
@@ -58,21 +58,35 @@ export function PropertyPhoto({ jobId, repository }: { jobId: string; repository
     return () => { current = false }
   }, [jobId, repository])
   const choose = async (input: HTMLInputElement, method: 'camera-picker' | 'file-picker') => {
-    const file = input.files?.[0]
-    input.value = ''
-    if (!file || !repository) return
+    const picked = input.files?.[0]
+    if (!picked || !repository) { input.value = ''; return }
     setBusy(true)
     setError('')
     try {
-      validatePhotoFiles([file])
-      const bitmap = await createImageBitmap(file).catch(() => { throw new Error(`${file.name}: the image is unreadable on this device.`) })
+      // iOS photo-library files are materialized lazily, so read the bytes before resetting the input.
+      const bytes = await picked.arrayBuffer()
+      input.value = ''
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: picked.type })).catch(() => {
+        throw new Error('This image could not be read on this device. Try a JPEG or PNG photo.')
+      })
+      // Re-encoding normalizes HEIC and orientation and keeps the stored photo small.
+      const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+      canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
       bitmap.close()
+      const jpeg = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.88))
+      if (!jpeg) throw new Error('This image could not be converted. Try a different photo.')
+      const file = new File([jpeg], `${picked.name.replace(/\.[^.]*$/, '') || 'property'}.jpg`, { type: 'image/jpeg' })
+      validatePhotoFiles([file])
       await repository.setPropertyPhoto(jobId, file, method)
       const stored = (await repository.getPropertyPhotos([jobId])).get(jobId)
       if (!stored) throw new Error('The photo was saved but could not be read back from this browser\'s storage.')
       setImage(stored.image)
       setOpen(false)
     } catch (cause) {
+      input.value = ''
       console.error('Property photo could not be saved.', cause)
       setError(cause instanceof Error ? cause.message : 'The property photo could not be saved.')
     } finally { setBusy(false) }
@@ -86,9 +100,9 @@ export function PropertyPhoto({ jobId, repository }: { jobId: string; repository
       {url ? <img src={url} alt="Property" /> : <><Icon name="home" /><span>Add property photo</span></>}
       {url && <span className="audit-property-image-edit"><Icon name="camera" /></span>}
     </button>
-    <input ref={camera} type="file" accept={photoAccept} capture="environment" hidden
+    <input ref={camera} type="file" accept="image/*" capture="environment" hidden
       onChange={event => { void choose(event.currentTarget, 'camera-picker') }} />
-    <input ref={library} type="file" accept={photoAccept} hidden
+    <input ref={library} type="file" accept="image/*" hidden
       onChange={event => { void choose(event.currentTarget, 'file-picker') }} />
     {loadError && <p className="audit-property-image-error" role="alert">{loadError}</p>}
     {open && <PhotoSourceDialog hasPhoto={Boolean(image)} busy={busy} error={error}
