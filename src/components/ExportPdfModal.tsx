@@ -9,6 +9,7 @@ export interface ExportPdfStyleOptions {
   hideLinearFeetMarkers: boolean;
   hideGrid: boolean;
   hideUtilities: boolean;
+  hideZones: boolean;
 }
 
 interface ExportPdfModalProps {
@@ -74,6 +75,7 @@ export function ExportPdfModal({
   const [hideLinearFeetMarkers, setHideLinearFeetMarkers] = useState(false);
   const [hideGrid, setHideGrid] = useState(false);
   const [hideUtilities, setHideUtilities] = useState(false);
+  const [hideZones, setHideZones] = useState(false);
 
   useEffect(() => {
     if (!isOpen) {
@@ -85,6 +87,7 @@ export function ExportPdfModal({
     setHideLinearFeetMarkers(false);
     setHideGrid(false);
     setHideUtilities(false);
+    setHideZones(false);
   }, [isOpen]);
 
   useEffect(() => {
@@ -98,6 +101,7 @@ export function ExportPdfModal({
       hideLinearFeetMarkers,
       hideGrid,
       hideUtilities,
+      hideZones,
     });
   }, [
     colorValue,
@@ -105,6 +109,7 @@ export function ExportPdfModal({
     hideLabels,
     hideLinearFeetMarkers,
     hideUtilities,
+    hideZones,
     isOpen,
     onOptionsChange,
     themePreset,
@@ -114,6 +119,8 @@ export function ExportPdfModal({
     return null;
   }
 
+  // HVAC zones belong to a job, so the option applies only to job-linked layouts.
+  const zonesAvailable = window.location.hash.startsWith("#/audit-layout/");
   const selectedColor = colorOptionFromValue(colorValue);
   const colorSelectionEnabled = themePreset !== "default";
 
@@ -239,6 +246,18 @@ export function ExportPdfModal({
               />
               HIDE UTILITIES
             </label>
+
+            {zonesAvailable && (
+              <label className="modal-checkbox rect-unconditioned-checkbox">
+                <input
+                  type="checkbox"
+                  checked={hideZones}
+                  onChange={(event) => setHideZones(event.target.checked)}
+                  disabled={isExporting}
+                />
+                HIDE ZONES
+              </label>
+            )}
           </div>
 
           <div className="modal-actions">
@@ -254,6 +273,7 @@ export function ExportPdfModal({
                   hideLinearFeetMarkers,
                   hideGrid,
                   hideUtilities,
+                  hideZones,
                 })
               }
             >

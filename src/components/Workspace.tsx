@@ -1,6 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactElement, WheelEvent as ReactWheelEvent } from "react";
 import { RectangleModal } from "./RectangleModal";
+import { OVERFLOW_DUPLICATE_COVERAGE, dimensionsLabel, placeOutsideLabels, placeOverflowLabel, planRectangleLabels, textBox } from "../map-labels/rectangleLabels";
+import type { LabelBox, LabelObstacle, RectangleLabelInput } from "../map-labels/rectangleLabels";
+import { zoneOverlayMarkup } from "../domain/hvac/zones";
+import { useZoneLines } from "../hvac-zones/zoneLines";
 import type { RectangleModalInitialValues, RectangleModalSubmit } from "./RectangleModal";
 import { TextModal } from "./TextModal";
 import type { TextModalInitialValues, TextModalSubmit } from "./TextModal";
@@ -4000,6 +4004,76 @@ function getRectangleCreateDragThresholdPx(pointerType: string | undefined): num
   return 4;
 }
 
+// Inputs for the rectangle label planner, shared by the in-rectangle labels and the outside label boxes.
+function rectangleLabelInputs(
+  entity: MapEntity,
+  placement: { visibleIds: Set<string>; anchorById: Map<string, Point> },
+): { input: RectangleLabelInput; textCenterX: number } {
+  const width = Math.max(entity.width, 0.4);
+  const height = Math.max(entity.height, 0.4);
+  const name = (entity.label ?? "").trim().toUpperCase();
+  const areaSquareFeet = isBumpOutRectangle(entity)
+    ? polygonAreaSquareFeet(getBumpOutRenderPoints(entity))
+    : width * height;
+  const ceilingType = String(entity.metadata.ceilingType ?? "standard");
+  const hasStandardCeilingBox = ceilingType === "standard" && placement.visibleIds.has(entity.id);
+  const useCompactLabelLayout = hasStandardCeilingBox && height <= RECTANGLE_COMPACT_LAYOUT_MAX_HEIGHT;
+  const compactCeilingBoxWidth = Math.max(3.4, Math.min(width - 1, 5.2));
+  const compactLabelLaneMaxX = width - compactCeilingBoxWidth - 0.7 - 0.5;
+  const textCenterX = useCompactLabelLayout
+    ? clampValue(compactLabelLaneMaxX / 2, 0.9, Math.max(0.9, compactLabelLaneMaxX - 0.9))
+    : width / 2;
+  const laneMaxX = useCompactLabelLayout ? compactLabelLaneMaxX : width;
+  const overlayAnchorY = placement.anchorById.get(entity.id)?.y ?? height / 2;
+  const nameY = hasStandardCeilingBox
+    ? useCompactLabelLayout
+      ? clampValue(height / 2 + 0.24, 1, Math.max(1, height - 0.66))
+      : Math.max(1.2, overlayAnchorY - 1.3 - 0.82)
+    : Math.max(1.2, height * 0.36);
+  // Keep a consistent default label size and only scale down when it would overflow this rectangle.
+  const availableWidth = Math.max(0.2, laneMaxX - 0.6);
+  const estimatedNameWidth = name.length * RECTANGLE_LABEL_DEFAULT_FONT_SIZE * 0.62;
+  const nameFont = Math.max(
+    RECTANGLE_LABEL_MIN_FONT_SIZE,
+    RECTANGLE_LABEL_DEFAULT_FONT_SIZE * (estimatedNameWidth > availableWidth ? availableWidth / estimatedNameWidth : 1),
+  );
+  return {
+    textCenterX,
+    input: {
+      width, height, laneMaxX, name, nameFont,
+      areaFont: Math.max(0.46, Math.min(0.72, nameFont * 0.68)),
+      nameY: clampValue(nameY, 1, Math.max(1, height - 0.66)),
+      // Below a standard ceiling box the labels cannot be nudged downward past the box.
+      centerLimit: hasStandardCeilingBox && !useCompactLabelLayout ? overlayAnchorY - 1.3 - 0.15 : undefined,
+      areaText: `${Math.max(1, Math.round(areaSquareFeet))} FT²`,
+      dimensionsText: dimensionsLabel(entity.width, entity.height),
+    },
+  };
+}
+
+// World-space boxes of the rectangle's own labels (and ceiling box), so area labels for overhang regions avoid them.
+function rectangleLabelAvoidBoxes(
+  entity: MapEntity,
+  placement: { visibleIds: Set<string>; anchorById: Map<string, Point> },
+): LabelBox[] {
+  const { input, textCenterX } = rectangleLabelInputs(entity, placement);
+  const plan = planRectangleLabels(input);
+  const boxes: LabelBox[] = [];
+  const add = (box: LabelBox) => boxes.push({ ...box, x: box.x + entity.x, y: box.y + entity.y });
+  if (plan.mode === "inside") {
+    add(textBox(input.areaText, plan.areaFont, textCenterX, plan.areaY));
+    add(textBox(input.dimensionsText, plan.dimensionsFont, textCenterX, plan.dimensionsY, 0.6));
+    if (input.name) {
+      add(textBox(input.name, plan.nameFont, textCenterX, plan.nameY, 0.66));
+    }
+  }
+  const anchor = placement.anchorById.get(entity.id);
+  if (anchor && placement.visibleIds.has(entity.id)) {
+    add({ x: anchor.x - 2.4, y: anchor.y - 1.3, width: 4.8, height: 2.6 });
+  }
+  return boxes;
+}
+
 interface WorkspaceProps {
   resetNavigationSignal?: number;
 }
@@ -4308,6 +4382,72 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     () => buildSharedCeilingOverlayPlacement(rectangleEntities),
     [rectangleEntities],
   );
+
+  // Rectangles too small for their labels get a labelled box outside the structure with a leader line.
+  const smallRectangleLabels = useMemo(
+    () =>
+      rectangleEntities.flatMap((entity) => {
+        const { input } = rectangleLabelInputs(entity, sharedCeilingOverlayPlacement);
+        if (planRectangleLabels(input).mode !== "outside") {
+          return [];
+        }
+        const rect = rectBoundsFromEntity(entity);
+        return [{ id: entity.id, x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+          areaText: input.areaText, dimensionsText: input.dimensionsText, name: input.name }];
+      }),
+    [rectangleEntities, sharedCeilingOverlayPlacement],
+  );
+  const [outsideLabelObstacles, setOutsideLabelObstacles] = useState<LabelObstacle[]>([]);
+  // Measure everything drawn on the floor (linear feet lines, opening labels, utilities...) in feet so the
+  // outside boxes can stay clear of all of it.
+  useLayoutEffect(() => {
+    const svg = svgRef.current;
+    const scene = svg?.querySelector<SVGGElement>(":scope > g");
+    if (!svg || !scene || smallRectangleLabels.length === 0) {
+      setOutsideLabelObstacles((current) => (current.length ? [] : current));
+      return;
+    }
+    const origin = svg.getBoundingClientRect();
+    const camera = state.camera;
+    const measured: LabelObstacle[] = [];
+    for (const element of scene.querySelectorAll("line, text, rect, path, circle, ellipse, polygon, polyline, image")) {
+      if (
+        element.closest(".rect-outside-labels, .workspace-floorplan-ghost, defs, mask, clipPath, pattern") ||
+        (element.tagName === "line" && (element.parentNode as Element | null) === scene)
+      ) {
+        continue;
+      }
+      const box = element.getBoundingClientRect();
+      if (box.width === 0 && box.height === 0) {
+        continue;
+      }
+      measured.push({
+        x: (box.left - origin.left - camera.x) / camera.zoom,
+        y: (box.top - origin.top - camera.y) / camera.zoom,
+        width: box.width / camera.zoom,
+        height: box.height / camera.zoom,
+      });
+    }
+    setOutsideLabelObstacles(measured);
+    // Camera changes only move the view; element positions in feet are unchanged.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [smallRectangleLabels, floor.entities, floor.wallPoints, floor.wallSegments]);
+  const outsideRectangleLabels = useMemo(() => {
+    if (!smallRectangleLabels.length) {
+      return [];
+    }
+    const bounds = rectangleEntities.map(rectBoundsFromEntity);
+    return placeOutsideLabels(
+      smallRectangleLabels,
+      {
+        minX: Math.min(...bounds.map((rect) => rect.x)),
+        minY: Math.min(...bounds.map((rect) => rect.y)),
+        maxX: Math.max(...bounds.map((rect) => rect.x + rect.width)),
+        maxY: Math.max(...bounds.map((rect) => rect.y + rect.height)),
+      },
+      outsideLabelObstacles,
+    );
+  }, [smallRectangleLabels, rectangleEntities, outsideLabelObstacles]);
 
   const selectedEditableEntity = useMemo(() => {
     const selection = state.selection;
@@ -7422,6 +7562,234 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     };
   }, [floor.id, isActiveFloorAttic, isActiveFloorFirst, state.project.floors]);
 
+  // Overhang / over-unconditioned regions of a rectangle, shared by the hatch drawing and its area labels.
+  const labeledOverflowRegionsFor = (entity: MapEntity): LabeledDuplicateOverflowRegion[] => {
+    if (!duplicateConditionedBaseline || Boolean(entity.metadata.unconditioned)) {
+      return [];
+    }
+    const cells = isBumpOutRectangle(entity)
+      ? getBumpOutCellsByBaselineMode(entity, duplicateConditionedBaseline.baseline, duplicateConditionedBaseline.mode)
+      : (duplicateConditionedBaseline.mode === "outside-baseline"
+          ? getCellsOutsideDuplicateConditionedBaseline
+          : getCellsInsideDuplicateConditionedBaseline)(
+          { x: entity.x, y: entity.y, width: Math.max(entity.width, 0.4), height: Math.max(entity.height, 0.4) },
+          duplicateConditionedBaseline.baseline,
+        );
+    return buildLabeledDuplicateOverflowRegions(cells, duplicateConditionedBaseline.unconditionedLabelBaseline ?? []);
+  };
+
+  // Every label on the map is drawn in one layer above all shapes (windows, doors, utilities...), so nothing covers them.
+  const renderEntityLabels = (entity: MapEntity) => {
+    const selected = state.selection.kind === "entity" && state.selection.id === entity.id;
+    if (entity.type === "rectangle") {
+      const inputs = rectangleLabelInputs(entity, sharedCeilingOverlayPlacement);
+      const plan = planRectangleLabels(inputs.input);
+      const worldPoints = isBumpOutRectangle(entity)
+        ? getBumpOutRenderPoints(entity).map((point) => ({ x: entity.x + point.x, y: entity.y + point.y }))
+        : [];
+      const ownerAreaFt2 = isBumpOutRectangle(entity)
+        ? polygonAreaSquareFeet(getBumpOutRenderPoints(entity))
+        : Math.max(entity.width, 0.4) * Math.max(entity.height, 0.4);
+      return (
+        <>
+          {!isActiveFloorAttic && sharedCeilingOverlayPlacement.visibleIds.has(entity.id) && (
+            <RectangleCeilingOverlay entity={entity} anchor={sharedCeilingOverlayPlacement.anchorById.get(entity.id)} />
+          )}
+          {plan.mode === "inside" && (
+            <>
+              <text
+                x={inputs.textCenterX}
+                y={plan.areaY}
+                textAnchor="middle"
+                dominantBaseline="middle"
+                fill="rgba(235, 246, 255, 0.94)"
+                fontSize={plan.areaFont}
+                fontWeight={800}
+                letterSpacing="0.02em"
+                style={{ fontSize: `${plan.areaFont}px` }}
+              >
+                {inputs.input.areaText}
+              </text>
+              <text
+                x={inputs.textCenterX}
+                y={plan.dimensionsY}
+                textAnchor="middle"
+                dominantBaseline="middle"
+                fill="rgba(235, 246, 255, 0.9)"
+                fontSize={plan.dimensionsFont}
+                fontWeight={700}
+                style={{ fontSize: `${plan.dimensionsFont}px` }}
+              >
+                {inputs.input.dimensionsText}
+              </text>
+              {inputs.input.name && (
+                <text
+                  x={inputs.textCenterX}
+                  y={plan.nameY}
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  fill="#ffffff"
+                  fontSize={plan.nameFont}
+                  fontWeight={900}
+                  style={{ fontSize: `${plan.nameFont}px` }}
+                >
+                  {inputs.input.name}
+                </text>
+              )}
+            </>
+          )}
+          {labeledOverflowRegionsFor(entity).map(({ region, label }, regionIndex) => {
+            const regionAreaFt2 = isBumpOutRectangle(entity)
+              ? Math.max(1, Math.round(overflowRegionGeometricAreaSquareFeet(worldPoints, region)))
+              : region.cells.length;
+            const labelFontSize = clampValue(
+              Math.min(region.maxX - region.minX, region.maxY - region.minY) * 0.22,
+              0.34,
+              0.62,
+            );
+            // A region that is the whole rectangle repeats the rectangle's own area, so its label is dropped;
+            // otherwise it moves clear of the rectangle's labels.
+            const overflowLabel =
+              regionAreaFt2 >= ownerAreaFt2 * OVERFLOW_DUPLICATE_COVERAGE
+                ? null
+                : placeOverflowLabel({
+                    cells: region.cells,
+                    center: { x: (region.minX + region.maxX) / 2, y: (region.minY + region.maxY) / 2 + labelFontSize * 0.1 },
+                    text: `${regionAreaFt2} FT²`,
+                    fontSize: labelFontSize,
+                    avoid: rectangleLabelAvoidBoxes(entity, sharedCeilingOverlayPlacement),
+                  });
+            return (
+              overflowLabel && (
+                <text
+                  key={`${entity.id}-overflow-label-${label}-${regionIndex}`}
+                  x={overflowLabel.x - entity.x}
+                  y={overflowLabel.y - entity.y + overflowLabel.fontSize * 0.2}
+                  textAnchor="middle"
+                  fill="#6d4f09"
+                  fontSize={overflowLabel.fontSize}
+                  fontWeight={900}
+                  stroke="rgba(255, 252, 237, 0.72)"
+                  strokeWidth={0.028}
+                  paintOrder="stroke"
+                >
+                  {`${regionAreaFt2} FT²`}
+                </text>
+              )
+            );
+          })}
+        </>
+      );
+    }
+    const sizeText = `${fmtFeet(entity.width)} x ${fmtFeet(entity.height)}`;
+    if (entity.type === "door") {
+      const edge = (entity.metadata.edge as RectEdge | undefined) ?? "top";
+      const flipSign = Boolean(entity.metadata.flipped) ? -1 : 1;
+      const labelY = flipSign === 1 ? -WINDOW_LABEL_OFFSET : WINDOW_LABEL_OFFSET;
+      const renderedLabelY =
+        selected && edge === "bottom" ? pushLabelFurtherFromOpening(labelY, OPENING_LABEL_UNDER_SELECTED_PADDING) : labelY;
+      return (
+        <>
+          <text
+            x={0}
+            y={renderedLabelY}
+            textAnchor="middle"
+            fill={OPENING_SIZE_LABEL_COLOR}
+            fontSize={OPENING_SIZE_LABEL_FONT_SIZE}
+            fontWeight={900}
+            transform={edge === "bottom" ? `rotate(180 0 ${renderedLabelY})` : undefined}
+          >
+            {sizeText}
+          </text>
+          {getDoorKind(entity) === "sliding" && (
+            <text
+              x={0}
+              y={-renderedLabelY}
+              textAnchor="middle"
+              fill={OPENING_SIZE_LABEL_COLOR}
+              fontSize={OPENING_SIZE_LABEL_FONT_SIZE * 0.78}
+              fontWeight={900}
+              transform={edge === "bottom" ? `rotate(180 0 ${-renderedLabelY})` : undefined}
+            >
+              SLIDING DOOR
+            </text>
+          )}
+        </>
+      );
+    }
+    if (entity.type === "window") {
+      const windowLabelY = getWindowExteriorLabelY(entity, rectangleEntities, selected);
+      const normalizedRotation = ((entity.rotation % 360) + 360) % 360;
+      const labelNeedsFlip = normalizedRotation > 90 && normalizedRotation < 270;
+      return (
+        <text
+          x={0}
+          y={windowLabelY}
+          textAnchor="middle"
+          fill={OPENING_SIZE_LABEL_COLOR}
+          fontSize={OPENING_SIZE_LABEL_FONT_SIZE}
+          fontWeight={900}
+          transform={labelNeedsFlip ? `rotate(180 0 ${windowLabelY})` : undefined}
+        >
+          {sizeText}
+        </text>
+      );
+    }
+    if (entity.type === "skylight") {
+      return (
+        <text
+          x={0}
+          y={entity.height / 2 + 0.88 + (selected ? OPENING_LABEL_UNDER_SELECTED_PADDING : 0)}
+          textAnchor="middle"
+          fill={OPENING_SIZE_LABEL_COLOR}
+          fontSize={OPENING_SIZE_LABEL_FONT_SIZE}
+          fontWeight={900}
+        >
+          {sizeText}
+        </text>
+      );
+    }
+    if (isUtilityEntityType(entity.type)) {
+      return (
+        entity.label && (
+          <text
+            x={0}
+            y={entity.height / 2 + 0.72}
+            textAnchor="middle"
+            className="map-text-label"
+            fill={getTextColor(String(entity.metadata.color ?? "WHITE"))}
+            fontSize={0.74}
+            style={{ fontSize: "0.74px" }}
+          >
+            {entity.label.toUpperCase()}
+          </text>
+        )
+      );
+    }
+    return (
+      entity.label &&
+      entity.type !== "text" && (
+        <text x={0} y={entity.height / 2 + 0.6} textAnchor="middle" className="object-label">
+          {entity.label}
+        </text>
+      )
+    );
+  };
+
+  // Zone outlines sit above the rectangles and under windows, doors and every label; badges are drawn by the zone layer.
+  const zoneLines = useZoneLines();
+  const firstNonRectangleIndex = renderedNonTextEntities.findIndex((entity) => entity.type !== "rectangle");
+  const zoneLinesLayer =
+    zoneLines.length > 0 ? (
+      <g
+        className="map-zone-lines"
+        pointerEvents="none"
+        dangerouslySetInnerHTML={{
+          __html: zoneOverlayMarkup(zoneLines, state.camera.zoom, { idPrefix: "zone-line", inset: 3, width: 2, radius: 8, parts: "lines" }),
+        }}
+      />
+    ) : null;
+
   const selectedEntityForTopHighlight = (() => {
     const selection = state.selection;
     if (selection.kind !== "entity") {
@@ -8049,6 +8417,48 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
             />
           ))}
 
+          {/* Under the linear feet markers, so a leader line never covers their labels. */}
+          {outsideRectangleLabels.length > 0 && (
+            <g className="rect-outside-labels" pointerEvents="none">
+              {outsideRectangleLabels.map((label) => (
+                <g key={`outside-label-${label.id}`}>
+                  <line
+                    x1={label.leader.x1}
+                    y1={label.leader.y1}
+                    x2={label.leader.x2}
+                    y2={label.leader.y2}
+                    stroke="#ffffff"
+                    strokeWidth={0.16}
+                  />
+                  <rect
+                    x={label.box.x}
+                    y={label.box.y}
+                    width={label.box.width}
+                    height={label.box.height}
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeWidth={0.16}
+                  />
+                  {label.lines.map((line, index) => (
+                    <text
+                      key={index}
+                      x={label.box.x + label.box.width / 2}
+                      y={line.y}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fill="#ffffff"
+                      fontSize={line.font}
+                      fontWeight={line.weight}
+                      style={{ fontSize: `${line.font}px` }}
+                    >
+                      {line.text}
+                    </text>
+                  ))}
+                </g>
+              ))}
+            </g>
+          )}
+
           {!hideLinearMarkers &&
             rectangleGuideGroups.map((group, index) => (
               <PerimeterGuides key={`rg-perimeter-${index}`} guides={group.guides} occluders={linearMarkerOccluders} />
@@ -8352,15 +8762,16 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
             );
           })}
 
-          {renderedNonTextEntities.map((entity) => {
+          {renderedNonTextEntities.map((entity, entityIndex) => {
             const isOpeningPreviewEntity = entity.id === OPENING_PLACEMENT_PREVIEW_ID;
             const selected = state.selection.kind === "entity" && state.selection.id === entity.id;
             const common = {
               transform: `translate(${entity.x} ${entity.y}) rotate(${entity.rotation})`,
             };
             return (
+              <Fragment key={entity.id}>
+              {entityIndex === firstNonRectangleIndex && zoneLinesLayer}
               <g
-                key={entity.id}
                 className={`map-entity map-entity-${entity.type}`}
                 {...common}
                 opacity={isOpeningPreviewEntity ? 0.45 : 1}
@@ -8396,20 +8807,12 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                       const doorKind = getDoorKind(entity);
                       const flipSign = Boolean(entity.metadata.flipped) ? -1 : 1;
                       const mirrorSign = Boolean(entity.metadata.mirrored) ? -1 : 1;
-                      const edge = (entity.metadata.edge as RectEdge | undefined) ?? "top";
                       const wedgePath = `M ${-doorVisualWidth / 2} 0 L ${doorVisualWidth / 2} 0 A ${doorVisualWidth} ${doorVisualWidth} 0 0 1 ${-doorVisualWidth / 2} ${doorVisualWidth} Z`;
-                      const labelY = flipSign === 1 ? -WINDOW_LABEL_OFFSET : WINDOW_LABEL_OFFSET;
-                      const isBottomOrientedOpening = edge === "bottom";
-                      const renderedLabelY =
-                        selected && isBottomOrientedOpening
-                          ? pushLabelFurtherFromOpening(labelY, OPENING_LABEL_UNDER_SELECTED_PADDING)
-                          : labelY;
                       const halfLeaf = doorVisualWidth / 2;
                       const leftLeafPath = `M ${-doorVisualWidth / 2} 0 L 0 0 A ${halfLeaf} ${halfLeaf} 0 0 1 ${-doorVisualWidth / 2} ${halfLeaf} Z`;
                       const rightLeafPath = `M ${doorVisualWidth / 2} 0 L 0 0 A ${halfLeaf} ${halfLeaf} 0 0 0 ${doorVisualWidth / 2} ${halfLeaf} Z`;
 
                       if (doorKind === "sliding") {
-                        const slidingTypeLabelY = -renderedLabelY;
                         return (
                           <>
                             {selected && (
@@ -8441,28 +8844,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                               stroke="#ffffff"
                               strokeWidth={0.14}
                             />
-                            <text
-                              x={0}
-                              y={renderedLabelY}
-                              textAnchor="middle"
-                              fill={OPENING_SIZE_LABEL_COLOR}
-                              fontSize={OPENING_SIZE_LABEL_FONT_SIZE}
-                              fontWeight={900}
-                              transform={edge === "bottom" ? `rotate(180 0 ${renderedLabelY})` : undefined}
-                            >
-                              {`${fmtFeet(entity.width)} x ${fmtFeet(entity.height)}`}
-                            </text>
-                            <text
-                              x={0}
-                              y={slidingTypeLabelY}
-                              textAnchor="middle"
-                              fill={OPENING_SIZE_LABEL_COLOR}
-                              fontSize={OPENING_SIZE_LABEL_FONT_SIZE * 0.78}
-                              fontWeight={900}
-                              transform={edge === "bottom" ? `rotate(180 0 ${slidingTypeLabelY})` : undefined}
-                            >
-                              SLIDING DOOR
-                            </text>
                           </>
                         );
                       }
@@ -8536,17 +8917,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                               </>
                             )}
                           </g>
-                          <text
-                            x={0}
-                            y={renderedLabelY}
-                            textAnchor="middle"
-                            fill={OPENING_SIZE_LABEL_COLOR}
-                            fontSize={OPENING_SIZE_LABEL_FONT_SIZE}
-                            fontWeight={900}
-                            transform={edge === "bottom" ? `rotate(180 0 ${renderedLabelY})` : undefined}
-                          >
-                            {`${fmtFeet(entity.width)} x ${fmtFeet(entity.height)}`}
-                          </text>
                         </>
                       );
                     })()}
@@ -8628,19 +8998,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                       height={Math.max(entity.height, 0.4)}
                       preserveAspectRatio="xMidYMid meet"
                     />
-                    {entity.label && (
-                      <text
-                        x={0}
-                        y={entity.height / 2 + 0.72}
-                        textAnchor="middle"
-                        className="map-text-label"
-                        fill={getTextColor(String(entity.metadata.color ?? "WHITE"))}
-                        fontSize={0.74}
-                        style={{ fontSize: "0.74px" }}
-                      >
-                        {entity.label.toUpperCase()}
-                      </text>
-                    )}
                   </g>
                 ) : entity.type === "rectangle" && isBumpOutRectangle(entity) ? (
                   <g>
@@ -8648,7 +9005,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                       const width = Math.max(entity.width, 0.4);
                       const height = Math.max(entity.height, 0.4);
                       const points = getBumpOutRenderPoints(entity);
-                      const worldPoints = points.map((point) => ({ x: entity.x + point.x, y: entity.y + point.y }));
                       const path = bumpOutPath(points);
                       const hostEdge = (entity.metadata.hostEdge as RectEdge | undefined) ?? "top";
                       const isUnconditioned = Boolean(entity.metadata.unconditioned);
@@ -8789,19 +9145,8 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                                 </clipPath>
                               </defs>
                               {labeledDuplicateOverflowRegions.map(({ region, label }, regionIndex) => {
-                                const labelCenterX = (region.minX + region.maxX) / 2 - entity.x;
-                                const labelCenterY = (region.minY + region.maxY) / 2 - entity.y;
-                                const regionAreaFt2 = Math.max(
-                                  1,
-                                  Math.round(overflowRegionGeometricAreaSquareFeet(worldPoints, region)),
-                                );
                                 const overflowFillColor = getOverflowRegionFillColor(label);
                                 const outlineLoops = buildOverflowOutlineLoops(region.outline);
-                                const labelFontSize = clampValue(
-                                  Math.min(region.maxX - region.minX, region.maxY - region.minY) * 0.22,
-                                  0.34,
-                                  0.62,
-                                );
 
                                 return (
                                   <g key={`${entity.id}-dup-overflow-region-${label}-${regionIndex}`}>
@@ -8850,19 +9195,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                                       })}
                                     </g>
 
-                                    <text
-                                      x={labelCenterX}
-                                      y={labelCenterY + labelFontSize * 0.2}
-                                      textAnchor="middle"
-                                      fill="#6d4f09"
-                                      fontSize={labelFontSize}
-                                      fontWeight={900}
-                                      stroke="rgba(255, 252, 237, 0.72)"
-                                      strokeWidth={0.028}
-                                      paintOrder="stroke"
-                                    >
-                                      {`${regionAreaFt2} FT²`}
-                                    </text>
                                   </g>
                                 );
                               })}
@@ -9023,16 +9355,8 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                           {labeledDuplicateOverflowRegions.length > 0 && (
                             <g pointerEvents="none">
                               {labeledDuplicateOverflowRegions.map(({ region, label }, regionIndex) => {
-                                const labelCenterX = (region.minX + region.maxX) / 2 - entity.x;
-                                const labelCenterY = (region.minY + region.maxY) / 2 - entity.y;
-                                const regionAreaFt2 = region.cells.length;
                                 const overflowFillColor = getOverflowRegionFillColor(label);
                                 const outlineLoops = buildOverflowOutlineLoops(region.outline);
-                                const labelFontSize = clampValue(
-                                  Math.min(region.maxX - region.minX, region.maxY - region.minY) * 0.22,
-                                  0.34,
-                                  0.62,
-                                );
 
                                 return (
                                   <g key={`${entity.id}-dup-overflow-region-${label}-${regionIndex}`}>
@@ -9079,19 +9403,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                                       );
                                     })}
 
-                                    <text
-                                      x={labelCenterX}
-                                      y={labelCenterY + labelFontSize * 0.2}
-                                      textAnchor="middle"
-                                      fill="#6d4f09"
-                                      fontSize={labelFontSize}
-                                      fontWeight={900}
-                                      stroke="rgba(255, 252, 237, 0.72)"
-                                      strokeWidth={0.028}
-                                      paintOrder="stroke"
-                                    >
-                                      {`${regionAreaFt2} FT²`}
-                                    </text>
                                   </g>
                                 );
                               })}
@@ -9160,166 +9471,23 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                   />
                 )}
 
-                {entity.type === "rectangle" && !isActiveFloorAttic && sharedCeilingOverlayPlacement.visibleIds.has(entity.id) && (
-                  <RectangleCeilingOverlay entity={entity} anchor={sharedCeilingOverlayPlacement.anchorById.get(entity.id)} />
-                )}
-
-                {entity.type === "rectangle" && (() => {
-                  const width = Math.max(entity.width, 0.4);
-                  const height = Math.max(entity.height, 0.4);
-                  const hideLabelStack = width < 8 || height < 3;
-                  const label = (entity.label ?? "").trim().toUpperCase();
-                  const hasLabel = label.length > 0;
-                  const isBumpOut = isBumpOutRectangle(entity);
-                  const areaSquareFeet = isBumpOut
-                    ? polygonAreaSquareFeet(getBumpOutRenderPoints(entity))
-                    : width * height;
-                  const areaLabel = `${Math.max(1, Math.round(areaSquareFeet))} FT²`;
-                  const ceilingType = String(entity.metadata.ceilingType ?? "standard");
-                  const hasStandardCeilingBox =
-                    ceilingType === "standard" && sharedCeilingOverlayPlacement.visibleIds.has(entity.id);
-                  const useCompactLabelLayout =
-                    hasStandardCeilingBox && height <= RECTANGLE_COMPACT_LAYOUT_MAX_HEIGHT;
-                  const compactCeilingBoxWidth = Math.max(3.4, Math.min(width - 1, 5.2));
-                  const compactGap = 0.7;
-                  const compactRightPadding = 0.5;
-                  const compactLabelLaneMaxX =
-                    width - compactCeilingBoxWidth - compactGap - compactRightPadding;
-                  const textCenterX = useCompactLabelLayout
-                    ? clampValue(compactLabelLaneMaxX / 2, 0.9, Math.max(0.9, compactLabelLaneMaxX - 0.9))
-                    : width / 2;
-                  const overlayAnchorY = sharedCeilingOverlayPlacement.anchorById.get(entity.id)?.y ?? height / 2;
-                  const standardBoxTopY = overlayAnchorY - 1.3;
-                  const labelY = hasStandardCeilingBox
-                    ? useCompactLabelLayout
-                      ? clampValue(height / 2 + 0.24, 1, Math.max(1, height - 0.66))
-                      : Math.max(1.2, standardBoxTopY - 0.82)
-                    : Math.max(1.2, height * 0.36);
-
-                  // Keep a consistent default label size and only scale down when it would overflow this rectangle.
-                  const horizontalPadding = 0.6;
-                  const availableWidth = Math.max(
-                    0.2,
-                    (useCompactLabelLayout ? compactLabelLaneMaxX : width) - horizontalPadding,
-                  );
-                  const estimatedLabelWidthAtDefault =
-                    label.length * RECTANGLE_LABEL_DEFAULT_FONT_SIZE * 0.62;
-                  const scaleDown =
-                    estimatedLabelWidthAtDefault > availableWidth
-                      ? availableWidth / estimatedLabelWidthAtDefault
-                      : 1;
-                  const fontSize = Math.max(
-                    RECTANGLE_LABEL_MIN_FONT_SIZE,
-                    RECTANGLE_LABEL_DEFAULT_FONT_SIZE * scaleDown,
-                  );
-                  const areaFontSize = Math.max(0.46, Math.min(0.72, fontSize * 0.68));
-                  const minStackPadding = 0.16;
-                  const halfAreaText = areaFontSize * 0.55;
-                  const halfLabelText = fontSize * 0.55;
-                  const requiredCenterGap = halfAreaText + halfLabelText + minStackPadding;
-                  const minAreaCenterY = 0.72;
-                  const maxLabelCenterY = Math.max(1, height - 0.66);
-                  let resolvedLabelY = clampValue(labelY, 1, maxLabelCenterY);
-                  let resolvedAreaY = resolvedLabelY - requiredCenterGap;
-
-                  if (resolvedAreaY < minAreaCenterY) {
-                    resolvedAreaY = minAreaCenterY;
-                    resolvedLabelY = Math.max(resolvedLabelY, resolvedAreaY + requiredCenterGap);
-                  }
-
-                  if (resolvedLabelY > maxLabelCenterY) {
-                    resolvedLabelY = maxLabelCenterY;
-                    resolvedAreaY = Math.max(minAreaCenterY, resolvedLabelY - requiredCenterGap);
-                  }
-
-                  if (hideLabelStack) {
-                    return null;
-                  }
-
-                  return (
-                    <>
-                      <text
-                        x={textCenterX}
-                        y={resolvedAreaY}
-                        textAnchor="middle"
-                        dominantBaseline="middle"
-                        fill="rgba(235, 246, 255, 0.94)"
-                        fontSize={areaFontSize}
-                        fontWeight={800}
-                        letterSpacing="0.02em"
-                        style={{ fontSize: `${areaFontSize}px` }}
-                      >
-                        {areaLabel}
-                      </text>
-                      {hasLabel && (
-                        <text
-                          x={textCenterX}
-                          y={resolvedLabelY}
-                          textAnchor="middle"
-                          dominantBaseline="middle"
-                          fill="#ffffff"
-                          fontSize={fontSize}
-                          fontWeight={900}
-                          style={{ fontSize: `${fontSize}px` }}
-                        >
-                          {label}
-                        </text>
-                      )}
-                    </>
-                  );
-                })()}
-
-                {entity.label && entity.type !== "text" && entity.type !== "rectangle" && !isUtilityEntityType(entity.type) && (
-                  <text
-                    x={0}
-                    y={entity.height / 2 + 0.6}
-                    textAnchor="middle"
-                    className="object-label"
-                  >
-                    {entity.label}
-                  </text>
-                )}
-
-                {entity.type === "window" && (
-                  (() => {
-                    const windowLabelY = getWindowExteriorLabelY(entity, rectangleEntities, selected);
-                    const normalizedRotation = ((entity.rotation % 360) + 360) % 360;
-                    const labelNeedsFlip = normalizedRotation > 90 && normalizedRotation < 270;
-                    return (
-                  <text
-                    x={0}
-                    y={windowLabelY}
-                    textAnchor="middle"
-                    fill={OPENING_SIZE_LABEL_COLOR}
-                    fontSize={OPENING_SIZE_LABEL_FONT_SIZE}
-                    fontWeight={900}
-                    transform={
-                      labelNeedsFlip
-                        ? `rotate(180 0 ${windowLabelY})`
-                        : undefined
-                    }
-                  >
-                    {`${fmtFeet(entity.width)} x ${fmtFeet(entity.height)}`}
-                  </text>
-                    );
-                  })()
-                )}
-
-                {entity.type === "skylight" && (
-                  <text
-                    x={0}
-                    y={entity.height / 2 + 0.88 + (selected ? OPENING_LABEL_UNDER_SELECTED_PADDING : 0)}
-                    textAnchor="middle"
-                    fill={OPENING_SIZE_LABEL_COLOR}
-                    fontSize={OPENING_SIZE_LABEL_FONT_SIZE}
-                    fontWeight={900}
-                  >
-                    {`${fmtFeet(entity.width)} x ${fmtFeet(entity.height)}`}
-                  </text>
-                )}
               </g>
+              </Fragment>
             );
           })}
+          {firstNonRectangleIndex === -1 && zoneLinesLayer}
+
+          <g className="map-labels-layer" pointerEvents="none">
+            {renderedNonTextEntities.map((entity) => (
+              <g
+                key={entity.id}
+                transform={`translate(${entity.x} ${entity.y}) rotate(${entity.rotation})`}
+                opacity={entity.id === OPENING_PLACEMENT_PREVIEW_ID ? 0.45 : 1}
+              >
+                {renderEntityLabels(entity)}
+              </g>
+            ))}
+          </g>
 
           {draftEntity && (
             <g transform={`translate(${draftEntity.x} ${draftEntity.y})`}>

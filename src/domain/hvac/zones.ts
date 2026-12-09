@@ -28,6 +28,8 @@ export interface ConditionedSpace extends SpaceRef {
   entity: MapEntity
   // Area not covered by a later conditioned rectangle, matching the map's conditioned-area rule.
   areaFt2: number
+  // The 1 ft cells this space owns ("x,y"); bump-outs keep their own outline instead.
+  cells: string[]
 }
 export interface LayoutSpaces {
   floors: { id: string; name: string; spaces: ConditionedSpace[]; areaFt2: number }[]
@@ -55,11 +57,12 @@ export function layoutSpaces(project: Project | null | undefined): LayoutSpaces 
     for (const entity of rectangles) {
       for (const cell of conditionedRectangleCells({ ...floor, entities: [entity] })) owners.set(cell, entity.id)
     }
-    const areas = new Map<string, number>()
-    for (const owner of owners.values()) areas.set(owner, (areas.get(owner) ?? 0) + 1)
+    const cells = new Map<string, string[]>()
+    for (const [cell, owner] of owners) (cells.get(owner) ?? cells.set(owner, []).get(owner)!).push(cell)
     const spaces = rectangles.map(entity => ({
       floorId: floor.id, objectId: entity.id, floorName: floor.name,
-      label: entity.label.trim(), entity, areaFt2: areas.get(entity.id) ?? 0,
+      label: entity.label.trim(), entity, areaFt2: cells.get(entity.id)?.length ?? 0,
+      cells: entity.metadata.shapeType === 'bumpout' ? [] : cells.get(entity.id) ?? [],
     }))
     for (const space of spaces) result.byKey.set(spaceKey(space), space)
     result.floors.push({ id: floor.id, name: floor.name, spaces, areaFt2: owners.size })
@@ -319,4 +322,217 @@ export function validateZones(job: AuditJob) {
         throw new Error(`Equipment ${mode} shares within a zone cannot exceed 100%.`)
     }
   }
+}
+
+// ---- Merged zone outlines -------------------------------------------------------------------
+// Touching spaces of one zone on one floor are welded into a single region with one label.
+export interface ZoneShape {
+  path: string
+  // Top-left corner of the region, where its zone badge is drawn; null when another shape carries the badge.
+  anchor: { x: number; y: number } | null
+  width: number
+  height: number
+}
+export interface ZoneOverlay { number: number; color: string; dashed: boolean; shapes: ZoneShape[] }
+type Cell = { x: number; y: number }
+const cellKey = (x: number, y: number) => `${x},${y}`
+const round = (value: number) => Math.round(value * 100) / 100
+
+function connectedCells(keys: readonly string[]): Cell[][] {
+  const remaining = new Set(keys)
+  const parts: Cell[][] = []
+  for (const start of keys) {
+    if (!remaining.delete(start)) continue
+    const part: Cell[] = []
+    const queue = [start]
+    while (queue.length) {
+      const [x, y] = queue.pop()!.split(',').map(Number)
+      part.push({ x, y })
+      for (const next of [cellKey(x + 1, y), cellKey(x - 1, y), cellKey(x, y + 1), cellKey(x, y - 1)])
+        if (remaining.delete(next)) queue.push(next)
+    }
+    parts.push(part)
+  }
+  return parts
+}
+
+function traceLoops(part: readonly Cell[]): Point2[][] {
+  const has = new Set(part.map(cell => cellKey(cell.x, cell.y)))
+  type Edge = { a: Point2; b: Point2; used: boolean }
+  const out = new Map<string, Edge[]>()
+  const all: Edge[] = []
+  const add = (ax: number, ay: number, bx: number, by: number) => {
+    const edge = { a: { x: ax, y: ay }, b: { x: bx, y: by }, used: false }
+    const key = cellKey(ax, ay)
+    out.set(key, [...out.get(key) ?? [], edge])
+    all.push(edge)
+  }
+  for (const { x, y } of part) {
+    if (!has.has(cellKey(x, y - 1))) add(x, y, x + 1, y)
+    if (!has.has(cellKey(x + 1, y))) add(x + 1, y, x + 1, y + 1)
+    if (!has.has(cellKey(x, y + 1))) add(x + 1, y + 1, x, y + 1)
+    if (!has.has(cellKey(x - 1, y))) add(x, y + 1, x, y)
+  }
+  const loops: Point2[][] = []
+  for (const first of all) {
+    if (first.used) continue
+    const loop: Point2[] = []
+    let edge: Edge | undefined = first
+    while (edge) {
+      edge.used = true
+      loop.push(edge.a)
+      if (cellKey(edge.b.x, edge.b.y) === cellKey(first.a.x, first.a.y)) break
+      edge = out.get(cellKey(edge.b.x, edge.b.y))?.find(candidate => !candidate.used)
+    }
+    // Drop vertices that sit on a straight run.
+    loops.push(loop.filter((point, index) => {
+      const before = loop[(index + loop.length - 1) % loop.length], after = loop[(index + 1) % loop.length]
+      return (point.x - before.x) * (after.y - point.y) - (point.y - before.y) * (after.x - point.x) !== 0
+    }))
+  }
+  return loops
+}
+type Point2 = { x: number; y: number }
+const signedArea = (loop: readonly Point2[]) => loop.reduce((sum, point, index) => {
+  const next = loop[(index + 1) % loop.length]
+  return sum + point.x * next.y - next.x * point.y
+}, 0) / 2
+const loopPath = (loop: readonly Point2[]) => `M${loop.map(point => `${round(point.x)} ${round(point.y)}`).join('L')}Z`
+const topLeft = (loop: readonly Point2[]) => loop.reduce((best, point) =>
+  point.y < best.y || point.y === best.y && point.x < best.x ? point : best)
+
+const EPSILON = 1e-4
+const pointKey = (point: Point2) => `${Math.round(point.x / EPSILON)},${Math.round(point.y / EPSILON)}`
+const contains = (loop: readonly Point2[], point: Point2) => {
+  let inside = false
+  for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
+    const a = loop[i], b = loop[j]
+    if ((a.y > point.y) !== (b.y > point.y) && point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x) inside = !inside
+  }
+  return inside
+}
+
+// Welds loops (all oriented the same way) into outer outlines and holes: edges are split where another
+// loop has a vertex on them, edges shared by two loops (opposite directions) cancel, and the rest is retraced.
+function weldLoops(loops: readonly Point2[][]): Point2[][] {
+  const vertices = loops.flat()
+  const segments = new Map<string, { a: Point2; b: Point2 }>()
+  for (const loop of loops) {
+    loop.forEach((a, index) => {
+      const b = loop[(index + 1) % loop.length]
+      const length = Math.hypot(b.x - a.x, b.y - a.y)
+      const cuts = vertices.filter(point => {
+        const along = ((point.x - a.x) * (b.x - a.x) + (point.y - a.y) * (b.y - a.y)) / (length * length)
+        const offset = Math.abs((point.x - a.x) * (b.y - a.y) - (point.y - a.y) * (b.x - a.x)) / length
+        return offset < EPSILON && along > EPSILON / length && along < 1 - EPSILON / length
+      }).map(point => ({ point, along: Math.hypot(point.x - a.x, point.y - a.y) }))
+        .sort((p, q) => p.along - q.along)
+      const chain = [a, ...cuts.map(cut => cut.point), b]
+      for (let i = 0; i + 1 < chain.length; i++) {
+        if (pointKey(chain[i]) === pointKey(chain[i + 1])) continue
+        segments.set(`${pointKey(chain[i])}>${pointKey(chain[i + 1])}`, { a: chain[i], b: chain[i + 1] })
+      }
+    })
+  }
+  const remaining = [...segments.entries()].filter(([key, segment]) =>
+    !segments.has(`${pointKey(segment.b)}>${pointKey(segment.a)}`) && key).map(([, segment]) => ({ ...segment, used: false }))
+  const outgoing = new Map<string, typeof remaining>()
+  for (const segment of remaining) outgoing.set(pointKey(segment.a), [...outgoing.get(pointKey(segment.a)) ?? [], segment])
+  const welded: Point2[][] = []
+  for (const first of remaining) {
+    if (first.used) continue
+    const loop: Point2[] = []
+    let segment: typeof first | undefined = first
+    while (segment) {
+      segment.used = true
+      loop.push(segment.a)
+      if (pointKey(segment.b) === pointKey(first.a)) break
+      segment = outgoing.get(pointKey(segment.b))?.find(candidate => !candidate.used)
+    }
+    const clean = loop.filter((point, index) => {
+      const before = loop[(index + loop.length - 1) % loop.length], after = loop[(index + 1) % loop.length]
+      return Math.abs((point.x - before.x) * (after.y - point.y) - (point.y - before.y) * (after.x - point.x)) > EPSILON
+    })
+    if (clean.length >= 3) welded.push(clean)
+  }
+  return welded
+}
+
+export function zoneShapes(spaces: readonly ConditionedSpace[]): ZoneShape[] {
+  const cellKeys = spaces.flatMap(space => space.cells)
+  const loops = cellKeys.length ? traceLoops(connectedCells(cellKeys).flat()) : []
+  // Bump-outs keep their true outline and weld with whatever they touch, just like rectangles.
+  for (const space of spaces) {
+    if (space.entity.metadata.shapeType !== 'bumpout') continue
+    const outline = spaceOutline(space.entity)
+    loops.push(signedArea(outline) < 0 ? [...outline].reverse() : outline)
+  }
+  const welded = weldLoops(loops)
+  const outers = welded.filter(loop => signedArea(loop) > 0)
+  const holes = welded.filter(loop => signedArea(loop) < 0)
+  return outers.map(outer => {
+    const inside = holes.filter(hole => {
+      const owner = outers.filter(candidate => contains(candidate, hole[0]))
+        .reduce<Point2[] | null>((best, candidate) => !best || signedArea(candidate) < signedArea(best) ? candidate : best, null)
+      return owner === outer
+    })
+    const xs = outer.map(point => point.x), ys = outer.map(point => point.y)
+    return { path: [outer, ...inside].map(loopPath).join(''), anchor: topLeft(outer),
+      width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) }
+  })
+}
+
+// Overlays for one floor, from zones saved in the audit and the layout's conditioned spaces.
+export function zoneOverlays(zones: Pick<AuditJob, 'hvacZones'>['hvacZones'], project: Project | null | undefined,
+  floorId: string): ZoneOverlay[] {
+  const layout = layoutSpaces(project)
+  const overlays: ZoneOverlay[] = []
+  zones.forEach((zone, index) => {
+    const spaces = zone.spaces.filter(ref => ref.floorId === floorId)
+      .flatMap(ref => layout.byKey.get(spaceKey(ref)) ?? [])
+    const shapes = zoneShapes(spaces)
+    if (shapes.length) overlays.push({ number: index + 1, ...zoneStyle(index + 1), shapes })
+  })
+  return overlays
+}
+
+export interface ZoneMarkupOptions {
+  idPrefix: string
+  // Screen-pixel sizes; the markup is drawn in world units inside the scaled map group.
+  inset: number
+  width: number
+  radius: number
+  fillOpacity?: number
+  minBadgePx?: { width: number; height: number }
+  emphasis?: number
+  // Outlines (and fills) or numbered badges only; the map stacks them at different heights.
+  parts?: 'both' | 'lines' | 'badges'
+}
+// Inset outline (masked to the inside of each merged region) plus one numbered badge per region.
+export function zoneOverlayMarkup(overlays: readonly ZoneOverlay[], zoom: number, options: ZoneMarkupOptions): string {
+  const px = (value: number) => round(value / zoom)
+  const parts: string[] = []
+  overlays.forEach((overlay, o) => overlay.shapes.forEach((shape, i) => {
+    const id = `${options.idPrefix}-${o}-${i}`
+    const lines = options.parts !== 'badges', badges = options.parts !== 'lines'
+    const dash = overlay.dashed ? ` stroke-dasharray="${px(10)} ${px(6)}"` : ''
+    const fill = options.fillOpacity
+      ? `<path d="${shape.path}" fill="${overlay.color}" fill-opacity="${options.fillOpacity}" fill-rule="evenodd"/>` : ''
+    const width = options.width * (options.emphasis ?? 1)
+    if (lines) parts.push(`<mask id="${id}" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000">`
+      + `<path d="${shape.path}" fill="#fff" fill-rule="evenodd"/>`
+      + `<path d="${shape.path}" fill="none" stroke="#000" stroke-width="${px(options.inset * 2)}" stroke-linejoin="miter"/></mask>`
+      + fill
+      + `<path d="${shape.path}" fill="none" stroke="${overlay.color}" stroke-width="${px((options.inset + width) * 2)}"`
+      + ` stroke-linejoin="miter" mask="url(#${id})"${dash}/>`)
+    const big = !options.minBadgePx || shape.width * zoom > options.minBadgePx.width && shape.height * zoom > options.minBadgePx.height
+    if (badges && shape.anchor && big) {
+      const offset = px(options.radius + 5)
+      parts.push(`<g transform="translate(${round(shape.anchor.x + offset)} ${round(shape.anchor.y + offset)}) scale(${Number((1 / zoom).toPrecision(6))})">`
+        + `<circle r="${options.radius}" fill="${overlay.color}" stroke="#fff" stroke-width="1.5"/>`
+        + `<text text-anchor="middle" dominant-baseline="central" fill="#fff" font-family="system-ui,-apple-system,Segoe UI,sans-serif"`
+        + ` font-weight="800" font-size="${round(options.radius * 1.3)}">${overlay.number}</text></g>`)
+    }
+  }))
+  return parts.join('')
 }

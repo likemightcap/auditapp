@@ -1,6 +1,8 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { parseLayoutDocument, type LayoutDocument, type LayoutRepository } from '../layout/layoutDocument'
 import type { FloorData } from '../types'
+import type { AuditJob } from '../domain/audit/model'
+import { zoneOverlays, type ZoneOverlay } from '../domain/hvac/zones'
 import { Icon } from './Icon'
 import { ModalHeading, PanelHeading } from './DesignSystem'
 import { useEditingDialog } from './useEditingDialog'
@@ -9,11 +11,13 @@ import { SubsectionNavigation } from './SubsectionNavigation'
 import { AttachmentContext } from './attachments/AttachmentContext'
 import './layout-preview/layout-overview.css'
 
-type LayoutRead = { status: 'loading' | 'error' } | { status: 'ready'; layout: LayoutDocument | null }
+type Zones = AuditJob['hvacZones']
+type LayoutRead = { status: 'loading' | 'error' } | { status: 'ready'; layout: LayoutDocument | null; zones: Zones }
 const layoutTabs = [{ id: 'overview', navLabel: 'Overview', icon: 'layout' }] as const
 
-function EnlargedFloor({ layout, renderer, floorId, navigate, close }: {
+function EnlargedFloor({ layout, zones, renderer, floorId, navigate, close }: {
   layout: LayoutDocument
+  zones: Zones
   renderer: FloorPreviewRenderer
   floorId: string
   navigate: (nextFloorId: string) => void
@@ -32,7 +36,7 @@ function EnlargedFloor({ layout, renderer, floorId, navigate, close }: {
     let active = true
     let url: string | undefined
     setResult(null)
-    void renderer.render(layout, current.id).then(blob => {
+    void renderer.render(layout, current.id, zoneOverlays(zones, layout.project, current.id)).then(blob => {
       if (!active) return
       url = URL.createObjectURL(blob)
       setResult({ url })
@@ -42,7 +46,7 @@ function EnlargedFloor({ layout, renderer, floorId, navigate, close }: {
       setResult('error')
     })
     return () => { active = false; if (url) URL.revokeObjectURL(url) }
-  }, [attempt, current?.id, layout, renderer])
+  }, [attempt, current?.id, layout, renderer, zones])
 
   const previousFloor = currentIndex > 0 ? floors[currentIndex - 1] : null
   const nextFloor = currentIndex < floors.length - 1 ? floors[currentIndex + 1] : null
@@ -56,7 +60,7 @@ function EnlargedFloor({ layout, renderer, floorId, navigate, close }: {
       {result && result !== 'error' ? <img src={result.url} alt={`Floorplan of ${name}`} /> :
         <div className="audit-floor-message">
           {result === 'error' ? <><p role="status">Preview unavailable.</p><button type="button" className="audit-button audit-button-secondary"
-            onClick={() => { renderer.invalidate(layout, current.id); setResult(null); retry(value => value + 1) }}>Retry preview</button></> :
+            onClick={() => { renderer.invalidate(layout, current.id, zoneOverlays(zones, layout.project, current.id)); setResult(null); retry(value => value + 1) }}>Retry preview</button></> :
             <p role="status">Loading floor preview…</p>}
         </div>}
     </div>
@@ -73,8 +77,8 @@ function EnlargedFloor({ layout, renderer, floorId, navigate, close }: {
   </dialog>
 }
 
-function FloorTile({ layout, floor, renderer, enlarge }: {
-  layout: LayoutDocument; floor: FloorData; renderer: FloorPreviewRenderer;
+function FloorTile({ layout, zones, floor, renderer, enlarge }: {
+  layout: LayoutDocument; zones: Zones; floor: FloorData; renderer: FloorPreviewRenderer;
   enlarge: (floorId: string) => void
 }) {
   const card = useRef<HTMLElement>(null)
@@ -94,7 +98,8 @@ function FloorTile({ layout, floor, renderer, enlarge }: {
     if (!visible) return
     let active = true
     let url: string | undefined
-    void renderer.render(layout, floor.id).then(blob => {
+    const overlays: ZoneOverlay[] = zoneOverlays(zones, layout.project, floor.id)
+    void renderer.render(layout, floor.id, overlays).then(blob => {
       if (!active) return
       url = URL.createObjectURL(blob)
       setResult({ url })
@@ -104,13 +109,13 @@ function FloorTile({ layout, floor, renderer, enlarge }: {
       setResult('error')
     })
     return () => { active = false; if (url) URL.revokeObjectURL(url) }
-  }, [attempt, visible, renderer, layout, floor.id])
+  }, [attempt, visible, renderer, layout, floor.id, zones])
   return <article className="audit-floor-tile" ref={card}>
     {result && result !== 'error' ? <button type="button" className="audit-floor-open" aria-label={`Enlarge ${name}`}
       onClick={() => enlarge(floor.id)}>
       <span className="audit-floor-name">{name}<Icon name="maximize" /></span>
       <img className="audit-floor-image" src={result.url} alt="" draggable={false} onError={() => {
-        renderer.invalidate(layout, floor.id)
+        renderer.invalidate(layout, floor.id, zoneOverlays(zones, layout.project, floor.id))
         setResult('error')
       }} />
     </button> : <>
@@ -122,7 +127,7 @@ function FloorTile({ layout, floor, renderer, enlarge }: {
   </article>
 }
 
-function Floors({ layout }: { layout: LayoutDocument }) {
+function Floors({ layout, zones }: { layout: LayoutDocument; zones: Zones }) {
   const [renderer, setRenderer] = useState<FloorPreviewRenderer | null>(null)
   const [enlargedFloorId, setEnlargedFloorId] = useState<string | null>(null)
   useEffect(() => {
@@ -132,14 +137,14 @@ function Floors({ layout }: { layout: LayoutDocument }) {
   }, [])
   return <>
     <div className="audit-floor-grid">{renderer && layout.project.floors.map(floor =>
-      <FloorTile key={floor.id} layout={layout} floor={floor} renderer={renderer} enlarge={setEnlargedFloorId} />)}</div>
-    {renderer && enlargedFloorId && <EnlargedFloor layout={layout} renderer={renderer}
+      <FloorTile key={floor.id} layout={layout} zones={zones} floor={floor} renderer={renderer} enlarge={setEnlargedFloorId} />)}</div>
+    {renderer && enlargedFloorId && <EnlargedFloor layout={layout} zones={zones} renderer={renderer}
       floorId={enlargedFloorId} navigate={setEnlargedFloorId} close={() => setEnlargedFloorId(null)} />}
   </>
 }
 
 export function LayoutWorkspace({ jobId, repository, onOpen, opening }: {
-  jobId: string; repository: Partial<LayoutRepository>; onOpen: () => void; opening: boolean
+  jobId: string; repository: Partial<LayoutRepository> & { get?: (id: string) => Promise<AuditJob | null> }; onOpen: () => void; opening: boolean
 }) {
   const [read, setRead] = useState<LayoutRead>({ status: 'loading' })
   const [attempt, retry] = useState(0)
@@ -154,8 +159,11 @@ export function LayoutWorkspace({ jobId, repository, onOpen, opening }: {
         const saved = await repository.getLayout(jobId)
         const layout = saved === null ? null : parseLayoutDocument(saved)
         if (layout && layout.jobId !== jobId) throw new Error('The saved layout belongs to another job.')
+        // Zones are optional context for the previews; the floorplans still render without them.
+        const zones = layout ? (await repository.get?.(jobId).catch(() => null))?.hvacZones ?? [] : []
         if (active && request === sequence) setRead(previous => previous.status === 'ready' &&
-          previous.layout?.id === layout?.id && previous.layout?.revision === layout?.revision ? previous : { status: 'ready', layout })
+          previous.layout?.id === layout?.id && previous.layout?.revision === layout?.revision &&
+          JSON.stringify(previous.zones) === JSON.stringify(zones) ? previous : { status: 'ready', layout, zones })
       } catch (error) {
         if (active && request === sequence) {
           console.warn('Unable to read saved Home Layout.', error)
@@ -187,7 +195,8 @@ export function LayoutWorkspace({ jobId, repository, onOpen, opening }: {
         read.status === 'error' ? <div className="audit-layout-empty"><h3 role="alert">Home Layout could not be loaded</h3>
           <button type="button" className="audit-button audit-button-secondary"
             onClick={() => { setRead({ status: 'loading' }); retry(value => value + 1) }}>Retry loading</button></div> :
-        layout && count ? <Floors key={JSON.stringify([layout.id, layout.revision])} layout={layout} /> :
+        layout && count ? <Floors key={JSON.stringify([layout.id, layout.revision, read.status === 'ready' ? read.zones : []])} layout={layout}
+          zones={read.status === 'ready' ? read.zones : []} /> :
         <div className="audit-layout-empty"><span className="audit-icon-tile"><Icon name="layout" /></span>
           <h3>{layout ? 'No Saved Levels' : 'No Home Layout Yet'}</h3>
           <p>{layout ? 'Add a level in Home Layout to see its floorplan here.' : 'Create a layout to view individual floorplans for this property.'}</p>

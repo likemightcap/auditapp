@@ -88,9 +88,56 @@ opens zone mode (its badge shows the zone count). Opening it never creates a zon
   mode is open the layout reports *Editing*, so Return To Job and page unload cannot
   silently discard the draft.
 
-Outside zone mode, each zoned space has a thin inset outline in its zone color and a
-small number badge (bump-outs use their true outline, without a badge). The standalone
-map (no job) does not show zones.
+Outside zone mode, each zone is drawn as a thin inset outline in its zone color with one
+numbered badge. Touching spaces of a zone on a floor are **welded into a single region**
+(one outline, one badge at its top-left corner; courtyards stay as holes, separate
+regions each get their own badge). Bump-outs keep their true outline. The standalone map
+(no job) does not show zones.
+
+### Zones in previews, reports and PDF export
+
+The same welded outlines and badges are drawn on the layout previews in the audit app
+(Layout overview tiles and enlarged view), in the Review PDF report floorplans, and in
+the map's **Export PDF** tool and live preview. Export PDF has a **HIDE ZONES** option
+(shown for job-linked layouts) that removes the zone lines and labels. Geometry and
+markup come from `zoneOverlays` / `zoneOverlayMarkup` in
+[zones.ts](../src/domain/hvac/zones.ts); the map document loads the saved zones through
+[overlay.ts](../src/hvac-zones/overlay.ts). `ExportPdfModal.tsx` is a third pinned seam.
+
+## Rectangle labels (square feet and dimensions)
+
+Each map rectangle shows its square footage, then **W:xx x H:xx** in a slightly smaller
+size, then its name. The old rule that hid the whole stack on small rectangles is replaced:
+the labels shrink to fit (down to a minimum readable size). Rectangles too small even for
+that get their name, square footage and dimensions in a stroke-only box on the outside of
+the whole structure, with a leader line to the rectangle. Each box is measured against
+everything drawn on the floor (linear-feet lines and labels, opening labels, utilities) and
+against other boxes, and stays on the edge its rectangle is on, stepping outward past the lines (sliding along
+the edge costs more than going out) until it is completely clear; only its leader line may
+cross things. All of these are labels: **Hide Labels** in Export PDF removes the
+text, boxes and leader lines. Layout logic lives in
+[rectangleLabels.ts](../src/map-labels/rectangleLabels.ts) and is rendered by `Workspace.tsx`.
+
+### Overhang and over-unconditioned-space labels
+
+The brown square-footage label for an overhang or area over unconditioned space no longer
+collides with the rectangle's own labels. When the region is (almost) the whole rectangle
+(90% or more) the two numbers are the same, so only the rectangle's label is shown and the
+hatch marks the region. Otherwise the brown label stays at the centre of its region when
+that is clear, or moves to the nearest free spot inside the region (shrinking once if
+needed); if nothing fits, the hatch alone marks it. See `placeOverflowLabel` in
+[rectangleLabels.ts](../src/map-labels/rectangleLabels.ts).
+
+### Map layer order
+
+Bottom to top: grid, outside label boxes, linear-feet markers, rectangles, **zone outlines**,
+windows / doors / skylights / utilities, **all labels** (rectangle square feet, dimensions and
+names, ceiling boxes, overhang areas, opening sizes), your text, then the **zone number
+badges**. Labels are drawn in one dedicated layer so no window or door can cover them, and zone
+lines sit under openings. Labels on small shapes that would crowd the top edge are nudged
+toward the middle (never below a ceiling box). The saved zone outlines are published by the
+zone layer and drawn by `Workspace.tsx` ([zoneLines.ts](../src/hvac-zones/zoneLines.ts)); the
+export preview inserts the same layers at the same heights.
 
 ## Load allocation
 
@@ -128,6 +175,7 @@ The map editor remains frozen except for two approved, pinned seams in
 [verifyShellBuild.mjs](../tests/verifyShellBuild.mjs):
 
 - `src/App.tsx` mounts `HvacZoneLayer` only for job-linked layouts.
+- `src/components/ExportPdfModal.tsx` adds the Hide Zones option.
 - `src/utils/calculations.ts` exports the existing `bumpOutWorldPolygon` (logic unchanged).
 
 The zone layer lives in [src/hvac-zones](../src/hvac-zones) and injects its own CSS,
@@ -138,8 +186,7 @@ so the protected map stylesheet asset is byte-identical.
 1. **Done** – Domain model, migration, allocation and validation ([zones.ts](../src/domain/hvac/zones.ts), [tests](../tests/hvacZones.test.mjs)).
 2. **Done** – HVAC Zones subsection, equipment field order, shared distribution, preference/notes/report mapping.
 3. **Done** – Home Layout zone mode, persistent indicators, HVAC ↔ map deep link.
-4. **Next** – Show zone outlines in the read-only Layout overview and PDF floorplans;
-   update the historical browser runners that still target the old HVAC tabs
+4. **Next** – Update the historical browser runners that still target the old HVAC tabs
    (`runDesignRolloutBrowser.mjs`, `runCleanupPass2Browser.mjs`, `runDesignSystemBrowser.mjs`);
    map Snugg Pro HVAC records when the integration is designed.
 

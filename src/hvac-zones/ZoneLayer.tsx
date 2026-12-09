@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { AuditJob } from '../domain/audit/model'
-import { applyZoneSpaces, layoutSpaces, spaceKey, spaceOutline, zoneAllocation, zoneLabel, zoneStyle,
-  type ConditionedSpace, type SpaceRef } from '../domain/hvac/zones'
+import { applyZoneSpaces, layoutSpaces, spaceKey, spaceOutline, zoneAllocation, zoneLabel, zoneOverlayMarkup, zoneOverlays,
+  zoneStyle, type ConditionedSpace, type SpaceRef, type ZoneOverlay } from '../domain/hvac/zones'
 import { IndexedDbAuditRepository } from '../repositories/IndexedDbAuditRepository'
 import { AuditRepositoryError } from '../repositories/AuditRepository'
 import { useEditor } from '../state/EditorContext'
 import { takeZoneFocus } from './focus'
+import { publishZoneLines } from './zoneLines'
 import styles from './zone-layer.css?inline'
 
 interface DraftZone { id: string; spaces: SpaceRef[]; isNew: boolean }
@@ -14,30 +15,15 @@ interface Draft { zones: DraftZone[]; activeId: string | null }
 type Point = { x: number; y: number }
 const points = (outline: Point[]) => outline.map(point => `${point.x},${point.y}`).join(' ')
 const area = (value: number) => `${Math.round(value).toLocaleString('en-US')} sq ft`
-const bounds = (outline: Point[]) => {
-  const xs = outline.map(point => point.x), ys = outline.map(point => point.y)
-  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) }
-}
 // Same dimming as the map's selection focus view.
 const FOCUS_DIM = 'rgba(11, 22, 40, 0.42)'
 
-function ZoneBand({ id, outline, color, dashed, zoom, inset, width }: {
-  id: string; outline: Point[]; color: string; dashed: boolean; zoom: number; inset: number; width: number
+function Overlay({ overlays, zoom, prefix, fillOpacity, emphasis, parts }: {
+  overlays: ZoneOverlay[]; zoom: number; prefix: string; fillOpacity?: number; emphasis?: number; parts?: 'both' | 'badges'
 }) {
-  // A stroke masked to the inside of the shape, starting `inset` screen pixels from its edge.
-  const shape = points(outline)
-  return <>
-    <mask id={id}><polygon points={shape} fill="white" />
-      <polygon points={shape} fill="none" stroke="black" strokeWidth={(inset * 2) / zoom} strokeLinejoin="miter" /></mask>
-    <polygon points={shape} fill="none" stroke={color} strokeWidth={((inset + width) * 2) / zoom} mask={`url(#${id})`}
-      strokeDasharray={dashed ? `${10 / zoom} ${6 / zoom}` : undefined} strokeLinejoin="miter" />
-  </>
-}
-function Badge({ x, y, zoom, color, number }: { x: number; y: number; zoom: number; color: string; number: number }) {
-  return <g transform={`translate(${x + 13 / zoom}, ${y + 13 / zoom}) scale(${1 / zoom})`} pointerEvents="none">
-    <circle r={8} fill={color} />
-    <text className="hz-badge-text" textAnchor="middle" dominantBaseline="central">{number}</text>
-  </g>
+  const markup = zoneOverlayMarkup(overlays, zoom, { idPrefix: prefix, inset: 3, width: 2, radius: 8, fillOpacity, emphasis, parts,
+    minBadgePx: { width: 44, height: 30 } })
+  return <g pointerEvents="none" dangerouslySetInnerHTML={{ __html: markup }} />
 }
 
 export function HvacZoneLayer() {
@@ -81,6 +67,11 @@ export function HvacZoneLayer() {
 
   const spaces = useMemo(() => layoutSpaces(project), [project])
   const saved = useMemo(() => job ? zoneAllocation(job, project) : null, [job, project])
+  // Saved zone outlines are drawn by the map itself, under windows and doors; only the badges stay here.
+  const floorOverlays = useMemo(() => !draft && job && activeFloor ? zoneOverlays(job.hvacZones, project, activeFloor.id) : [],
+    [draft, job, project, activeFloor])
+  useEffect(() => { publishZoneLines(floorOverlays) }, [floorOverlays])
+  useEffect(() => () => publishZoneLines([]), [])
 
   const enter = useCallback(async (focusId: string | null = null) => {
     const repo = repository.current
@@ -227,24 +218,10 @@ export function HvacZoneLayer() {
   const hasFloors = project.floors.length > 0
 
   if (!draft) {
-    const indicators = saved?.zones.flatMap(zone => zone.spaces.filter(space => space.floorId === activeFloor?.id)
-      .map(space => ({ zone, space }))) ?? []
     return createPortal(<>
       {style}
-      {indicators.length > 0 && <svg className="hz-indicators" aria-hidden="true">
-        <g transform={transform}>
-          {indicators.map(({ zone, space }, index) => {
-            const outline = spaceOutline(space.entity)
-            const box = bounds(outline)
-            const badge = (box.maxX - box.minX) * camera.zoom > 44 && (box.maxY - box.minY) * camera.zoom > 30 &&
-              space.entity.metadata.shapeType !== 'bumpout'
-            return <g key={spaceKey(space)}>
-              <ZoneBand id={`hz-band-${index}`} outline={outline} color={zone.color} dashed={zone.dashed}
-                zoom={camera.zoom} inset={3} width={2} />
-              {badge && <Badge x={box.minX} y={box.minY} zoom={camera.zoom} color={zone.color} number={zone.number} />}
-            </g>
-          })}
-        </g>
+      {floorOverlays.length > 0 && <svg className="hz-indicators" aria-hidden="true">
+        <g transform={transform}><Overlay overlays={floorOverlays} zoom={camera.zoom} prefix="hz-band" parts="badges" /></g>
       </svg>}
       {hasFloors && <div className="hz-launch" onPointerDown={event => event.stopPropagation()}>
         {notice && <p className="hz-notice" role="status">{notice}</p>}
@@ -271,6 +248,12 @@ export function HvacZoneLayer() {
   const byFloor = spaces.floors.map(floor => ({ floor, rooms: assigned.filter(space => space.floorId === floor.id) }))
     .filter(entry => entry.rooms.length)
   const canAdd = !draft.zones.some(zone => zone.isNew && !zone.spaces.length)
+  const draftZones = draft.zones.map(zone => ({ id: zone.id, spaces: zone.spaces, heatingLoadPercent: { state: 'unanswered' as const },
+    coolingLoadPercent: { state: 'unanswered' as const }, notes: { state: 'unanswered' as const } }))
+  const focusOverlays = activeFloor ? zoneOverlays(draftZones, project, activeFloor.id) : []
+  const activeOverlays = focusOverlays.filter(overlay => overlay.number === activeNumber)
+    .map(overlay => ({ ...overlay, dashed: false }))
+  const otherOverlays = focusOverlays.filter(overlay => overlay.number !== activeNumber)
 
   return createPortal(<>
     {style}
@@ -289,23 +272,10 @@ export function HvacZoneLayer() {
         </defs>
         <g transform={transform}>
           <rect x={-1e5} y={-1e5} width={2e5} height={2e5} fill={FOCUS_DIM} mask="url(#hz-focus-mask)" />
-          {floorSpaces.map(space => {
-            const key = spaceKey(space)
-            const zoneId = owner.get(key)
-            const zoneNumber = zoneId ? number(zoneId) : 0
-            const zone = zoneId ? zoneStyle(zoneNumber) : null
-            const selected = Boolean(zoneId) && zoneId === active?.id
-            const outline = spaceOutline(space.entity)
-            const box = bounds(outline)
-            const badge = zone && (box.maxX - box.minX) * camera.zoom > 44 && (box.maxY - box.minY) * camera.zoom > 30
-            return <g key={key} data-space={key} className="hz-space">
-              <polygon points={points(outline)} filter={selected ? 'url(#hz-glow)' : undefined}
-                fill={selected ? `${zone!.color}38` : zone ? `${zone.color}1c` : 'rgba(255, 255, 255, 0.001)'}
-                stroke={zone?.color ?? 'none'} strokeWidth={(selected ? 3.5 : 2) / camera.zoom}
-                strokeDasharray={zone && !selected ? `${8 / camera.zoom} ${5 / camera.zoom}` : undefined} />
-              {badge && <Badge x={box.minX} y={box.minY} zoom={camera.zoom} color={zone!.color} number={zoneNumber} />}
-            </g>
-          })}
+          <Overlay overlays={otherOverlays} zoom={camera.zoom} prefix="hz-other" fillOpacity={0.1} />
+          <Overlay overlays={activeOverlays} zoom={camera.zoom} prefix="hz-active" fillOpacity={0.22} emphasis={1.6} />
+          {floorSpaces.map(space => <polygon key={spaceKey(space)} data-space={spaceKey(space)} className="hz-space"
+            points={points(spaceOutline(space.entity))} fill="rgba(255, 255, 255, 0.001)" />)}
         </g>
       </svg>
     </div>

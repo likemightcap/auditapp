@@ -226,3 +226,53 @@ test('reports name zones and summarize assigned spaces without layout identifier
   assert.match(text, /"label":"HVAC zone","text":"Zone 1"/)
   assert.doesNotMatch(text, /kitchen|Object id/)
 })
+
+test('touching spaces of a zone weld into one outline with a single label; separate and bump-out shapes stay apart', async () => {
+  const { zoneOverlays, zoneOverlayMarkup } = await import('../src/domain/hvac/zones.ts')
+  const l = project([floor('f1', '1st Floor', [rect('tall', 0, 0, 10, 20), rect('wide', 10, 8, 20, 12),
+    rect('far', 50, 0, 10, 10), rect('ring', 100, 0, 3, 3)])])
+  const job = createAuditJob()
+  const zone = createZone(job)
+  zone.spaces.push({ floorId: 'f1', objectId: 'tall' }, { floorId: 'f1', objectId: 'wide' }, { floorId: 'f1', objectId: 'far' })
+  const [overlay] = zoneOverlays(job.hvacZones, l, 'f1')
+  assert.equal(overlay.number, 1)
+  assert.equal(overlay.shapes.length, 2)
+  const [welded, separate] = overlay.shapes.sort((a, b) => b.width - a.width)
+  // The L-shaped union has six corners and no internal seam between the two rectangles.
+  assert.equal(welded.path, 'M0 0L10 0L10 8L30 8L30 20L0 20Z')
+  assert.deepEqual(welded.anchor, { x: 0, y: 0 })
+  assert.equal(separate.path, 'M50 0L60 0L60 10L50 10Z')
+  assert.equal(zoneOverlays(job.hvacZones, l, 'other').length, 0)
+  const markup = zoneOverlayMarkup([overlay], 10, { idPrefix: 't', inset: 4, width: 3, radius: 11 })
+  assert.equal(markup.match(/<circle/g).length, 2)
+  assert.match(markup, /mask="url\(#t-0-\d\)"/)
+  // A courtyard stays a hole in the same region.
+  const donut = project([floor('f1', 'F', [rect('n', 0, 0, 30, 10), rect('s', 0, 20, 30, 10),
+    rect('w', 0, 10, 10, 10), rect('e', 20, 10, 10, 10)])])
+  zone.spaces = ['n', 's', 'w', 'e'].map(objectId => ({ floorId: 'f1', objectId }))
+  const [ring] = zoneOverlays(job.hvacZones, donut, 'f1')
+  assert.equal(ring.shapes.length, 1)
+  assert.equal(ring.shapes[0].path.split('Z').length - 1, 2)
+})
+
+test('bump-outs weld with the rectangle they attach to into one outline and one label', async () => {
+  const { zoneOverlays } = await import('../src/domain/hvac/zones.ts')
+  const bump = { id: 'bay', type: 'rectangle', x: 2, y: -3, width: 6, height: 3, rotation: 0, label: '',
+    metadata: { shapeType: 'bumpout', hostEdge: 'bottom', bumpOutFlats: 3 } }
+  const l = project([floor('f1', '1st Floor', [rect('host', 0, 0, 10, 10), bump, rect('far', 30, 0, 5, 5)])])
+  const job = createAuditJob()
+  const zone = createZone(job)
+  zone.spaces.push({ floorId: 'f1', objectId: 'host' }, { floorId: 'f1', objectId: 'bay' })
+  let [overlay] = zoneOverlays(job.hvacZones, l, 'f1')
+  assert.equal(overlay.shapes.length, 1)
+  const [shape] = overlay.shapes
+  assert.ok(!/M2 0|L2 0L8 0/.test(shape.path), 'the shared base edge is gone')
+  assert.ok(shape.path.startsWith('M0 0') || shape.path.includes('L0 0'))
+  assert.equal(shape.height, 13)
+  assert.equal(shape.anchor.y, -3)
+  assert.equal(shape.path.split('Z').length - 1, 1)
+  // A bump-out that touches nothing in its zone stays its own region.
+  zone.spaces = [{ floorId: 'f1', objectId: 'bay' }, { floorId: 'f1', objectId: 'far' }]
+  ;[overlay] = zoneOverlays(job.hvacZones, l, 'f1')
+  assert.equal(overlay.shapes.length, 2)
+})

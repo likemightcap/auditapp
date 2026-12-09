@@ -1,14 +1,15 @@
 import type { LayoutDocument } from '../../layout/layoutDocument'
 import { FloorSceneClient } from '../../layout-export/renderClient'
 import type { ProjectFrame } from '../../layout-export/projectFrame'
+import type { ZoneOverlay } from '../../domain/hvac/zones'
 
 export const previewStyle = {
   themePreset: 'light', hueColor: null, hideGrid: true, hideLabels: false,
-  hideLinearFeetMarkers: false, hideUtilities: false,
+  hideLinearFeetMarkers: false, hideUtilities: false, hideZones: false,
 } as const
 
-export function previewKey(layout: LayoutDocument, floorId: string) {
-  return JSON.stringify([layout.jobId, layout.id, layout.revision, floorId, previewStyle])
+export function previewKey(layout: LayoutDocument, floorId: string, zones: readonly ZoneOverlay[] = []) {
+  return JSON.stringify([layout.jobId, layout.id, layout.revision, floorId, previewStyle, zones])
 }
 
 const completed = new Map<string, Blob>()
@@ -22,8 +23,8 @@ export class FloorPreviewRenderer {
   private disposed = false
   private pending = 0
 
-  render(layout: LayoutDocument, floorId: string): Promise<Blob> {
-    const key = previewKey(layout, floorId)
+  render(layout: LayoutDocument, floorId: string, zones: ZoneOverlay[] = []): Promise<Blob> {
+    const key = previewKey(layout, floorId, zones)
     const ready = completed.get(key)
     if (ready) {
       completed.delete(key)
@@ -36,7 +37,7 @@ export class FloorPreviewRenderer {
     const result = this.queue.then(async () => {
       if (this.disposed) throw new Error('The preview was closed.')
       const revision = JSON.stringify([layout.jobId, layout.id, layout.revision])
-      const { image, frame } = await this.client.render(layout.project, floorId, previewStyle, frames.get(revision))
+      const { image, frame } = await this.client.render(layout.project, floorId, previewStyle, frames.get(revision), zones)
       if (!frames.has(revision)) {
         frames.set(revision, frame)
         const oldest = frames.keys().next()
@@ -59,8 +60,8 @@ export class FloorPreviewRenderer {
     return result
   }
 
-  invalidate(layout: LayoutDocument, floorId: string) {
-    completed.delete(previewKey(layout, floorId))
+  invalidate(layout: LayoutDocument, floorId: string, zones: ZoneOverlay[] = []) {
+    completed.delete(previewKey(layout, floorId, zones))
   }
 
   dispose() {

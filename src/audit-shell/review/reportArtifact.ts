@@ -3,6 +3,7 @@ import { extractMapMeasurements } from '../../measurements/MapDataAdapter'
 import { FloorSceneClient } from '../../layout-export/renderClient'
 import type { ProjectFrame } from '../../layout-export/projectFrame'
 import { previewStyle } from '../layout-preview/previewRenderer'
+import { zoneOverlays } from '../../domain/hvac/zones'
 import { auditSections } from '../routes'
 import { normalizeReport, reportLabel } from './reportData'
 import { renderReport, reportTheme, type ReportImage } from './reportPdf'
@@ -77,7 +78,7 @@ export async function generateReport(source: AuditReportSource, selected: Readon
     try {
       for (const floor of layout.project.floors) {
         try {
-          const result = await renderer.render(layout.project, floor.id, previewStyle, frame)
+          const result = await renderer.render(layout.project, floor.id, previewStyle, frame, zoneOverlays(job.hvacZones, layout.project, floor.id))
           frame = result.frame
           floors.push({ label: floor.name, format: 'png', bytes: await pngImage(result.image, 2400) })
         } catch (cause) { throw new Error(`Saved floor "${floor.name}" could not be rendered. No report was generated.`, { cause }) }

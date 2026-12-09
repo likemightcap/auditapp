@@ -7,11 +7,12 @@ import { EditorProvider } from '../state/EditorContext'
 import { parseLayoutProject } from '../layout/layoutDocument'
 import { fitProjectFrame, floorViewport, frameFloorScene, type FloorBounds } from './projectFrame'
 import type { FloorRenderRequest } from './renderClient'
+import { zoneOverlayMarkup } from '../domain/hvac/zones'
 import '../index.css'
 
 const boundsStyle: ExportPdfStyleOptions = {
   themePreset: 'standard', hueColor: null, hideGrid: true, hideLabels: false,
-  hideLinearFeetMarkers: false, hideUtilities: false,
+  hideLinearFeetMarkers: false, hideUtilities: false, hideZones: true,
 }
 
 async function inlineImages(svg: SVGSVGElement) {
@@ -46,7 +47,7 @@ export function startPreviewFrame(host: HTMLElement) {
   host.style.cssText = `display:flex;width:${width}px;height:${height}px;overflow:hidden`
   window.addEventListener('message', async (event: MessageEvent) => {
     if (event.source !== window.parent || event.origin !== origin || event.data?.type !== 'layout-preview-render') return
-    const { id, project: input, floorId, options, frame: inputFrame } = event.data as FloorRenderRequest
+    const { id, project: input, floorId, options, frame: inputFrame, zones } = event.data as FloorRenderRequest
     if (typeof id !== 'string' || typeof floorId !== 'string') return
     const react = createRoot(host)
     let clone: SVGSVGElement | null = null
@@ -85,6 +86,29 @@ export function startPreviewFrame(host: HTMLElement) {
       clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink')
       frameFloorScene(clone, frame, !options.hideGrid)
       applyExportStyleToSvgClone(clone, options)
+      // Labels moved outside small rectangles are labels too: hide their boxes and leader lines with the text.
+      if (options.hideLabels) clone.querySelectorAll('.rect-outside-labels').forEach(node => node.remove())
+      if (zones?.length && !options.hideZones) {
+        const scene = clone.querySelector<SVGGElement>(':scope > g')
+        const zoom = frame.zoom
+        const layer = (parts: 'lines' | 'badges', inset: number) => {
+          const markup = zoneOverlayMarkup(zones, zoom, { idPrefix: `zone-export-${parts}`, inset, width: 3, radius: 11, parts })
+          const parsed = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`, 'image/svg+xml')
+          if (parsed.querySelector('parsererror')) return null
+          const group = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+          group.setAttribute('pointer-events', 'none')
+          group.append(...Array.from(parsed.documentElement.childNodes, node => document.importNode(node, true)))
+          return group
+        }
+        const lines = layer('lines', 4), badges = layer('badges', 4)
+        if (scene && lines) {
+          // Outlines sit above the rectangles and under windows, doors and labels; badges sit above everything.
+          const firstOpening = Array.from(scene.querySelectorAll(':scope > .map-entity')).find(node => !node.classList.contains('map-entity-rectangle'))
+          const labels = scene.querySelector(':scope > .map-labels-layer')
+          scene.insertBefore(lines, firstOpening ?? labels ?? null)
+        }
+        if (scene && badges) scene.append(badges)
+      }
       await inlineImages(clone)
       const style = document.createElementNS('http://www.w3.org/2000/svg', 'style')
       // Serialize the existing scene CSS, as the PDF preview does.
