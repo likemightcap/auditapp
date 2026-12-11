@@ -10877,6 +10877,10 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
           updated.x = resolvedPosition.x;
           updated.y = resolvedPosition.y;
 
+          // An unchanged opening is not dispatched again, so a re-render can never re-send the same edit.
+          if (JSON.stringify(updated) === JSON.stringify(existing)) {
+            return;
+          }
           dispatch({ type: "UPSERT_ENTITY", entity: updated });
         }}
         onSubmit={() => {
@@ -10926,6 +10930,10 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
           updated.x = resolvedPosition.x;
           updated.y = resolvedPosition.y;
 
+          // An unchanged opening is not dispatched again, so a re-render can never re-send the same edit.
+          if (JSON.stringify(updated) === JSON.stringify(existing)) {
+            return;
+          }
           dispatch({ type: "UPSERT_ENTITY", entity: updated });
         }}
         onSubmit={() => {
@@ -10994,6 +11002,10 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
           updated.x = resolvedPosition.x;
           updated.y = resolvedPosition.y;
 
+          // An unchanged opening is not dispatched again, so a re-render can never re-send the same edit.
+          if (JSON.stringify(updated) === JSON.stringify(existing)) {
+            return;
+          }
           dispatch({ type: "UPSERT_ENTITY", entity: updated });
         }}
         onSubmit={() => {

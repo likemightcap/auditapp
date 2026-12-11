@@ -131,6 +131,8 @@ export function WindowModal({
     ) {
       return;
     }
+    // Remember what was sent so a re-render with the same values does not send it again.
+    initialLivePayloadRef.current = payload;
     onLiveChange(payload);
   }, [canSubmit, frame, glazing, heightFt, isLiveChangeReady, isOpen, onLiveChange, showProperties, widthFt]);
 
