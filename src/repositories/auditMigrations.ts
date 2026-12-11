@@ -10,6 +10,19 @@ export const AUDIT_MEASUREMENT_STORE = "measurementSettings";
 export const AUDIT_PHOTO_ASSET_STORE = "photoAssets";
 export const AUDIT_PHOTO_ASSIGNMENT_STORE = "photoAssignments";
 
+// Duplex, townhouse and 2-4 unit homes become Single Family Attached with a more specific attached type.
+function splitHomeType(building: Record<string, unknown>) {
+  const homeType = building.homeType;
+  const empty = { state: "unanswered" };
+  if (!homeType || typeof homeType !== "object") return { attachedType: empty };
+  const field = homeType as { state?: unknown; value?: unknown };
+  if (field.state === "answered" && typeof field.value === "string" &&
+      ["duplex", "townhouse", "two_to_four_units"].includes(field.value)) {
+    return { homeType: { ...field, value: "attached" }, attachedType: homeType };
+  }
+  return { attachedType: empty };
+}
+
 export function decodeAuditRecord(value: unknown): AuditJob {
   try {
     let input = record(value, "$");
@@ -184,6 +197,28 @@ export function decodeAuditRecord(value: unknown): AuditJob {
       input = { ...input, schemaVersion: 14, hvacZones: [],
         hvacSystems: hvacSystems.map((entry, index) => ({ hvacZoneId: empty, zoneHeatingSharePercent: empty,
           zoneCoolingSharePercent: empty, ...record(entry, `$.hvacSystems[${index}]`) })) };
+    }
+    if (input.schemaVersion === 14) {
+      const metadata = record(input.auditMetadata, "$.auditMetadata");
+      const building = record(input.building, "$.building");
+      const empty = { state: "unanswered" };
+      const { resultsDate: _results, jobType: _type, ...kept } = metadata;
+      const envelope = record(input.envelope, "$.envelope");
+      const withSource = (key: "windows" | "skylights" | "doors") => {
+        const values = envelope[key];
+        if (!Array.isArray(values)) throw new AuditDataError(`$.envelope.${key}`, "Expected an array");
+        return values.map((value, index) => {
+          const opening = record(value, `$.envelope.${key}[${index}]`);
+          if (Object.hasOwn(opening, "layoutSource")) throw new AuditDataError(`$.envelope.${key}[${index}].layoutSource`, "Unexpected field in legacy record");
+          return { ...opening, layoutSource: empty };
+        });
+      };
+      // Results date and job type are retired; the job template starts unanswered until templates are managed.
+      input = { ...input, schemaVersion: 15,
+        auditMetadata: { ...kept, jobTemplate: empty },
+        envelope: { ...envelope, windows: withSource("windows"), skylights: withSource("skylights"), doors: withSource("doors") },
+        building: { bathFans: { present: empty, count: empty, improperCount: empty },
+          ...building, ...splitHomeType(building) } };
     }
     if (input.schemaVersion !== AUDIT_SCHEMA_VERSION) {
       throw new AuditRepositoryError("unsupported_schema",

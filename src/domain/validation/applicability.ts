@@ -69,7 +69,7 @@ export function collectObservations(job: AuditJob): AuditObservation[] {
       walk(child, key ? `${key}.${name}` : name, `${path}/${name}`, module, active, entityId, gate);
     }
   };
-  for (const key of ["customer", "property", "auditMetadata", "program", "household", "billAccess", "concerns", "notes"] as const) {
+  for (const key of ["customer", "property", "auditMetadata", "household", "billAccess", "concerns", "notes"] as const) {
     walk(job[key], key, `/${key}`, "job");
   }
   const buildingGate = (key: string): Applicability => {
@@ -82,6 +82,7 @@ export function collectObservations(job: AuditJob): AuditObservation[] {
       return when(location === undefined ? undefined : ["cantilever", "both"].includes(location));
     }
     if (key === "building.recessedLighting.count") return when(valueOf(job.building.recessedLighting.present));
+    if (key === "building.bathFans.count" || key === "building.bathFans.improperCount") return when(valueOf(job.building.bathFans.present));
     if (key === "building.garageCapacity" || key === "building.garageArea") return when(valueOf(job.building.garagePresent));
     if (key === "building.foundation.otherDescription") {
       const share = valueOf(job.building.foundation.other);
@@ -96,6 +97,7 @@ export function collectObservations(job: AuditJob): AuditObservation[] {
       const type = valueOf(job.building.homeType);
       return when(type === undefined ? undefined : ["attached", "duplex", "townhouse", "two_to_four_units"].includes(type));
     }
+    if (key === "building.attachedType") return when(valueOf(job.building.homeType) === undefined ? undefined : valueOf(job.building.homeType) === "attached");
     return "applicable";
   };
   walk(job.building, "building", "/building", "building", "applicable", null, buildingGate);

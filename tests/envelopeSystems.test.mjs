@@ -48,7 +48,7 @@ test('legacy audit schema 4 opening observations migrate to current schema witho
   const old = structuredClone(record)
   old.schemaVersion = 4
   for (const opening of [...old.envelope.windows, ...old.envelope.skylights, ...old.envelope.doors]) {
-    delete opening.width; delete opening.height
+    delete opening.width; delete opening.height; delete opening.layoutSource
     if ('glazing' in opening) delete opening.location
   }
   const migrated = decodeAuditRecord(old)
@@ -87,7 +87,8 @@ test('wall and opening systems save atomically with links, preserve separate lay
   assert.equal(saved.job.envelope.walls[0].area.value.value, 84.125)
   assert.equal(saved.job.envelope.walls[0].insulation[0].coveragePercent.value, 75)
   assert.equal(saved.job.envelope.walls[0].continuousInsulation[0].id, 'continuous-1')
-  assert.equal(saved.job.envelope.windows[0].width.value.value, 3.25)
+  // The layout's single window also created its own layout-managed window type.
+  assert.equal(saved.job.envelope.windows.find(item => item.id === 'system-window').width.value.value, 3.25)
   assert.equal(saved.settings.envelopeLinks.length, 2)
   assert.deepEqual((await repo.getMeasurementContext(other.id)).settings, null)
   const reopened = new AtticSession(job.id, repo, () => {})
@@ -95,7 +96,7 @@ test('wall and opening systems save atomically with links, preserve separate lay
   await reopened.load()
   assert.deepEqual(reopened.getSnapshot().preferences.envelopeLinks[1].objects, [windowRef])
   await reopened.saveModal((draft, settings) => {
-    draft.envelope.windows.splice(0, 1)
+    draft.envelope.windows.splice(draft.envelope.windows.findIndex(item => item.id === window.id), 1)
     settings.envelopeLinks = settings.envelopeLinks.filter(link => link.recordId !== window.id)
   })
   assert.equal((await repo.getMeasurementContext(job.id)).settings.envelopeLinks.length, 1)
@@ -111,13 +112,14 @@ test('map links validate current object kind, record ownership and layout revisi
   await assert.rejects(session.saveModal((draft, settings) => {
     draft.envelope.windows.push(window); settings.envelopeLinks.push(invalid)
   }), /current mapped objects/)
-  assert.equal((await repo.get(job.id)).envelope.windows.length, 0)
+  const manualWindows = async () => (await repo.get(job.id)).envelope.windows.filter(item => item.layoutSource.state === 'unanswered')
+  assert.equal((await manualWindows()).length, 0)
   await assert.rejects(session.saveModal((draft, settings) => {
     draft.envelope.windows.push(window)
     settings.envelopeLinks.push({ ...invalid, layoutRevision: layout.revision + 1,
       objects: [{ floorId: 'ground', objectId: 'opening-1' }] })
   }), /does not belong/)
-  assert.equal((await repo.get(job.id)).envelope.windows.length, 0)
+  assert.equal((await manualWindows()).length, 0)
 })
 
 test('measurement settings version 2 migrates with empty association list', () => {

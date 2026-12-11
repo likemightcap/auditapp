@@ -17,6 +17,7 @@ import windowToolIcon from "../../assets/building-icons/window.png";
 import skylightToolIcon from "../../assets/building-icons/skylight.png";
 import { WindowModal } from "./WindowModal";
 import type { WindowModalSubmit } from "./WindowModal";
+import { windowDefaults } from "../shared/openings";
 import { UtilityLabelModal } from "./UtilityLabelModal";
 import type { UtilityLabelInitialValues, UtilityLabelSubmit } from "./UtilityLabelModal";
 import { ExportPdfModal } from "./ExportPdfModal";
@@ -1264,12 +1265,16 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
       isOpen={windowToolModalOpen}
       initialWidthFt={windowDefaultWidthFt}
       initialHeightFt={windowDefaultHeightFt}
+      initialGlazing={windowDefaults(state.project).glazing}
+      initialFrame={windowDefaults(state.project).frame}
       onCancel={() => setWindowToolModalOpen(false)}
       onSubmit={(payload: WindowModalSubmit) => {
         dispatch({
           type: "SET_DEFAULT_WINDOW_SIZE",
           widthFt: payload.widthFt,
           heightFt: payload.heightFt,
+          glazing: payload.glazing,
+          frame: payload.frame,
         });
         setWindowToolModalOpen(false);
       }}

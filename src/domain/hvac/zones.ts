@@ -160,13 +160,19 @@ export function zoneAllocation(job: Pick<AuditJob, 'hvacZones' | 'hvacSystems'>,
       areaFt2: spaces.reduce((sum, space) => sum + space.areaFt2, 0),
       floors: [...new Set(spaces.map(space => space.floorName))] }
   })
-  const assignedAreaFt2 = summaries.reduce((sum, zone) => sum + zone.areaFt2, 0)
   // Manual zone percentages are fixed; the remaining share is estimated by area across the other
   // participating zones and the conditioned area that no zone serves for this mode.
   const loads = (mode: LoadMode) => {
     const service = summaries.map(summary => zoneService(job, summary.zone.id, mode))
     const manuals = summaries.map(summary => valueOf(mode === 'heating' ? summary.zone.heatingLoadPercent : summary.zone.coolingLoadPercent) ?? null)
-    const participating = summaries.map((summary, index) => mapped && service[index] !== 'not_served' ? summary.areaFt2 : 0)
+    // Overlapping zones share the space they both serve, so each conditioned space adds up to its area once.
+    const covering = new Map<string, number>()
+    summaries.forEach((summary, index) => {
+      if (!mapped || service[index] === 'not_served') return
+      for (const space of summary.spaces) covering.set(spaceKey(space), (covering.get(spaceKey(space)) ?? 0) + 1)
+    })
+    const participating = summaries.map((summary, index) => mapped && service[index] !== 'not_served'
+      ? summary.spaces.reduce((sum, space) => sum + space.areaFt2 / (covering.get(spaceKey(space)) ?? 1), 0) : 0)
     const remainder = Math.max(0, layout.totalAreaFt2 - participating.reduce((sum, value) => sum + value, 0))
     const claimed = manuals.reduce<number>((sum, value) => sum + (value ?? 0), 0)
     const shares = apportion([...participating.map((area, index) => manuals[index] === null ? area : 0), remainder],
@@ -182,7 +188,9 @@ export function zoneAllocation(job: Pick<AuditJob, 'hvacZones' | 'hvacSystems'>,
   const heating = loads('heating')
   const cooling = loads('cooling')
   const zones: ZoneSummary[] = summaries.map((summary, index) => ({ ...summary, heating: heating[index], cooling: cooling[index] }))
+  // A space in several zones still counts once toward the zoned area.
   const assigned = new Set(job.hvacZones.flatMap(zone => zone.spaces.map(spaceKey)))
+  const assignedAreaFt2 = [...layout.byKey.values()].reduce((sum, space) => sum + (assigned.has(spaceKey(space)) ? space.areaFt2 : 0), 0)
   const unassignedSpaces = [...layout.byKey.values()].filter(space => !assigned.has(spaceKey(space)) && space.areaFt2 > 0)
   const result: ZoneAllocation = {
     zones, layout, mapped, assignedAreaFt2, unassignedSpaces,
@@ -279,9 +287,9 @@ export function assignSystemZone(job: AuditJob, systemId: string, zoneId: string
 export interface ZoneSpaceDraft { id: string; spaces: SpaceRef[] }
 // Applies Home Layout zone edits onto the latest saved audit. Existing zones keep their
 // equipment, distribution and allocations; only space membership and new zones change.
+// A space may belong to several zones, so one zone's membership never removes another's.
 export function applyZoneSpaces(job: AuditJob, drafts: readonly ZoneSpaceDraft[], project: Project | null) {
   const current = new Set(layoutSpaces(project).byKey.keys())
-  const claimed = new Set<string>()
   for (const draft of drafts) {
     let zone = job.hvacZones.find(item => item.id === draft.id)
     if (!zone) {
@@ -289,18 +297,13 @@ export function applyZoneSpaces(job: AuditJob, drafts: readonly ZoneSpaceDraft[]
       zone.id = draft.id
       job.hvacZones.push(zone)
     }
-    const spaces: SpaceRef[] = []
-    for (const space of draft.spaces) {
+    const seen = new Set<string>()
+    zone.spaces = draft.spaces.filter(space => {
       const key = spaceKey(space)
-      if (!current.has(key) || claimed.has(key)) continue
-      claimed.add(key)
-      spaces.push({ floorId: space.floorId, objectId: space.objectId })
-    }
-    zone.spaces = spaces
-  }
-  for (const zone of job.hvacZones) {
-    if (drafts.some(draft => draft.id === zone.id)) continue
-    zone.spaces = zone.spaces.filter(space => !claimed.has(spaceKey(space)))
+      if (!current.has(key) || seen.has(key)) return false
+      seen.add(key)
+      return true
+    }).map(space => ({ floorId: space.floorId, objectId: space.objectId }))
   }
 }
 
@@ -332,6 +335,8 @@ export interface ZoneShape {
   anchor: { x: number; y: number } | null
   width: number
   height: number
+  // How many lower-numbered zones also cover this region; each extra layer is drawn one step further inset.
+  level: number
 }
 export interface ZoneOverlay { number: number; color: string; dashed: boolean; shapes: ZoneShape[] }
 type Cell = { x: number; y: number }
@@ -478,19 +483,27 @@ export function zoneShapes(spaces: readonly ConditionedSpace[]): ZoneShape[] {
     })
     const xs = outer.map(point => point.x), ys = outer.map(point => point.y)
     return { path: [outer, ...inside].map(loopPath).join(''), anchor: topLeft(outer),
-      width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) }
+      width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys), level: 0 }
   })
 }
 
 // Overlays for one floor, from zones saved in the audit and the layout's conditioned spaces.
+// A space shared by several zones is outlined once per zone, each one layer further inset in zone order.
 export function zoneOverlays(zones: Pick<AuditJob, 'hvacZones'>['hvacZones'], project: Project | null | undefined,
   floorId: string): ZoneOverlay[] {
   const layout = layoutSpaces(project)
   const overlays: ZoneOverlay[] = []
+  const members = zones.map(zone => new Set(zone.spaces.filter(ref => ref.floorId === floorId).map(spaceKey)))
   zones.forEach((zone, index) => {
     const spaces = zone.spaces.filter(ref => ref.floorId === floorId)
       .flatMap(ref => layout.byKey.get(spaceKey(ref)) ?? [])
-    const shapes = zoneShapes(spaces)
+    const levels = new Map<number, ConditionedSpace[]>()
+    for (const space of spaces) {
+      const level = members.slice(0, index).filter(other => other.has(spaceKey(space))).length
+      levels.set(level, [...levels.get(level) ?? [], space])
+    }
+    const shapes = [...levels.entries()].sort(([a], [b]) => a - b)
+      .flatMap(([level, group]) => zoneShapes(group).map(shape => ({ ...shape, level })))
     if (shapes.length) overlays.push({ number: index + 1, ...zoneStyle(index + 1), shapes })
   })
   return overlays
@@ -507,32 +520,54 @@ export interface ZoneMarkupOptions {
   emphasis?: number
   // Outlines (and fills) or numbered badges only; the map stacks them at different heights.
   parts?: 'both' | 'lines' | 'badges'
+  // Every overlay competing for badge space when only some of them are drawn by this call.
+  badgeContext?: readonly ZoneOverlay[]
 }
+const BADGE_GAP = 3
 // Inset outline (masked to the inside of each merged region) plus one numbered badge per region.
+// Badges are placed in zone order and slide sideways past any badge already placed, so they never overlap.
 export function zoneOverlayMarkup(overlays: readonly ZoneOverlay[], zoom: number, options: ZoneMarkupOptions): string {
   const px = (value: number) => round(value / zoom)
   const parts: string[] = []
+  const layerStep = options.width * 1.6 + 2
+  const placed = new Map<string, Point2>()
+  const claimed: Point2[] = []
+  const spacing = (options.radius * 2 + BADGE_GAP) / zoom
+  for (const overlay of options.badgeContext ?? overlays) {
+    overlay.shapes.forEach((shape, index) => {
+      const big = !options.minBadgePx || shape.width * zoom > options.minBadgePx.width && shape.height * zoom > options.minBadgePx.height
+      if (!shape.anchor || !big) return
+      const offset = (options.radius + 5 + shape.level * layerStep) / zoom
+      let x = shape.anchor.x + offset
+      const y = shape.anchor.y + offset
+      for (let attempt = 0; attempt < 12 && claimed.some(other => Math.hypot(other.x - x, other.y - y) < spacing); attempt++) x += spacing
+      claimed.push({ x, y })
+      placed.set(`${overlay.number}/${index}`, { x, y })
+    })
+  }
   overlays.forEach((overlay, o) => overlay.shapes.forEach((shape, i) => {
     const id = `${options.idPrefix}-${o}-${i}`
-    const lines = options.parts !== 'badges', badges = options.parts !== 'lines'
+    const lines = options.parts !== 'badges'
     const dash = overlay.dashed ? ` stroke-dasharray="${px(10)} ${px(6)}"` : ''
     const fill = options.fillOpacity
       ? `<path d="${shape.path}" fill="${overlay.color}" fill-opacity="${options.fillOpacity}" fill-rule="evenodd"/>` : ''
     const width = options.width * (options.emphasis ?? 1)
+    const inset = options.inset + shape.level * layerStep
     if (lines) parts.push(`<mask id="${id}" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000">`
       + `<path d="${shape.path}" fill="#fff" fill-rule="evenodd"/>`
-      + `<path d="${shape.path}" fill="none" stroke="#000" stroke-width="${px(options.inset * 2)}" stroke-linejoin="miter"/></mask>`
+      + `<path d="${shape.path}" fill="none" stroke="#000" stroke-width="${px(inset * 2)}" stroke-linejoin="miter"/></mask>`
       + fill
-      + `<path d="${shape.path}" fill="none" stroke="${overlay.color}" stroke-width="${px((options.inset + width) * 2)}"`
+      + `<path d="${shape.path}" fill="none" stroke="${overlay.color}" stroke-width="${px((inset + width) * 2)}"`
       + ` stroke-linejoin="miter" mask="url(#${id})"${dash}/>`)
-    const big = !options.minBadgePx || shape.width * zoom > options.minBadgePx.width && shape.height * zoom > options.minBadgePx.height
-    if (badges && shape.anchor && big) {
-      const offset = px(options.radius + 5)
-      parts.push(`<g transform="translate(${round(shape.anchor.x + offset)} ${round(shape.anchor.y + offset)}) scale(${Number((1 / zoom).toPrecision(6))})">`
-        + `<circle r="${options.radius}" fill="${overlay.color}" stroke="#fff" stroke-width="1.5"/>`
-        + `<text text-anchor="middle" dominant-baseline="central" fill="#fff" font-family="system-ui,-apple-system,Segoe UI,sans-serif"`
-        + ` font-weight="800" font-size="${round(options.radius * 1.3)}">${overlay.number}</text></g>`)
-    }
   }))
+  if (options.parts !== 'lines') for (const overlay of overlays) overlay.shapes.forEach((_, index) => {
+    const position = placed.get(`${overlay.number}/${index}`)
+    if (!position) return
+    const { x, y } = position
+    parts.push(`<g transform="translate(${round(x)} ${round(y)}) scale(${Number((1 / zoom).toPrecision(6))})">`
+      + `<circle r="${options.radius}" fill="${overlay.color}" stroke="#fff" stroke-width="1.5"/>`
+      + `<text text-anchor="middle" dominant-baseline="central" fill="#fff" font-family="system-ui,-apple-system,Segoe UI,sans-serif"`
+      + ` font-weight="800" font-size="${round(options.radius * 1.3)}">${overlay.number}</text></g>`)
+  })
   return parts.join('')
 }

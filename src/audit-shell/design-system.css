@@ -236,6 +236,7 @@
 .audit-document .audit-contextual-workspace textarea,
 .audit-document .audit-contextual-workspace .audit-year-value,
 .audit-document .audit-new-job input,
+.audit-document .audit-new-job select,
 .audit-document .audit-design-modal input:not([type="checkbox"]):not([type="radio"]),
 .audit-document .audit-design-modal select,
 .audit-document .audit-design-modal textarea {
@@ -357,7 +358,9 @@
 .audit-document .audit-form-body { background: var(--audit-surface); border-color: var(--audit-border); border-radius: var(--audit-radius); }
 .audit-new-group { min-width: 0; padding: 0; margin: 0 0 24px; border: 0; }
 .audit-new-group legend { display: flex; align-items: center; gap: 10px; width: 100%; border-bottom: 1px solid #dce7f8; padding: 0 0 12px; margin-bottom: 16px; font-size: 20px; font-weight: 700; }
-.audit-document .audit-new-job input[aria-invalid="true"] { border-color: var(--audit-danger); }
+.audit-document .audit-new-job :is(input, select)[aria-invalid="true"] { border-color: var(--audit-danger); }
+.audit-new-group-setup { padding: 16px; box-shadow: inset 0 0 0 1px #b8cff2; border-radius: var(--audit-radius); background: linear-gradient(110deg, #f3f8ff, #e6f0ff); }
+.audit-new-group-setup legend { border-bottom-color: #b8cff2; }
 .audit-document .audit-form-actions { padding: 14px; border: 1px solid var(--audit-border); border-radius: 16px; margin-top: 12px; background: var(--audit-surface); box-shadow: var(--audit-shadow); }
 .audit-shell[data-job-workspace="false"] .audit-footer { border: 0; }
 
@@ -530,3 +533,40 @@
 .audit-photo-source-options small { color: var(--audit-muted); font-size: 12px; }
 .audit-photo-source-actions { display: flex; justify-content: flex-end; margin-top: 14px; }
 .audit-property-image-error { position: absolute; z-index: 2; margin: 0; padding: 4px 8px; border-radius: 8px; background: #fde8e8; color: #8a1f1f; font-size: 12px; }
+
+/* ---- Completion visual language: gold = outstanding, green = done ---------------------------------- */
+:root { --audit-gold-text: #8a6410; --audit-green-text: #17753f; --audit-green: #1f9d55; --audit-green-deep: #15803d; }
+/* Required fields: the label itself carries the state; nothing is added on another line. */
+label[data-requirement="required_unanswered"], .audit-info-label[data-requirement="required_unanswered"] { color: var(--audit-gold-text) !important; }
+label[data-requirement="required_satisfied"], .audit-info-label[data-requirement="required_satisfied"] { color: var(--audit-green-text) !important; }
+label[data-requirement], .audit-info-label[data-requirement] { transition: color .2s ease; }
+label[data-requirement] .audit-check-glyph, .audit-info-label[data-requirement] .audit-check-glyph {
+  display: inline-block; width: 1em; height: 1em; margin-left: .3em; vertical-align: -.14em; flex: none;
+}
+.audit-check-glyph { display: block; width: 100%; height: 100%; }
+/* Status dots: 18px, concentric, with a symmetric check. */
+.audit-status-dot { box-sizing: border-box; width: 18px; height: 18px; border: 2px solid #b4c3d9; background: #fff; color: #fff; position: relative; transition: background .2s ease, border-color .2s ease; }
+.audit-status-dot svg { width: 12px; height: 12px; }
+.audit-status-marker[data-state="incomplete"] .audit-status-dot { border-color: #d9a21b; background: #fff; }
+.audit-status-marker[data-state="incomplete"] .audit-status-dot::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #e0a416; }
+.audit-status-marker[data-state="attention"] .audit-status-dot { background: #e0a416; border-color: #e0a416; color: #4a3200; }
+.audit-status-marker[data-state="complete"] .audit-status-dot { background: linear-gradient(145deg, #2fb36a, var(--audit-green-deep)); border-color: var(--audit-green-deep); color: #fff; box-shadow: 0 1px 3px #15803d40; }
+.audit-status-marker[data-state="not_applicable"] .audit-status-dot { border-style: dashed; border-color: #c3cfe0; background: transparent; }
+.audit-status-marker[data-state="not_configured"] .audit-status-dot { border-color: #cdd7e6; background: #f4f7fc; }
+.audit-status-marker[data-state="incomplete"], .audit-status-marker[data-state="attention"] { color: var(--audit-gold-text); }
+.audit-status-marker[data-state="complete"] { color: var(--audit-green-text); }
+.audit-status-dot { display: inline-grid; place-items: center; }
+/* Inline record markers (equipment, diagnostics): small, no text glyphs. */
+.audit-requirement-marker { vertical-align: middle; margin-left: 4px; }
+.audit-requirement-glyph { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; box-sizing: border-box; }
+.audit-requirement-marker[data-requirement="required_unanswered"] .audit-requirement-glyph { border: 2px solid #d9a21b; }
+.audit-requirement-marker[data-requirement="required_satisfied"] .audit-requirement-glyph { background: var(--audit-green-deep); color: #fff; }
+.audit-requirement-marker[data-requirement="required_satisfied"] .audit-check-glyph { width: 10px; height: 10px; }
+.audit-requirement-marker[data-requirement="optional"], .audit-requirement-marker[data-requirement="not_applicable"], .audit-requirement-marker[data-requirement="not_configured"] { display: none; }
+/* Progress turns green at 100% in both the ring and the footer bar. */
+.audit-progress[data-complete="true"] .audit-progress-visual::before { background: linear-gradient(90deg, var(--audit-green-deep), #3cc47c); }
+.audit-progress-ring[data-complete="true"] .audit-progress-visual { background: conic-gradient(var(--audit-green) 100%, #d8e4f5 0); box-shadow: var(--audit-shadow), 0 0 0 3px #1f9d5522; }
+.audit-progress[data-complete="true"] .audit-progress-ring strong, .audit-progress-ring[data-complete="true"] strong { color: var(--audit-green-text); }
+.audit-progress[data-complete="true"] .audit-progress-label { color: var(--audit-green-text); font-weight: 700; }
+.audit-progress-visual, .audit-progress-visual::before { transition: width .4s ease, background .3s ease; }
+@media (prefers-reduced-motion: reduce) { .audit-progress-visual, .audit-progress-visual::before, .audit-status-dot { transition: none; } }

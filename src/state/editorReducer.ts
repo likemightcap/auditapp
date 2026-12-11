@@ -742,6 +742,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
           ...state.project.metadata,
           windowDefaultWidthFt: widthFt,
           windowDefaultHeightFt: heightFt,
+          ...(action.glazing !== undefined ? { windowDefaultGlazing: action.glazing } : {}),
+          ...(action.frame !== undefined ? { windowDefaultFrame: action.frame } : {}),
         },
       });
     }

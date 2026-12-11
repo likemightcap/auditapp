@@ -5,6 +5,7 @@ import { IDBFactory } from 'fake-indexeddb'
 import { answered } from '../src/domain/audit/fields.ts'
 import { createAuditJob, blowerTestSchema, hvacSchema, safetySchema } from '../src/domain/audit/model.ts'
 import { normalizeReport, reportCoverage } from '../src/audit-shell/review/reportData.ts'
+import { buildContext } from '../src/audit-shell/review/report/metrics.ts'
 import { renderReport } from '../src/audit-shell/review/reportPdf.ts'
 import { IndexedDbAuditRepository } from '../src/repositories/IndexedDbAuditRepository.ts'
 
@@ -47,19 +48,18 @@ test('report registry classifies every canonical root and normalizes entered dat
   assert.ok(rows.every(row => !row.path.includes('/cooling/') && !row.text.includes('Inactive concern') && !row.text.includes(system.id)))
 })
 
-test('PDF is readable Letter, grows for long text and uses same page orientation for floorplan batches', async () => {
+test('PDF is a landscape Letter dashboard that grows for long text and batches floorplans', async () => {
   const job = createAuditJob()
   job.property.addressLine1 = answered('42 Café Street')
   job.notes.general = answered(`${'Long technical note with 72 °F and 1,400 sq ft.\n'.repeat(160)}${'x'.repeat(1200)}`)
   const image = { label: 'First floor', bytes: png, format: 'png' }
   const file = await PDFDocument.load(await renderReport(normalizeReport(job), {
-    generatedAt, floors: [image, { ...image, label: 'Upper floor' }, { ...image, label: 'Basement' }], photos: [image],
+    generatedAt, context: buildContext(job, null, new Date(generatedAt)), floors: [image, { ...image, label: 'Upper floor' }, { ...image, label: 'Basement' }], photos: [image],
   }))
   const sizes = file.getPages().map(page => page.getSize())
   assert.ok(sizes.length > 7)
-  assert.deepEqual(sizes.filter(size => size.width === 792), [{ width: 792, height: 612 }, { width: 792, height: 612 }])
-  assert.ok(sizes.every(size => size.width === 792 || size.width === 612 && size.height === 792))
-  await assert.rejects(renderReport(normalizeReport(job), { generatedAt, photos: [{ ...image, bytes: new Uint8Array(1) }] }), /Cannot embed/)
+  assert.ok(sizes.every(size => size.width === 792 && size.height === 612))
+  await assert.rejects(renderReport(normalizeReport(job), { generatedAt, context: buildContext(job, null, new Date(generatedAt)), photos: [{ ...image, bytes: new Uint8Array(1) }] }), /Cannot embed/)
 })
 
 test('report source is job-scoped and acknowledgement records and invalidates manual completion', async t => {

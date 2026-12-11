@@ -12,17 +12,22 @@ const requirementLabels: Record<RequirementState, string> = {
   not_configured: 'Requirements not configured', optional: 'Optional', required_unanswered: 'Required, unanswered',
   required_satisfied: 'Required, satisfied', not_applicable: 'Not applicable',
 }
+// One symmetric check used by every completion indicator so it sits optically centred at any size.
+export function CheckGlyph() {
+  return <svg className="audit-check-glyph" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+    <path d="M4 8.4 6.9 11.2 12 5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+}
 export function StatusMarker({ state, compact = false }: { state: CompletionState; compact?: boolean }) {
   return <span className="audit-status-marker" data-state={state} title={completionLabels[state]}>
-    <span className="audit-status-dot" aria-hidden="true">{state === 'complete' ? <Icon name="check" /> :
-      state === 'attention' ? '!' : null}</span>
+    <span className="audit-status-dot" aria-hidden="true">{state === 'complete' ? <CheckGlyph /> :
+      state === 'attention' ? <svg className="audit-check-glyph" viewBox="0 0 16 16" focusable="false"><path d="M8 4.2v4.6M8 11.6v.1" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg> : null}</span>
     <span className={compact ? 'audit-sr-only' : undefined}>{completionLabels[state]}</span>
   </span>
 }
 export function RequirementMarker({ state }: { state: RequirementState }) {
   return <span className="audit-requirement-marker" data-requirement={state} title={requirementLabels[state]}>
-    <span aria-hidden="true">{state === 'required_satisfied' ? <Icon name="check" /> :
-      state === 'required_unanswered' ? '*' : '-'}</span>
+    <span className="audit-requirement-glyph" aria-hidden="true">{state === 'required_satisfied' ? <CheckGlyph /> : null}</span>
     <span className="audit-sr-only">{requirementLabels[state]}</span>
   </span>
 }
@@ -37,7 +42,7 @@ export function AuditProgress({ progress, ring = false }: { progress: ProgressPr
   }
   const label = progress.state === 'not_configured' ? completionLabels.not_configured :
     percentage === null ? 'Progress needs applicability review' : `${percentage}% complete`
-  return <div className={`audit-progress${ring ? ' audit-progress-ring' : ''}`} aria-label={label}>
+  return <div className={`audit-progress${ring ? ' audit-progress-ring' : ''}`} aria-label={label} data-complete={percentage === 100 ? 'true' : undefined}>
     <div className="audit-progress-visual" role={percentage === null ? undefined : 'progressbar'}
       aria-label={percentage === null ? undefined : 'Audit completion'} aria-valuenow={percentage ?? undefined}
       aria-valuemin={percentage === null ? undefined : 0} aria-valuemax={percentage === null ? undefined : 100}

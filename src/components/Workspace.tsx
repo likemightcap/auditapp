@@ -13,6 +13,17 @@ import type { DoorModalSubmit } from "./DoorModal";
 import { WindowModal } from "./WindowModal";
 import type { WindowModalSubmit } from "./WindowModal";
 import { SlidingGlassDoorModal } from "./SlidingGlassDoorModal";
+import {
+  doorGlassCoverage,
+  doorType,
+  normalizeFrame,
+  normalizeGlazing,
+  SLIDING_DOOR_GLASS_COVERAGE,
+  SLIDING_DOOR_TYPE,
+  windowDefaults,
+  windowFrame,
+  windowGlazing,
+} from "../shared/openings";
 import type { SlidingGlassDoorModalSubmit } from "./SlidingGlassDoorModal";
 import { UtilityLabelModal } from "./UtilityLabelModal";
 import type { UtilityLabelSubmit } from "./UtilityLabelModal";
@@ -1423,6 +1434,9 @@ interface WindowModalState {
   title: string;
   initialWidthFt: number;
   initialHeightFt: number;
+  // Windows only; skylights have no glazing or frame fields here.
+  initialGlazing?: string;
+  initialFrame?: string;
 }
 
 interface DoorModalState {
@@ -1431,6 +1445,8 @@ interface DoorModalState {
   initialWidthFt: number;
   initialHeightFt: number;
   initialMirrored: boolean;
+  initialDoorType: string;
+  initialGlassCoverage: string;
 }
 
 interface SlidingDoorModalState {
@@ -4851,6 +4867,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       title: entity.type === "skylight" ? "SKYLIGHT" : "WINDOW",
       initialWidthFt: Math.max(1, Math.round(Math.abs(entity.width))),
       initialHeightFt: Math.max(1, Math.round(Math.abs(entity.height))),
+      ...(entity.type === "window" ? { initialGlazing: windowGlazing(entity), initialFrame: windowFrame(entity) } : {}),
     });
   };
 
@@ -4880,6 +4897,8 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       initialWidthFt: Math.max(1, Math.round(Math.abs(entity.width))),
       initialHeightFt: Math.max(1, Math.round(Math.abs(entity.height))),
       initialMirrored: Boolean(entity.metadata.mirrored),
+      initialDoorType: doorType(entity) ?? "",
+      initialGlassCoverage: doorGlassCoverage(entity) ?? "",
     });
   };
 
@@ -5210,11 +5229,19 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
             : SINGLE_DOOR_DEFAULT_WIDTH;
       entity.height = kind === "sliding" ? SLIDING_DOOR_DEFAULT_HEIGHT : DOOR_DEFAULT_HEIGHT;
       entity.label = "";
+      if (kind === "sliding") {
+        entity.metadata.doorType = SLIDING_DOOR_TYPE;
+        entity.metadata.doorGlassCoverage = SLIDING_DOOR_GLASS_COVERAGE;
+      }
     } else {
       const defaults = getDefaultWindowSize();
       entity.width = defaults.widthFt;
       entity.height = defaults.heightFt;
       entity.label = "";
+      // The defaults apply to windows placed from now on; windows already on the map keep their own properties.
+      const properties = windowDefaults(state.project);
+      entity.metadata.windowGlazing = properties.glazing;
+      entity.metadata.windowFrame = properties.frame;
     }
 
     const isBumpOutHost = rectangleEntities.some((item) => item.id === snap.rectId && isBumpOutRectangle(item));
@@ -10803,6 +10830,8 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         initialWidthFt={doorModalState?.initialWidthFt ?? SINGLE_DOOR_DEFAULT_WIDTH}
         initialHeightFt={doorModalState?.initialHeightFt ?? 7}
         initialMirrored={doorModalState?.initialMirrored ?? false}
+        initialDoorType={doorModalState?.initialDoorType ?? ""}
+        initialGlassCoverage={doorModalState?.initialGlassCoverage ?? ""}
         onCancel={cancelSelectionFocusMode}
         onLiveChange={(payload: DoorModalSubmit) => {
           if (!doorModalState) {
@@ -10827,6 +10856,11 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
               mirrored: payload.mirrored,
             },
           };
+          // Unset properties are removed rather than stored as empty values.
+          if (payload.doorType) updated.metadata.doorType = payload.doorType;
+          else delete updated.metadata.doorType;
+          if (payload.glassCoverage) updated.metadata.doorGlassCoverage = payload.glassCoverage;
+          else delete updated.metadata.doorGlassCoverage;
 
           const resolvedPosition = resolveOpeningPositionWithoutOverlap(
             updated,
@@ -10906,6 +10940,8 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         title={windowModalState?.title ?? "WINDOW"}
         initialWidthFt={windowModalState?.initialWidthFt ?? 3}
         initialHeightFt={windowModalState?.initialHeightFt ?? 4}
+        initialGlazing={windowModalState?.initialGlazing}
+        initialFrame={windowModalState?.initialFrame}
         onCancel={cancelSelectionFocusMode}
         onLiveChange={(payload: WindowModalSubmit) => {
           if (!windowModalState) {
@@ -10936,6 +10972,11 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
             ...existing,
             width: Math.max(1, Math.round(payload.widthFt)),
             height: Math.max(1, Math.round(payload.heightFt)),
+            metadata: {
+              ...existing.metadata,
+              windowGlazing: normalizeGlazing(payload.glazing ?? existing.metadata.windowGlazing),
+              windowFrame: normalizeFrame(payload.frame ?? existing.metadata.windowFrame),
+            },
           };
 
           const resolvedPosition = resolveOpeningPositionWithoutOverlap(

@@ -98,3 +98,13 @@ and retry keys must be independent; a remote failure must not undo completion.
 
 Set `DESIGN_SCREENSHOTS` when running `node tests/runReportBrowser.mjs` with
 the isolated Chrome harness to write a synthetic report and Review screenshot.
+
+## Report redesign (dashboard layout)
+
+The PDF is now a landscape Letter, block-style document rendered by `src/audit-shell/review/report/`:
+
+- `kit.ts` (vector drawing: pills, icons, donuts, gauges, bars, clipped images), `flow.ts` (page chrome and 12-column grid with page splitting), `cards.ts`, `icons.ts`, `theme.ts` (one accent colour per section).
+- `metrics.ts` derives the charted values (envelope mix, zone loads, equipment age/efficiency, ACH50, safety findings, utility series); `pages.ts` composes the cover, overview dashboard, section pages, floorplans, photo gallery, notes and a complete technical appendix.
+- Inter is embedded from `reportFonts.ts` in the browser; without injected fonts (Node tests) the renderer falls back to Helvetica.
+- The cover has a placeholder for a company logo and name; pass `logo` to `renderReport` once branding exists.
+- Charts show only recorded values and make no pass/fail assertions beyond descriptive bands (ACH50 rating, equipment age).

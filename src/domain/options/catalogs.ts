@@ -59,12 +59,10 @@ export function utilityProviderSchema<const Code extends string>(options: readon
   ];
   return catalogSchema(accepted);
 }
-export const jobTypes = catalog({
-  energy_audit: "Energy Audit", home_assessment: "Home Energy Assessment",
-  diagnostic: "Diagnostic Assessment", retrofit_test_out: "Retrofit / Test-Out",
-  qa: "QA / Inspection", other: "Other",
-});
-export const auditStages = catalog({
+// Placeholder until administrators can create and manage audit templates.
+export const jobTemplates = catalog({ standard_audit: "Standard Audit" }, "application");
+// Snugg Pro calls this field the job stage.
+export const jobStages = catalog({
   lead: "Lead", audit: "Audit", retrofit: "Retrofit", test_out: "Test-Out", qa: "QA", complete: "Complete",
 });
 export const jobStatuses = catalog({
@@ -90,6 +88,10 @@ export const homeTypes = catalog({
   townhouse: "Townhouse", two_to_four_units: "2-4 Unit Building",
   manufactured_single: "Single-Wide Manufactured Home", manufactured_double: "Double-Wide Manufactured Home",
   other: "Other",
+});
+// Choices under Single Family Attached; Single Family Detached and Unknown need no further detail.
+export const attachedTypes = catalog({
+  duplex: "Duplex", townhouse: "Townhouse / Townhome", two_to_four_units: "2-4 Unit Building", other: "Other",
 });
 export const orientations = catalog({ n: "N", ne: "NE", e: "E", se: "SE", s: "S", sw: "SW", w: "W", nw: "NW" });
 export const foundationTypes = catalog({
@@ -270,7 +272,7 @@ export const leakTestStates = catalog({ not_tested: "Not Tested", tested: "Teste
 export const shieldingTypes = catalog({ well_shielded: "Well Shielded", normal: "Normal", exposed: "Exposed" });
 
 export const catalogs = Object.freeze({
-  programs, jobTypes, auditStages, jobStatuses, billAvailability, retrievalMethods, concerns, homeTypes,
+  programs, jobTemplates, jobStages, attachedTypes, jobStatuses, billAvailability, retrievalMethods, concerns, homeTypes,
   orientations, foundationTypes, locations, assemblyLocations, fuels, insulationTypes, ceilingTypes,
   entranceTypes, wallConstruction, framingSizes, sidingTypes, glazingTypes, frameTypes, doorTypes,
   conditioning, crawlConditions, basementConditioningModes, crawlInsulationConfigurations,

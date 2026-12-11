@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { collectObservations } from '../../domain/validation/applicability'
 import { checkPercentages } from '../../domain/validation/validateAudit'
 import { valueOf } from '../../domain/audit/fields'
+import { catalogs } from '../../domain/options/catalogs'
 import type { AuditRepository } from '../../repositories/AuditRepository'
 import { SubsectionNavigation } from '../SubsectionNavigation'
 import { PanelHeading } from '../DesignSystem'
@@ -57,12 +58,20 @@ export function BuildingInformation({ session, snapshot, repository }: {
     const value = field.get(draft)
     return snapshot.errors[field.id] || value.state === 'answered' && value.value !== 0 && value.value !== ''
   })
+  // Manufactured and other home types saved before the simplified choices stay visible until a new choice replaces them.
+  const retainedHomeType = (field: typeof fields[number]) => {
+    if (field.id !== '/building/homeType') return field
+    const cell = session.cell(field.id)
+    const legacy = cell.state === 'answered' ? catalogs.homeTypes.find(option => option.code === cell.input &&
+      !field.options?.some(current => current.code === option.code)) : undefined
+    return legacy ? { ...field, options: [...(field.options ?? []), { ...legacy, label: `${legacy.label} (retained)` }] } : field
+  }
   const renderField = (field: typeof fields[number]) => field.id === '/building/conditionedArea'
     ? <ConditionedArea key={field.id} field={field} session={session} snapshot={snapshot} draft={draft}
       draftError={preview.errors[field.id]} layout={layout.state} refresh={layout.refresh} />
     : field.derivedKey ? <DerivedBuildingField key={field.id} field={field} session={session} snapshot={snapshot}
       draft={draft} draftError={preview.errors[field.id]} layout={layout.state} />
-      : <FieldEditor key={field.id} field={field} session={session} snapshot={snapshot} />
+      : <FieldEditor key={field.id} field={retainedHomeType(field)} session={session} snapshot={snapshot} />
   return <section className="audit-job-information audit-contextual-workspace audit-building-information" aria-label="Building information editor" data-job-id={session.id}>
     <SubsectionNavigation items={buildingSections} selected={section.id} panelId="audit-building-subsection"
       label="Building information subsections" onSelect={select} contextual />

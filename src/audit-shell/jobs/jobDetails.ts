@@ -1,31 +1,46 @@
 import { createAuditJob, parseAuditJob } from '../../domain/audit/model.ts'
 import type { AuditJob } from '../../domain/audit/model.ts'
-import { answered } from '../../domain/audit/fields.ts'
+import { answered, valueOf } from '../../domain/audit/fields.ts'
 import type { Field, Provenance } from '../../domain/audit/fields.ts'
 import { AuditDataError, date, identifier } from '../../domain/audit/schema.ts'
-import { jobStatuses } from '../../domain/options/catalogs.ts'
+import { jobStages, jobStatuses, jobTemplates } from '../../domain/options/catalogs.ts'
 import { AuditRepositoryError } from '../../repositories/AuditRepository.ts'
 import type { RepositoryErrorCode } from '../../repositories/AuditRepository.ts'
 
 export interface NewJobValues {
+  jobTemplate: string
+  jobStage: string
   customerName: string
+  customerPhone: string
+  customerEmail: string
   addressLine1: string
   addressLine2: string
   city: string
   state: string
   postalCode: string
   auditDate: string
+  auditor: string
 }
 
+// The auditor will be prefilled from the signed-in account once accounts exist.
 export const emptyNewJob: NewJobValues = {
-  customerName: '', addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '', auditDate: '',
+  jobTemplate: jobTemplates[0].code, jobStage: 'audit',
+  customerName: '', customerPhone: '', customerEmail: '',
+  addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '', auditDate: '', auditor: '',
 }
+export const isNewJobDirty = (values: NewJobValues) =>
+  (Object.keys(emptyNewJob) as (keyof NewJobValues)[]).some(key => values[key] !== emptyNewJob[key])
 export type NewJobErrors = Partial<Record<keyof NewJobValues, string>>
 
 export function validateNewJob(values: NewJobValues): NewJobErrors {
   const errors: NewJobErrors = {}
   if (!values.customerName.trim()) errors.customerName = 'Enter the customer name.'
   if (!values.addressLine1.trim()) errors.addressLine1 = 'Enter the street address.'
+  if (values.customerEmail.trim() && !/^[^\s@]+@[^\s@]+$/.test(values.customerEmail.trim())) {
+    errors.customerEmail = 'Enter an email address with a name and domain.'
+  }
+  if (!jobTemplates.some(({ code }) => code === values.jobTemplate)) errors.jobTemplate = 'Choose a job template.'
+  if (!jobStages.some(({ code }) => code === values.jobStage)) errors.jobStage = 'Choose a job stage.'
   if (values.auditDate.trim()) {
     try { date.parse(values.auditDate.trim()) }
     catch (error) {
@@ -50,7 +65,18 @@ export function buildNewJob(values: NewJobValues, previousAttempt?: AuditJob): A
   for (const key of ['addressLine1', 'addressLine2', 'city', 'state', 'postalCode'] as const) {
     job.property[key] = text(values[key])
   }
+  const contacts = (['phone', 'email'] as const).map(kind => {
+    const value = values[kind === 'phone' ? 'customerPhone' : 'customerEmail']
+    return value.trim() ? {
+      id: job.customer.contacts.find(contact => valueOf(contact.kind) === kind)?.id ?? identifier.create(),
+      kind: answered(kind, provenance), primary: answered(true, provenance), value: text(value), name: text(''),
+    } : null
+  })
+  job.customer.contacts = contacts.filter(contact => contact !== null)
   job.auditMetadata.auditDate = text(values.auditDate)
+  job.auditMetadata.auditor = text(values.auditor)
+  job.auditMetadata.jobTemplate = answered(values.jobTemplate as typeof jobTemplates[number]['code'], provenance)
+  job.auditMetadata.stage = answered(values.jobStage as typeof jobStages[number]['code'], provenance)
   return parseAuditJob(job)
 }
 

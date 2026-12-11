@@ -3,6 +3,7 @@ import { evaluateCompletion, resolveCompletionProfile, type CompletionProfile } 
 import { DEFAULT_PROFILE_ID } from "../domain/validation/defaultProfile.ts";
 import { validateAudit } from "../domain/validation/validateAudit.ts";
 import { valueOf } from "../domain/audit/fields.ts";
+import { syncLayoutOpenings } from "../domain/envelope/layoutOpenings.ts";
 import { AuditDataError, identifier, revision } from "../domain/audit/schema.ts";
 import { AuditRepositoryError, type AuditRepository } from "./AuditRepository.ts";
 import {
@@ -508,7 +509,10 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
                 revision: (current?.revision ?? 0) + 1, createdAt: current?.createdAt ?? now, updatedAt: now, project: snapshot,
               };
               layouts.put(layout);
-              if (!current || recordedCompletion(job)) {
+              // Window and door types follow the openings in the layout, so a layout save keeps them current.
+              const openingsChanged = syncLayoutOpenings(job, snapshot, now);
+              if (openingsChanged) parseAuditJob(job);
+              if (!current || openingsChanged || recordedCompletion(job)) {
                 if (!current) job.layoutReference = { state: "associated", snapshotId: layout.id, originalProjectId: snapshot.projectId };
                 if (recordedCompletion(job)) invalidateCompletion(job);
                 job.revision += 1;
@@ -544,6 +548,8 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
             try {
               const layout = linked.result === undefined ? null : parseLayoutDocument(linked.result);
               this.checkAssociation(job, layout);
+              // Catches up records saved before their layout's openings were reflected as types; saved with the next edit.
+              if (layout) syncLayoutOpenings(job, layout.project, layout.updatedAt);
               const stored = tx.objectStore(AUDIT_MEASUREMENT_STORE).get(jobId);
               stored.onsuccess = () => {
                 try {

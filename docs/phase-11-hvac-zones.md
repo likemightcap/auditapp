@@ -10,7 +10,7 @@ editing or removing a zone in either place is reflected in the other.
 | Record | Purpose |
 | --- | --- |
 | `hvacZones[]` | `id`, `spaces[]` (`floorId` + `objectId` of conditioned Home Layout rectangles), optional manual `heatingLoadPercent` / `coolingLoadPercent`, `notes`. |
-| `hvacSystems[].hvacZoneId` | The zone a system serves (one zone per system). |
+| `hvacSystems[].hvacZoneId` | The zone a system serves (one zone per system). Zone spaces may overlap between zones. |
 | `hvacSystems[].zoneHeatingSharePercent`, `zoneCoolingSharePercent` | A system's share of its zone's load, used only when several systems serve the same zone and mode. |
 | `distributionSystems[]` + `hvacSystems[].distributionIds` | Unchanged. Distribution linked to two or more systems is shown once as shared distribution. |
 
@@ -19,7 +19,7 @@ editing or removing a zone in either place is reflected in the other.
   allocations reference the stable zone `id`, so removing a zone renumbers later
   zones *together with* their spaces and equipment; nothing is re-associated with
   the wrong physical area.
-- A Home Layout space belongs to at most one zone (validated on every save).
+- A Home Layout space may belong to several zones (see [Phase 12](./phase-12-app-refinement.md)); it is validated only that a zone does not list a space twice.
 - Zones are stored in the audit record, never in map geometry. Zone editing does
   not change rectangle dimensions, labels, colors or metadata.
 - Schema 13 records migrate on read: `hvacZones` is empty and existing equipment

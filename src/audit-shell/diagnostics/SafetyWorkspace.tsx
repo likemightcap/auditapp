@@ -2,6 +2,7 @@ import { answered, valueOf } from '../../domain/audit/fields'
 import { safetySchema, type AuditJob } from '../../domain/audit/model'
 import { dispositions, safetyCategories } from '../../domain/audit/safetyCatalog'
 import { safetyObservations } from '../../domain/options/catalogs'
+import { BATH_FAN_LINK, EXHAUST_TERMINATION_FINDING, improperBathFans, isBathFanFinding } from '../../domain/building/bathFans'
 import type { AtticSession } from '../envelope/AtticSession'
 import { Icon } from '../Icon'
 import { Linked } from './DiagnosticEditor'
@@ -27,6 +28,7 @@ export function SafetyWorkspace({ job, session }: { job: AuditJob; session: Atti
     testing.screening.some(record => record.leak === 'detected' || record.leak === 'suspected' || valueOf(record.disposition) === 'immediate')
   const references: Option[] = [
     ...(fuelLeak ? [['/building/cooking/suspectedFuelLeak', 'Building: suspected cooking-fuel leak'] as const] : []),
+    ...(improperBathFans(job) > 0 ? [[BATH_FAN_LINK, 'Building: bath fans'] as const] : []),
     ...job.envelope.ceilings.map((record, index): Option => [record.id, `Envelope: attic/ceiling ${index + 1}`]),
     ...job.envelope.foundations.map((record, index): Option => [record.id, `Envelope: foundation ${index + 1}`]),
     ...job.hvacSystems.map((record, index): Option => [record.id, `HVAC: ${valueOf(record.name) ?? `system ${index + 1}`}`]),
@@ -54,7 +56,11 @@ export function SafetyWorkspace({ job, session }: { job: AuditJob; session: Atti
       draft.testing.safety.push(record)
     })
   }
+  const improperFans = improperBathFans(job)
   const detailsEditor = (record: Concern, label: string) => <div className="audit-concern-details" key={record.id}>
+    {isBathFanFinding(record) && improperFans > 0 && <p className="audit-diagnostic-intro">
+      Selected from Building &rsaquo; Systems: {improperFans} bath {improperFans === 1 ? 'fan needs' : 'fans need'} proper venting
+      and/or insulation. Change that answer to clear this finding.</p>}
     <label>{label} comment<textarea rows={2} placeholder="Describe location, condition, or additional details..."
       value={valueOf(record.notes) ?? ''} onChange={event => {
         const value = event.currentTarget.value
@@ -105,7 +111,9 @@ export function SafetyWorkspace({ job, session }: { job: AuditJob; session: Atti
           const existing = testing.safety.find(record => valueOf(record.observation) === id && valueOf(record.present) === true)
             ?? testing.safety.find(record => valueOf(record.observation) === id)
           const selected = existing !== undefined && valueOf(existing.present) === true
-          return <button type="button" key={id} className="audit-button audit-button-secondary"
+          const bathFanLocked = id === EXHAUST_TERMINATION_FINDING && selected && improperFans > 0
+          return <button type="button" key={id} className="audit-button audit-button-secondary" disabled={bathFanLocked}
+            title={bathFanLocked ? 'Set by the bath fan answers in Building › Systems' : undefined}
             aria-pressed={selected} onClick={() => toggle(id, existing)}>{label}</button>
         })}</div>
         {active.map(record => detailsEditor(record, category.concerns.find(([id]) => id === valueOf(record.observation))?.[1] ?? 'Concern'))}

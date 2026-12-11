@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
 import { buildNewJob, emptyNewJob } from '../src/audit-shell/jobs/jobDetails.ts'
-import { applyEdits, cellFrom, contactFor, fieldById, jobFields } from '../src/audit-shell/job-info/fields.ts'
+import { applyEdits, cellFrom, contactFor, fieldById, jobFields, sections } from '../src/audit-shell/job-info/fields.ts'
 import { JobSession } from '../src/audit-shell/job-info/JobSession.ts'
 import { IndexedDbAuditRepository } from '../src/repositories/IndexedDbAuditRepository.ts'
 import { answered } from '../src/domain/audit/fields.ts'
@@ -117,16 +117,13 @@ test('gas and electric utility providers use separate approved local defaults, n
     'Butler Power and Light', 'Jersey Central Power & Light (JCP&L)', 'Madison Water and Electric Department',
     'Pemberton Borough Lighting', 'PSE&G', 'Rockland Electric', 'Seaside Heights Electric Utility',
     'Sussex Rural Electric Cooperative', 'Vineland Municipal Electric Utility', 'Other / Exact'])
-  assert.equal(fieldById('/program/code').options, programs)
   assert.deepEqual(programs.map(item => item.code), ['pseg', 'njng', 'ace', 'sjg', 'jcpl', 'other', 'private'])
   const edited = applyEdits(starter(), {
     '/billAccess/gasUtility': cell('njng'),
     '/billAccess/electricUtility': cell('jcpl'),
-    '/program/code': cell('pseg'),
   }, ids).job
   assert.equal(edited.billAccess.gasUtility.value, 'njng')
   assert.equal(edited.billAccess.electricUtility.value, 'jcpl')
-  assert.equal(edited.program.code.value, 'pseg')
 })
 
 test('v9 utility values and provenance survive migration; Other / Exact saves independently', async t => {
@@ -158,11 +155,20 @@ test('v9 utility values and provenance survive migration; Other / Exact saves in
   assert.deepEqual(saved.program, old.program)
 })
 
-test('conditional program description is retained without changing applicability policies', () => {
-  const first = applyEdits(starter(), { '/program/code': cell('other'), '/program/otherDescription': cell('Custom funding') }, ids).job
-  const second = applyEdits(first, { '/program/code': cell('private') }, ids).job
-  assert.deepEqual(second.program.otherDescription, first.program.otherDescription)
-  assert.equal(second.program.code.value, 'private')
+test('the Program subsection is gone from the audit while saved program data is retained', () => {
+  assert.ok(!sections.some(section => section.id === 'program'))
+  assert.throws(() => fieldById('/program/code'), /Unknown audit field/)
+  const job = starter()
+  job.program.code = answered('pseg')
+  const edited = applyEdits(job, { '/auditMetadata/auditor': cell('A. Auditor') }, ids).job
+  assert.deepEqual(edited.program, job.program)
+})
+
+test('audit details keep date and auditor, rename the stage, and drop results date and job type', () => {
+  const audit = jobFields.filter(field => field.section === 'audit').map(field => [field.id, field.label])
+  assert.deepEqual(audit, [['/auditMetadata/auditor', 'Auditor'], ['/auditMetadata/auditDate', 'Audit date'],
+    ['/auditMetadata/stage', 'Job stage']])
+  assert.deepEqual(Object.keys(starter().auditMetadata).sort(), ['auditDate', 'auditor', 'jobTemplate', 'stage'])
 })
 
 test('applicable Job validation rejects malformed dates, email, negative and invalid increments only', () => {

@@ -5,7 +5,7 @@ const { send, evaluate, wait, click, viewport, screenshot, close, failures } = a
 const jobId = 'phase8b-rollout-prototype'
 const tablets = [[1180, 820], [1024, 768], [820, 1180], [768, 1024]]
 const modules = {
-  job: ['customer', 'property', 'audit', 'program', 'bills', 'household', 'concerns', 'notes'],
+  job: ['customer', 'property', 'audit', 'bills', 'household', 'concerns', 'notes'],
   building: ['general', 'configuration', 'foundation', 'systems'],
   envelope: ['attics', 'walls', 'openings', 'floors', 'foundations'],
   'hvac-dhw': ['heating', 'cooling', 'distribution', 'water'],
@@ -152,8 +152,8 @@ try {
     ['envelope', 'attics', 'add insulation area', 'envelope.ceilings'],
     ['envelope', 'attics', 'add attic entrance', 'envelope.entrances'],
     ['envelope', 'walls', 'add wall system', 'envelope.walls'],
-    ['envelope', 'openings', 'add window system', 'envelope.windows'],
-    ['envelope', 'openings', 'add skylight system', 'envelope.skylights'],
+    ['envelope', 'openings', 'add window type', 'envelope.windows'],
+    ['envelope', 'openings', 'add skylight type', 'envelope.skylights'],
     ['envelope', 'openings', 'add exterior door', 'envelope.doors'],
     ['envelope', 'floors', 'add floor assembly', 'envelope.floors'],
     ['envelope', 'foundations', 'add basement', 'envelope.foundations'],

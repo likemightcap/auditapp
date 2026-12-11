@@ -14,7 +14,6 @@ export function JobInformation({ session, snapshot }: { session: JobSession; sna
   const section = sections[sectionIndex]
   const base = snapshot.base
   if (!base) throw new Error('Job Information needs a loaded record.')
-  const program = session.cell('/program/code')
   const selectSection = (index: number) => {
     session.selectSection(sections[index].id)
     body.current?.scrollTo({ top: 0, behavior: 'instant' })
@@ -37,12 +36,11 @@ export function JobInformation({ session, snapshot }: { session: JobSession; sna
         {sourceCaptions.map((caption) => <p key={caption}>{caption}</p>)}
         <p>Shaded values are read-only. Other fields remain editable.</p>
       </aside>}
-      {section.id === 'audit' && <p className="audit-info-hint">Audit stage is visit metadata, not the job's internal completion or submission status.</p>}
+      {section.id === 'audit' && <p className="audit-info-hint">Job stage is visit metadata, not the job's internal completion or submission status.</p>}
       {section.id === 'bills' && <p className="audit-info-hint">Retrieval methods describe access only. No utility portal or ServiceTitan connection is made.</p>}
       {section.id === 'customer' && <p className="audit-info-hint">Legal owners and contacts are separate. Phone numbers may include extensions.</p>}
       <div className="audit-info-fields">
-        {jobFields.filter((field) => field.section === section.id &&
-          (field.id !== '/program/otherDescription' || program.state === 'answered' && program.input === 'other'))
+        {jobFields.filter((field) => field.section === section.id)
           .map((field) => {
             if (/^\/billAccess\/(gas|electric)UtilityOther$/.test(field.id)) {
               const provider = session.cell(field.id.slice(0, -5))
@@ -57,8 +55,6 @@ export function JobInformation({ session, snapshot }: { session: JobSession; sna
             return <FieldEditor key={field.id} field={field} session={session} snapshot={snapshot} />
           })}
       </div>
-      {section.id === 'program' && !(program.state === 'answered' && program.input === 'other') &&
-        session.cell('/program/otherDescription').state !== 'unanswered' && <p className="audit-info-hint">The other-program description is retained. Select Other to edit it.</p>}
       {section.id === 'customer' && (extraContacts.length > 0 || base.customer.owners.length > 2) &&
         <details className="audit-retained-contacts"><summary>Additional saved people (retained unchanged)</summary>
           {base.customer.owners.slice(2).map((owner) => <p key={owner.id}>Owner: {fieldText(owner.name)}</p>)}

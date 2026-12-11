@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { answered, valueOf, type Field, type Measurement } from '../../domain/audit/fields'
 import { hvacSchema, improvementSchema, type DistributionSystem, type HvacSystem, type HvacZone, type WaterHeater } from '../../domain/audit/model'
+import { deleteHvacSystem, setEquipmentType } from '../../domain/hvac/equipment'
 import { assignSystemZone, createZone, equipmentLoad, modeSystems, removeZone, zoneAllocation, zoneLabel, zoneSystems } from '../../domain/hvac/zones'
 import { requestZoneFocus } from '../../hvac-zones/focus'
 import { catalogs, ductLeakageAssumptions } from '../../domain/options/catalogs'
@@ -51,9 +52,11 @@ function useClearHiddenError(onInvalid: (invalid: boolean) => void) {
   useEffect(() => { report.current = onInvalid }, [onInvalid])
   useEffect(() => () => report.current(false), [])
 }
-function Numeric({ label, value, unit, presets, scalar, onChange, onInvalid }: {
+function Numeric({ label, value, unit, presets, scalar, suggested, onChange, onInvalid }: {
   label: string; value: Field<number> | Field<Measurement>; unit?: string
   presets?: readonly number[]; scalar?: boolean
+  // An automatic estimate shown as the selection (and prefilled under Other / Exact) until the auditor enters a value.
+  suggested?: number
   onChange: (field: Field<number> | Field<Measurement>) => void
   onInvalid: (invalid: boolean) => void
 }) {
@@ -62,8 +65,9 @@ function Numeric({ label, value, unit, presets, scalar, onChange, onInvalid }: {
   const [custom, setCustom] = useState(false)
   const [invalid, setInvalid] = useState(false)
   const measured = value.state === 'answered' ? value.value : undefined
-  const current = typeof measured === 'number' ? measured :
+  const entered = typeof measured === 'number' ? measured :
     measured && measured.kind !== 'range' ? measured.value : undefined
+  const current = entered ?? (value.state === 'unanswered' ? suggested : undefined)
   const shown = raw !== null && (invalid || raw === '' && current === undefined ||
     Number(raw) === current) ? raw : current === undefined ? '' : String(current)
   const enter = (text: string) => {
@@ -78,6 +82,7 @@ function Numeric({ label, value, unit, presets, scalar, onChange, onInvalid }: {
     if (!bad) onChange(unit && !scalar ? exact(number, unitCodes[unit] ?? unit) : answered(number))
   }
   const preset = presets?.some(item => item === current)
+  const otherActive = custom || current !== undefined && !preset
   return <div className="audit-attic-association">
     <label>{label}{unit && !label.toLowerCase().includes(unit.toLowerCase()) && ` (${unit})`}
       {(!presets || custom || current !== undefined && !preset) && <span className={unit ? 'audit-control-with-unit' : undefined}>
@@ -89,7 +94,7 @@ function Numeric({ label, value, unit, presets, scalar, onChange, onInvalid }: {
     {presets && <div className="audit-ff-choice" role="group" aria-label={`${label} presets`}>
       {presets.map(number => <button key={number} type="button" aria-pressed={!custom && current === number}
         onClick={() => { setCustom(false); enter(String(number)) }}>{formatMeasurement(number, unit === 'Btu/h' ? 'capacity' : 'decimal')}</button>)}
-      <button type="button" aria-pressed={custom} onClick={() => setCustom(true)}>Other / Exact</button>
+      <button type="button" aria-pressed={otherActive} onClick={() => setCustom(true)}>Other / Exact</button>
     </div>}
     {value.state !== 'unanswered' && <button type="button" className="audit-ff-observe"
       onClick={() => { setRaw(null); setInvalid(false); onInvalid(false); onChange({ state: 'unanswered' }) }}>Clear</button>}
@@ -217,14 +222,10 @@ function HvacFields({ record, mode, snapshot, update, number, invalid }: {
       })}>Not assigned</button>
     </div>}
     {group('identification', 'Equipment identification & configuration')}
-    {choice('Equipment type', record.type, field => update(item => { item.type = field;
+    {choice('Equipment type', record.type, field => update(item => {
       const nextType = valueOf(field)
-      if (nextType && !coolingTypes.some(option => option.code === nextType)) item.category = answered('heating_only')
-      else if (nextType && !heatingTypes.some(option => option.code === nextType)) item.category = answered('cooling_only')
-      else if (nextType && ['furnace_ac', 'furnace_heat_pump', 'packaged_furnace_ac'].includes(nextType))
-        item.category = answered('heating_cooling')
-      if (valueOf(item.heating.fuel) && !fuelsForHeating(valueOf(field)).some(option => option.code === valueOf(item.heating.fuel)))
-        item.heating.fuel = { state: 'unanswered' }
+      if (nextType) setEquipmentType(item, nextType)
+      else item.type = field
     }), catalogs.equipmentTypes.filter(item => item.code === type || (mode === 'heating' ? heatingTypes : coolingTypes).some(option => option.code === item.code)))}
     {dualCapable && choice('Functions', record.category, field => update(item => { item.category = field }),
       catalogs.equipmentCategories)}
@@ -546,19 +547,18 @@ function MechanicalModal({ editor, session, snapshot, close }: {
             throw new Error('Unlink associated HVAC equipment before deleting this distribution system.')
           if (editor.kind === 'distribution' && job.testing.ductTests.some(item => valueOf(item.distributionId) === record.id))
             throw new Error('Unlink associated duct tests before deleting this distribution system.')
-          if (editor.kind === 'hvac' && job.waterHeaters.some(item => valueOf(item.boilerId) === record.id))
-            throw new Error('Unlink associated water heaters before deleting this boiler.')
-          if (editor.kind === 'hvac' && job.improvements.some(item => valueOf(item.targetEntityId) === record.id))
-            throw new Error('Remove the linked replacement plan before deleting this HVAC system.')
           if (editor.kind === 'water' && job.improvements.some(item => valueOf(item.targetEntityId) === record.id))
             throw new Error('Remove the linked replacement plan before deleting this water heater.')
-          if (editor.kind !== 'distribution' && (job.testing.caz.some(item => item.equipmentIds.includes(record.id)) ||
-            job.testing.combustionTests.some(item => valueOf(item.equipmentId) === record.id) ||
-            job.testing.safety.some(item => item.details && valueOf(item.details.relatedRecord) === record.id) ||
-            job.thermostats.some(item => item.hvacSystemIds.includes(record.id))))
-            throw new Error('Unlink associated diagnostic observations or thermostats before deleting this equipment.')
           if (index < 0) throw new Error('Unsaved equipment cannot be deleted.')
-          list.splice(index, 1)
+          if (editor.kind === 'hvac') deleteHvacSystem(job, record.id)
+          else {
+            if (editor.kind === 'water' && (job.testing.caz.some(item => item.equipmentIds.includes(record.id)) ||
+              job.testing.combustionTests.some(item => valueOf(item.equipmentId) === record.id) ||
+              job.testing.safety.some(item => item.details && valueOf(item.details.relatedRecord) === record.id) ||
+              job.thermostats.some(item => item.hvacSystemIds.includes(record.id))))
+              throw new Error('Unlink associated diagnostic observations or thermostats before deleting this equipment.')
+            list.splice(index, 1)
+          }
         } else {
           if (editor.kind === 'hvac') {
             const zone = valueOf((record as HvacSystem).hvacZoneId)
@@ -720,7 +720,7 @@ function ZoneModal({ zoneId, session, snapshot, close }: {
     const load = summary[part]
     return <div className="audit-mechanical-wide audit-mechanical-load">
       <Numeric label={`${part === 'heating' ? 'Heating' : 'Cooling'} load served`} value={record[key]} unit="%" scalar
-        presets={load.estimate !== null ? undefined : [25, 50, 75, 100]}
+        presets={[25, 50, 75, 100]} suggested={load.estimate ?? undefined}
         onChange={field => setRecord(previous => previous && { ...previous, [key]: field as Field<number> })}
         onInvalid={bad => setInvalid(previous => ({ ...previous, [part]: bad }))} />
       <small>{load.estimate !== null ? `Home Layout estimate: ${percentText(load.estimate)} (by conditioned area).`
@@ -737,7 +737,8 @@ function ZoneModal({ zoneId, session, snapshot, close }: {
       <button type="button" className="audit-attic-modal-close" aria-label="Close without saving"
         disabled={saving} onClick={close}><Icon name="close" /></button></header>
     <div className="audit-attic-modal-body">
-      <p className="audit-mechanical-wide audit-attic-modal-note">Estimates divide the home's mapped conditioned area by zone.
+      <p className="audit-mechanical-wide audit-attic-modal-note">Estimates divide the home's mapped conditioned area by zone;
+        space shared by overlapping zones is split between them, and heating and cooling are estimated separately.
         They are not calculated heating or cooling loads; enter percentages when the real distribution differs.</p>
       {loadField('heating')}
       {loadField('cooling')}
@@ -800,6 +801,8 @@ export function MechanicalInformation({ session, snapshot, onOpenLayout }: {
     assignSystem: (systemId, zoneId) => { void run(draft => assignSystemZone(draft, systemId, zoneId)) },
     addDistribution: link => setEditor({ kind: 'distribution', record: newDistribution(), isNew: true, link }),
     editDistribution: record => setEditor({ kind: 'distribution', record, isNew: false }),
+    deleteZone: zoneId => { void run(draft => removeZone(draft, zoneId)) },
+    deleteSystem: systemId => { void run(draft => deleteHvacSystem(draft, systemId)) },
     shareDistribution: (distributionId, systemId) => { void run(draft => setDistributionEquipment(draft, distributionId,
       [...draft.hvacSystems.filter(system => system.distributionIds.includes(distributionId)).map(system => system.id), systemId])) },
   }

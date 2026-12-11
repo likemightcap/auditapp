@@ -11,15 +11,22 @@ const baseline = '23c3342151817a595e49f36919ad01fccabd897c'
 const approvedMapSeams = new Set([
   'src/main.tsx', 'src/App.tsx', 'src/state/EditorContext.tsx',
   'src/components/Workspace.tsx', 'src/components/LeftToolbar.tsx', 'src/components/LevelModal.tsx', 'src/components/ExportPdfModal.tsx',
+  'src/components/WindowModal.tsx', 'src/components/DoorModal.tsx', 'src/components/SlidingGlassDoorModal.tsx',
+  'src/types.ts', 'src/state/editorReducer.ts',
 ])
 const phase5Checkpoint = '56005a47336d80fe592f673e6ed1b15842458e51'
 // Pin the complete bytes of explicitly approved seams: the two Phase 9B export seams and the
 // Phase 11 HVAC zone layer mount in App.tsx and Hide Zones export option in ExportPdfModal.tsx, plus the Workspace.tsx rectangle label layout (dimensions, shrinking and outside boxes). None is exempted from subsequent protected-map checks.
 const approvedExportSources = {
   'src/main.tsx': '5bb343fb5549087781d645bb3ee8b8b3e8e4f0d4acbed9054a6ca8d1634e9e8b',
-  'src/components/LeftToolbar.tsx': '4fb15a88638b10f567bf6ebecdbfc50ba65fe36be6fb89f660d060a37ec0fc11',
+  'src/components/LeftToolbar.tsx': 'a04278b17e0ecd83a4ad0a0e60691178b754a7842bf8bcaa48ae0035a695d4d7',
   'src/components/ExportPdfModal.tsx': 'e75455fd748090b241d228703edc78e28dff671d68a94daa53b0f48f29d365ed',
-  'src/components/Workspace.tsx': '969580789ca7d7751a49f09ee3a4a33b41b11eaf6c9bffa44996af0b99632bdc',
+  'src/components/Workspace.tsx': 'cae4bb26d772e7e389a32abef2bbe725f0acc461173a0ba7c5eb2b7c55accf6b',
+  'src/components/WindowModal.tsx': 'b3dd00ea967eef8fd7c3ccad1d6f8ede241322cecc23e071c1c19414d77a69a6',
+  'src/components/DoorModal.tsx': 'b8e70451b950e09ec46dccfd3ed05362f3a2037799d3a3a6c93cd41b4f705cab',
+  'src/components/SlidingGlassDoorModal.tsx': '5f607334ac90a00cfa3ebf1bc296ad18d9f6b2c6711d73f3c6362095a3aef1db',
+  'src/types.ts': '1c44e6b1c08304aeca421db60a48ae33550fe74cdcdd5ffffdae60d263a1af6b',
+  'src/state/editorReducer.ts': '3cb29c174e2863e2ebb17822e214e0a25f1ac67fd749c8321424402321652a49',
   'src/App.tsx': '26777078c39c817b5730e2c9bd652229cdfcd0f630f7b6f81af0e66776ec6932',
 }
 const approvedMeasurements = new Set(['src/measurements/model.ts', 'src/measurements/MapDataAdapter.ts', 'src/measurements/MeasurementBridge.ts'])
@@ -36,8 +43,8 @@ for (const file of [...approvedMapSeams, ...frozenIntegration]) {
   }
 }
 const buildingPolishBaseline = {
-  'src/measurements/BuildingMeasurements.ts': 'b9e1191d1ad2cc3082a111b03cba56df0cbca5409754041a9f5ae8727a7ce0b2',
-  'src/measurements/BuildingBridge.ts': '0449193a8d5bf7b22469f96c5764c2672b36fc8ea3b3ec217d764824d628dc7c',
+  'src/measurements/BuildingMeasurements.ts': 'e139b408656985dee90199cb0141f1e34913970f6189c1644716fa04f9052c7a',
+  'src/measurements/BuildingBridge.ts': 'aa544eda92e47c3bf5e765ccefdb45c88b0639a556ebb498ccae78bc5fe182b2',
   'src/measurements/MeasurementBridge.ts': '19e29e40364ad3c0e8dd9b4d415aa0f2328b4be27d49a9c7e5c94226592bef56',
   'src/measurements/MapDataAdapter.ts': 'cfb7b788dab214e03a735ffa0638d72d3f860c07e9403b61ae5de8cbc4b2141d',
   'src/domain/validation/validateAudit.ts': 'ca568ac19c1f211f0fe74167a2f84be0f1cde7ba630c35be28f9a0f4bec599bb',

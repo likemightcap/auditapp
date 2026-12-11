@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { frameChoices, glazingChoices, normalizeFrame, normalizeGlazing } from "../shared/openings";
 
 export interface WindowModalSubmit {
   widthFt: number;
   heightFt: number;
+  glazing?: string;
+  frame?: string;
 }
 
 interface WindowModalProps {
@@ -12,6 +15,9 @@ interface WindowModalProps {
   title?: string;
   initialWidthFt: number;
   initialHeightFt: number;
+  // Glazing and frame fields appear only when initial values are supplied (not for skylights).
+  initialGlazing?: string;
+  initialFrame?: string;
   onCancel: () => void;
   onSubmit: (payload: WindowModalSubmit) => void;
   onLiveChange?: (payload: WindowModalSubmit) => void;
@@ -53,10 +59,15 @@ export function WindowModal({
   title = "WINDOW",
   initialWidthFt,
   initialHeightFt,
+  initialGlazing,
+  initialFrame,
   onCancel,
   onSubmit,
   onLiveChange,
 }: WindowModalProps) {
+  const showProperties = initialGlazing !== undefined && initialFrame !== undefined;
+  const [glazing, setGlazing] = useState(normalizeGlazing(initialGlazing));
+  const [frame, setFrame] = useState(normalizeFrame(initialFrame));
   const [widthFt, setWidthFt] = useState(3);
   const [heightFt, setHeightFt] = useState(4);
   const [widthDraft, setWidthDraft] = useState("3");
@@ -78,11 +89,16 @@ export function WindowModal({
     setWidthDraft(String(nextWidth));
     setHeightDraft(String(nextHeight));
     setSelectedPreset(nextPresetKey ?? CUSTOM_PRESET_KEY);
+    const nextGlazing = normalizeGlazing(initialGlazing);
+    const nextFrame = normalizeFrame(initialFrame);
+    setGlazing(nextGlazing);
+    setFrame(nextFrame);
     initialLivePayloadRef.current = {
       widthFt: nextWidth,
       heightFt: nextHeight,
+      ...(showProperties ? { glazing: nextGlazing, frame: nextFrame } : {}),
     };
-  }, [initialHeightFt, initialWidthFt, isOpen]);
+  }, [initialFrame, initialGlazing, initialHeightFt, initialWidthFt, isOpen, showProperties]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -104,13 +120,19 @@ export function WindowModal({
     if (!isOpen || !onLiveChange || !canSubmit || !isLiveChangeReady) {
       return;
     }
-    const payload: WindowModalSubmit = { widthFt, heightFt };
+    const payload: WindowModalSubmit = { widthFt, heightFt, ...(showProperties ? { glazing, frame } : {}) };
     const baseline = initialLivePayloadRef.current;
-    if (baseline && baseline.widthFt === payload.widthFt && baseline.heightFt === payload.heightFt) {
+    if (
+      baseline &&
+      baseline.widthFt === payload.widthFt &&
+      baseline.heightFt === payload.heightFt &&
+      baseline.glazing === payload.glazing &&
+      baseline.frame === payload.frame
+    ) {
       return;
     }
     onLiveChange(payload);
-  }, [canSubmit, heightFt, isLiveChangeReady, isOpen, onLiveChange, widthFt]);
+  }, [canSubmit, frame, glazing, heightFt, isLiveChangeReady, isOpen, onLiveChange, showProperties, widthFt]);
 
   if (!isOpen) {
     return null;
@@ -296,12 +318,37 @@ export function WindowModal({
           </div>
         </div>
 
+        {showProperties && (
+          <>
+            <div className="modal-row">
+              <label>GLAZING:</label>
+              <select value={glazing} onChange={(event) => setGlazing(event.target.value)}>
+                {glazingChoices.map((choice) => (
+                  <option key={choice.code} value={choice.code}>
+                    {choice.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="modal-row">
+              <label>FRAME:</label>
+              <select value={frame} onChange={(event) => setFrame(event.target.value)}>
+                {frameChoices.map((choice) => (
+                  <option key={choice.code} value={choice.code}>
+                    {choice.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </>
+        )}
+
         <div className="modal-actions">
           <button
             type="button"
             className="okay"
             disabled={!canSubmit}
-            onClick={() => onSubmit({ widthFt, heightFt })}
+            onClick={() => onSubmit({ widthFt, heightFt, ...(showProperties ? { glazing, frame } : {}) })}
           >
             OKAY
           </button>

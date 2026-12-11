@@ -1,4 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  doorTypeChoices,
+  glassCoverageChoices,
+  labelFor,
+  SLIDING_DOOR_GLASS_COVERAGE,
+  SLIDING_DOOR_TYPE,
+} from "../shared/openings";
 
 export interface SlidingGlassDoorModalSubmit {
   widthFt: number;
@@ -232,6 +239,15 @@ export function SlidingGlassDoorModal({
               ▲
             </button>
           </div>
+        </div>
+
+        <div className="modal-row">
+          <label>DOOR TYPE:</label>
+          <span>{labelFor(doorTypeChoices, SLIDING_DOOR_TYPE)}</span>
+        </div>
+        <div className="modal-row">
+          <label>GLASS:</label>
+          <span>{labelFor(glassCoverageChoices, SLIDING_DOOR_GLASS_COVERAGE)}</span>
         </div>
 
         <div className="modal-actions">

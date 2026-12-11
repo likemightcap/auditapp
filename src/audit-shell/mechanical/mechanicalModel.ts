@@ -3,22 +3,11 @@ import { distributionSchema, hvacSchema, waterHeaterSchema, type AuditJob, type 
 import { catalogs } from '../../domain/options/catalogs.ts'
 import type { LayoutDocument } from '../../layout/layoutDocument.ts'
 import { validateZones } from '../../domain/hvac/zones.ts'
+import { coolingTypes, electricOnlyTypes, fuelsForHeating, heatingTypes, heatPumpTypes } from '../../domain/hvac/equipment.ts'
 
 export type Mode = 'heating' | 'cooling' | 'distribution' | 'water'
-export const heatingTypes = catalogs.equipmentTypes.filter(item => [
-  'furnace', 'boiler', 'central_heat_pump', 'ductless_heat_pump', 'geothermal',
-  'resistance', 'electric_furnace', 'wall_heater', 'wood_stove', 'pellet_stove',
-  'fireplace', 'space_heater', 'hydronic', 'packaged_heat_pump', 'furnace_ac',
-  'furnace_heat_pump', 'packaged_furnace_ac', 'other',
-].includes(item.code))
-export const coolingTypes = catalogs.equipmentTypes.filter(item => [
-  'central_ac', 'central_heat_pump', 'ductless_heat_pump', 'geothermal', 'ductless_ac',
-  'room_ac', 'through_wall_ac', 'portable_ac', 'evaporative', 'packaged_ac',
-  'packaged_heat_pump', 'furnace_ac', 'furnace_heat_pump', 'packaged_furnace_ac', 'other',
-].includes(item.code))
-const heatPumps = new Set(['central_heat_pump', 'ductless_heat_pump', 'geothermal', 'packaged_heat_pump'])
-const electricOnly = new Set([...heatPumps, 'resistance', 'electric_furnace'])
-export const isHeatPump = (system: HvacSystem) => heatPumps.has(valueOf(system.type) ?? '')
+export { coolingTypes, fuelsForHeating, heatingTypes } from '../../domain/hvac/equipment.ts'
+export const isHeatPump = (system: HvacSystem) => heatPumpTypes.has(valueOf(system.type) ?? '')
 export const hasSeparateComponents = (system: HvacSystem) =>
   ['furnace_ac', 'furnace_heat_pump', 'packaged_furnace_ac'].includes(valueOf(system.type) ?? '') ||
   (valueOf(system.type) === 'other' && valueOf(system.category) === 'heating_cooling')
@@ -37,13 +26,7 @@ export function setDistributionEquipment(job: AuditJob, distributionId: string, 
 }
 export const isCombustion = (system: HvacSystem) => {
   const fuel = valueOf(system.heating.fuel)
-  return !electricOnly.has(valueOf(system.type) ?? '') && fuel !== undefined && !['electricity', 'none'].includes(fuel)
-}
-export function fuelsForHeating(type: string | undefined) {
-  if (type && electricOnly.has(type)) return catalogs.fuels.filter(item => item.code === 'electricity')
-  if (type === 'wood_stove') return catalogs.fuels.filter(item => item.code === 'wood')
-  if (type === 'pellet_stove') return catalogs.fuels.filter(item => item.code === 'pellets')
-  return catalogs.fuels.filter(item => item.code !== 'none')
+  return !electricOnlyTypes.has(valueOf(system.type) ?? '') && fuel !== undefined && !['electricity', 'none'].includes(fuel)
 }
 export function fuelsForWater(type: string | undefined) {
   if (type === 'heat_pump') return catalogs.fuels.filter(item => item.code === 'electricity')

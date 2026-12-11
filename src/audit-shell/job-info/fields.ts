@@ -10,15 +10,15 @@ import type { SubsectionTab } from '../SubsectionNavigation'
 import { isNumericInput, type InputCell } from '../fields/fieldInput.ts'
 import { jobInputPresets } from '../../domain/options/inputPresets.ts'
 import { effectiveFoundation } from '../../measurements/BuildingBridge.ts'
+import { syncBathFanFinding } from '../../domain/building/bathFans.ts'
 import type { MapMeasurements } from '../../measurements/model.ts'
 
 export type Cell = InputCell
-export type Section = 'customer' | 'property' | 'audit' | 'program' | 'bills' | 'household' | 'concerns' | 'notes'
+export type Section = 'customer' | 'property' | 'audit' | 'bills' | 'household' | 'concerns' | 'notes'
 export const sections: readonly (SubsectionTab<Section> & { label: string })[] = [
   { id: 'customer', label: 'Customer information', navLabel: 'Customer', icon: 'users' },
   { id: 'property', label: 'Property information', navLabel: 'Property', icon: 'home' },
   { id: 'audit', label: 'Audit details', navLabel: 'Audit Details', icon: 'job' },
-  { id: 'program', label: 'Program information', navLabel: 'Program', icon: 'badge' },
   { id: 'bills', label: 'Utility bill access', navLabel: 'Utility Bills', icon: 'receipt' },
   { id: 'household', label: 'Household', navLabel: 'Household', icon: 'household' },
   { id: 'concerns', label: 'Customer concerns', navLabel: 'Concerns', icon: 'message' },
@@ -65,17 +65,10 @@ export const jobFields: readonly JobField[] = [
       'property', 'text', f.textField, (job) => job.property[key], (job, value) => { job.property[key] = value })),
   binding('/auditMetadata/auditor', 'Auditor', 'audit', 'text', f.textField,
     (job) => job.auditMetadata.auditor, (job, value) => { job.auditMetadata.auditor = value }),
-  ...(['auditDate', 'resultsDate'] as const).map((key) => binding(`/auditMetadata/${key}`,
-    key === 'auditDate' ? 'Audit date' : 'Results date', 'audit', 'date', f.field(s.date),
-    (job) => job.auditMetadata[key], (job, value) => { job.auditMetadata[key] = value })),
-  binding('/auditMetadata/jobType', 'Job type', 'audit', 'option', f.field(catalogSchema(catalogs.jobTypes)),
-    (job) => job.auditMetadata.jobType, (job, value) => { job.auditMetadata.jobType = value }, catalogs.jobTypes),
-  binding('/auditMetadata/stage', 'Audit stage', 'audit', 'option', f.field(catalogSchema(catalogs.auditStages)),
-    (job) => job.auditMetadata.stage, (job, value) => { job.auditMetadata.stage = value }, catalogs.auditStages),
-  binding('/program/code', 'Funding program', 'program', 'option', f.field(catalogSchema(catalogs.programs)),
-    (job) => job.program.code, (job, value) => { job.program.code = value }, catalogs.programs),
-  binding('/program/otherDescription', 'Other program description', 'program', 'text', f.textField,
-    (job) => job.program.otherDescription, (job, value) => { job.program.otherDescription = value }),
+  binding('/auditMetadata/auditDate', 'Audit date', 'audit', 'date', f.field(s.date),
+    (job) => job.auditMetadata.auditDate, (job, value) => { job.auditMetadata.auditDate = value }),
+  binding('/auditMetadata/stage', 'Job stage', 'audit', 'option', f.field(catalogSchema(catalogs.jobStages)),
+    (job) => job.auditMetadata.stage, (job, value) => { job.auditMetadata.stage = value }, catalogs.jobStages),
   binding('/billAccess/availability', 'Bills available', 'bills', 'option', f.field(catalogSchema(catalogs.billAvailability)),
     (job) => job.billAccess.availability, (job, value) => { job.billAccess.availability = value }, catalogs.billAvailability),
   binding('/billAccess/retrievalMethod', 'Retrieval method', 'bills', 'option', f.field(catalogSchema(catalogs.retrievalMethods)),
@@ -191,6 +184,13 @@ export function applyEdits(base: AuditJob, cells: Readonly<Record<string, Cell>>
       if (!(error instanceof s.AuditDataError)) throw error
       errors[key] = field.kind === 'date' ? 'Enter a valid calendar date (YYYY-MM-DD).' : error.message
     }
+  }
+  const fans = job.building.bathFans
+  if (Object.keys(cells).some(key => key.startsWith('/building/bathFans/'))) {
+    const total = f.valueOf(fans.count), improper = f.valueOf(fans.improperCount)
+    if (total !== undefined && improper !== undefined && improper > total) {
+      errors['/building/bathFans/improperCount'] = 'Cannot exceed the total number of bath fans.'
+    } else if (!Object.keys(errors).some(key => key.startsWith('/building/bathFans/'))) syncBathFanFinding(job)
   }
   const validationJob = map ? { ...job, building: { ...job.building, foundation: effectiveFoundation(job, map) } } : job
   for (const issue of validateAudit(validationJob)) {

@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { doorTypeChoices, glassCoverageChoices } from "../shared/openings";
 
 export interface DoorModalSubmit {
   widthFt: number;
   heightFt: number;
   mirrored: boolean;
+  // Option codes from the audit's door options; an empty string means not set.
+  doorType?: string;
+  glassCoverage?: string;
 }
 
 interface DoorModalProps {
@@ -14,6 +18,9 @@ interface DoorModalProps {
   initialWidthFt: number;
   initialHeightFt: number;
   initialMirrored: boolean;
+  // Door type and glass coverage fields appear only when initial values (possibly empty) are supplied.
+  initialDoorType?: string;
+  initialGlassCoverage?: string;
   onCancel: () => void;
   onSubmit: (payload: DoorModalSubmit) => void;
   onLiveChange?: (payload: DoorModalSubmit) => void;
@@ -34,10 +41,15 @@ export function DoorModal({
   initialWidthFt,
   initialHeightFt,
   initialMirrored,
+  initialDoorType,
+  initialGlassCoverage,
   onCancel,
   onSubmit,
   onLiveChange,
 }: DoorModalProps) {
+  const showProperties = initialDoorType !== undefined && initialGlassCoverage !== undefined;
+  const [doorType, setDoorType] = useState(initialDoorType ?? "");
+  const [glassCoverage, setGlassCoverage] = useState(initialGlassCoverage ?? "");
   const [widthFt, setWidthFt] = useState(3);
   const [heightFt, setHeightFt] = useState(7);
   const [widthDraft, setWidthDraft] = useState("3");
@@ -58,12 +70,15 @@ export function DoorModal({
     setWidthDraft(String(nextWidth));
     setHeightDraft(String(nextHeight));
     setMirrored(Boolean(initialMirrored));
+    setDoorType(initialDoorType ?? "");
+    setGlassCoverage(initialGlassCoverage ?? "");
     initialLivePayloadRef.current = {
       widthFt: nextWidth,
       heightFt: nextHeight,
       mirrored: Boolean(initialMirrored),
+      ...(showProperties ? { doorType: initialDoorType, glassCoverage: initialGlassCoverage } : {}),
     };
-  }, [initialHeightFt, initialMirrored, initialWidthFt, isOpen]);
+  }, [initialDoorType, initialGlassCoverage, initialHeightFt, initialMirrored, initialWidthFt, isOpen, showProperties]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -80,18 +95,20 @@ export function DoorModal({
     if (!isOpen || !onLiveChange || !canSubmit || !isLiveChangeReady) {
       return;
     }
-    const payload: DoorModalSubmit = { widthFt, heightFt, mirrored };
+    const payload: DoorModalSubmit = { widthFt, heightFt, mirrored, ...(showProperties ? { doorType, glassCoverage } : {}) };
     const baseline = initialLivePayloadRef.current;
     if (
       baseline &&
       baseline.widthFt === payload.widthFt &&
       baseline.heightFt === payload.heightFt &&
-      baseline.mirrored === payload.mirrored
+      baseline.mirrored === payload.mirrored &&
+      baseline.doorType === payload.doorType &&
+      baseline.glassCoverage === payload.glassCoverage
     ) {
       return;
     }
     onLiveChange(payload);
-  }, [canSubmit, heightFt, isLiveChangeReady, isOpen, mirrored, onLiveChange, widthFt]);
+  }, [canSubmit, doorType, glassCoverage, heightFt, isLiveChangeReady, isOpen, mirrored, onLiveChange, showProperties, widthFt]);
 
   if (!isOpen) {
     return null;
@@ -258,12 +275,39 @@ export function DoorModal({
           </button>
         </div>
 
+        {showProperties && (
+          <>
+            <div className="modal-row">
+              <label>DOOR TYPE:</label>
+              <select value={doorType} onChange={(event) => setDoorType(event.target.value)}>
+                <option value="">Not set</option>
+                {doorTypeChoices.map((choice) => (
+                  <option key={choice.code} value={choice.code}>
+                    {choice.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="modal-row">
+              <label>GLASS:</label>
+              <select value={glassCoverage} onChange={(event) => setGlassCoverage(event.target.value)}>
+                <option value="">Not set</option>
+                {glassCoverageChoices.map((choice) => (
+                  <option key={choice.code} value={choice.code}>
+                    {choice.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </>
+        )}
+
         <div className="modal-actions">
           <button
             type="button"
             className="okay"
             disabled={!canSubmit}
-            onClick={() => onSubmit({ widthFt, heightFt, mirrored })}
+            onClick={() => onSubmit({ widthFt, heightFt, mirrored, ...(showProperties ? { doorType, glassCoverage } : {}) })}
           >
             OKAY
           </button>

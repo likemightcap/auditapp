@@ -33,13 +33,13 @@ function renderField(id, value = blank, props = {}) {
   }))
 }
 
-test('subsection navigation renders seven icon tabs with one active tabstop and shared arrows', () => {
+test('subsection navigation renders six icon tabs with one active tabstop and shared arrows', () => {
   for (const [, selected] of sections.entries()) {
     const html = renderToStaticMarkup(createElement(SubsectionNavigation, { items: sections, selected: selected.id, panelId: 'test-panel', onSelect() {} }))
-    assert.equal((html.match(/role="tab"/g) ?? []).length, 7)
+    assert.equal((html.match(/role="tab"/g) ?? []).length, 6)
     assert.equal((html.match(/aria-selected="true"/g) ?? []).length, 1)
     assert.equal((html.match(/tabindex="0"/g) ?? []).length, 1)
-    assert.equal((html.match(/<svg/g) ?? []).length, 9)
+    assert.equal((html.match(/<svg/g) ?? []).length, 8)
     assert.match(html, /aria-controls="test-panel"/)
     assert.doesNotMatch(html, /<select/)
     assert.match(html, /aria-label="Previous subsection"/)
@@ -49,7 +49,7 @@ test('subsection navigation renders seven icon tabs with one active tabstop and 
 
 test('dates render native date inputs and store ISO date-only strings without conversion', () => {
   const job = starter()
-  for (const id of ['/auditMetadata/auditDate', '/auditMetadata/resultsDate']) {
+  for (const id of ['/auditMetadata/auditDate']) {
     const html = renderField(id, cell('2028-02-29'))
     assert.match(html, /type="date"/)
     assert.match(html, /value="2028-02-29"/)
@@ -138,7 +138,7 @@ test('HOA and bill availability use segmented choices while long catalogs remain
     assert.match(html, /class="audit-segmented-choice"/)
     assert.match(html, /aria-pressed="true" data-value="unknown"/)
   }
-  for (const id of ['/auditMetadata/jobType', '/auditMetadata/stage', '/program/code', '/billAccess/retrievalMethod']) {
+  for (const id of ['/auditMetadata/stage', '/billAccess/retrievalMethod']) {
     assert.match(renderField(id), /<select/)
     assert.doesNotMatch(renderField(id), /class="audit-segmented-choice"/)
   }

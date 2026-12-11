@@ -19,6 +19,8 @@ export interface ZoneActions {
   addDistribution: (systemIds: string[]) => void
   editDistribution: (distribution: DistributionSystem) => void
   shareDistribution: (distributionId: string, systemId: string) => void
+  deleteZone: (zoneId: string) => void
+  deleteSystem: (systemId: string) => void
 }
 type Props = { job: AuditJob; allocation: ZoneAllocation; actions: ZoneActions; busy: boolean; canMap: boolean }
 
@@ -43,6 +45,19 @@ const groups = [
   { id: 'both', title: 'Heating & cooling equipment' },
 ] as const
 
+function DeleteControl({ label, warning, busy, onDelete }: {
+  label: string; warning: string; busy: boolean; onDelete: () => void
+}) {
+  const [confirm, setConfirm] = useState(false)
+  return <div className="audit-zone-delete-row">
+    {confirm ? <>
+      <span>{warning}</span>
+      <button type="button" className="audit-attic-link" disabled={busy} onClick={() => setConfirm(false)}>Keep</button>
+      <button type="button" className="audit-zone-delete" disabled={busy} onClick={onDelete}>Confirm delete</button>
+    </> : <button type="button" className="audit-zone-delete" disabled={busy} onClick={() => setConfirm(true)}>
+      {label}</button>}
+  </div>
+}
 function SystemRow({ system, job, allocation, actions, busy, zoneDistributions }: {
   system: HvacSystem; job: AuditJob; allocation: ZoneAllocation; actions: ZoneActions; busy: boolean
   zoneDistributions: DistributionSystem[]
@@ -101,6 +116,9 @@ function SystemRow({ system, job, allocation, actions, busy, zoneDistributions }
               job.hvacSystems.filter(other => other.distributionIds.includes(item.id)).map(equipmentTitle).join(', ') || 'unlinked'}</option>)}
           </select></label>}
       </div>
+      <DeleteControl label="Delete" busy={busy} onDelete={() => actions.deleteSystem(system.id)}
+        warning={own.length ? `Delete this equipment and its ${own.length === 1 ? 'distribution' : 'distribution systems'}?`
+          : 'Delete this equipment?'} />
     </div>}
   </div>
 }
@@ -124,15 +142,13 @@ function ZoneCard({ summary, job, allocation, actions, busy, canMap, open, toggl
   const issues = allocation.issues.filter(issue => issue.zoneId === summary.zone.id)
   const label = zoneLabel(summary.number)
   const id = `audit-zone-${summary.zone.id}`
-  const spacesByFloor = summary.floors.map(floor => ({ floor, rooms: summary.spaces.filter(space => space.floorName === floor) }))
   return <article className="audit-zone-card" data-open={open} style={{ '--zone-color': summary.color } as React.CSSProperties}
     data-dashed={summary.dashed} aria-label={label}>
     <button type="button" className="audit-zone-header" aria-expanded={open} aria-controls={id} onClick={toggle}>
       <ZoneSwatch summary={summary} />
       <span className="audit-zone-heading">
         <strong>{label}</strong>
-        <span>{[summary.spaces.length ? areaText(summary.areaFt2) : 'No mapped spaces',
-          summary.floors.join(', ')].filter(Boolean).join(' · ')}</span>
+        <span>{summary.spaces.length ? areaText(summary.areaFt2) : 'No mapped spaces'}</span>
         <span className="audit-zone-equipment">{systems.length ? systems.map(equipmentTitle).join(' · ') : 'No equipment assigned'}</span>
       </span>
       <span className="audit-zone-chips">
@@ -153,8 +169,6 @@ function ZoneCard({ summary, job, allocation, actions, busy, canMap, open, toggl
           <div><dt>Cooling load served</dt><dd>{loadText(summary.cooling)}{summary.cooling.manual !== null &&
             summary.cooling.estimate !== null ? ` (estimate ${percentText(summary.cooling.estimate)})` : ''}</dd></div>
         </dl>
-        {spacesByFloor.length > 0 && <ul className="audit-zone-spaces">{spacesByFloor.map(({ floor, rooms }) =>
-          <li key={floor}><strong>{floor}</strong> {rooms.map(room => room.label || 'Unnamed space').join(', ')}</li>)}</ul>}
         {issues.length > 0 && <ul className="audit-zone-issues">{issues.map(issue =>
           <li key={issue.message} data-severity={issue.severity}><Icon name="attention" />{issue.message}</li>)}</ul>}
         <div className="audit-zone-actions">
@@ -187,6 +201,9 @@ function ZoneCard({ summary, job, allocation, actions, busy, canMap, open, toggl
         <button type="button" className="audit-attic-add" disabled={busy} onClick={() => actions.addSystem(summary.zone.id, 'cooling')}>
           <Icon name="plus" />Cooling equipment</button>
       </div>
+      <DeleteControl label="Delete Zone" busy={busy} onDelete={() => actions.deleteZone(summary.zone.id)}
+        warning={`Delete ${label}?${systems.length ? ` Its equipment moves to Not assigned.` : ''}${
+          allocation.zones.length > summary.number ? ' Later zones renumber.' : ''}`} />
     </div>}
   </article>
 }

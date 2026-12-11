@@ -194,14 +194,6 @@ export async function runJobInformationChecks() {
     assert(household.bedrooms.value === 0 && household.hoa.value === false, 'Zero/false were lost')
     passed.push('Validation blocks invalid numbers; Unknown, zero and false retain distinct states')
 
-    await jobSubsection('program')
-    await choose(field('/program/code').querySelector('select'), 'value:other')
-    await fill('/program/otherDescription', 'Demonstration program')
-    await saved()
-    await choose(field('/program/code').querySelector('select'), 'value:private')
-    await saved()
-    assert(!field('/program/otherDescription'), 'Other description remains unnecessarily expanded')
-    assert((await repository.get(first)).program.otherDescription.value === 'Demonstration program', 'Hidden description was erased')
     await jobSubsection('bills')
     field('/billAccess/availability').querySelector('[data-value="unknown"]').click()
     await tick()
@@ -218,7 +210,7 @@ export async function runJobInformationChecks() {
     assert(textbox('/notes/general').getClientRects().length, 'Relevant optional notes did not open')
     await fill('/notes/general', 'Example customer concern details.')
     await saved()
-    passed.push('Other program retains hidden values; bill states and 18 concern chips work; relevant notes expand')
+    passed.push('Bill states and 18 concern chips work; relevant notes expand')
 
     await jobSubsection('customer')
     const latest = applyEdits(await repository.get(first), {
@@ -272,16 +264,15 @@ export async function runJobEntryControlChecks() {
   passed.push('Telephone formatting is display-only; raw strings, country prefix, extension and keyboard hints survive')
 
   await jobSubsection('audit')
-  assert(textbox('/auditMetadata/auditDate').type === 'date' && textbox('/auditMetadata/resultsDate').type === 'date', 'Native calendar input missing')
+  assert(textbox('/auditMetadata/auditDate').type === 'date', 'Native calendar input missing')
   await fill('/auditMetadata/auditDate', '2028-02-29')
-  await fill('/auditMetadata/resultsDate', '2028-03-01')
   await saved()
   const audit = (await repository.get(dashboardFixtureIds[0])).auditMetadata
-  assert(audit.auditDate.value === '2028-02-29' && audit.resultsDate.value === '2028-03-01', 'Date was shifted or not saved')
-  await fill('/auditMetadata/resultsDate', '')
+  assert(audit.auditDate.value === '2028-02-29', 'Date was shifted or not saved')
+  await fill('/auditMetadata/auditDate', '')
   await jobSubsection('household')
   await saved()
-  assert((await repository.get(dashboardFixtureIds[0])).auditMetadata.resultsDate.state === 'unanswered', 'Cleared date is not unanswered')
+  assert((await repository.get(dashboardFixtureIds[0])).auditMetadata.auditDate.state === 'unanswered', 'Cleared date is not unanswered')
   passed.push('Native dates save ISO day-only values and clear without timezone shifts')
 
   await jobSubsection('household')

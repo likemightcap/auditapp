@@ -6,6 +6,7 @@ import { answered } from '../../domain/audit/fields'
 import { doorSchema, windowSchema, type AuditJob } from '../../domain/audit/model'
 import { identifier } from '../../domain/audit/schema'
 import { catalogs } from '../../domain/options/catalogs'
+import { isLayoutManaged } from '../../domain/envelope/layoutOpenings'
 import type { ObjectReference } from '../../measurements/model'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { formatMeasurement, formatMeasurementDifference } from '../fields/measurementFormatting'
@@ -81,22 +82,34 @@ function OpeningEditor({ editor, snapshot, session, close }: {
   }
   const windowRecord = kind !== 'doors' ? record as Window : null
   const door = kind === 'doors' ? record as Door : null
+  const managed = isLayoutManaged(record)
+  const typeNoun = kind === 'doors' ? 'system' : 'type'
+  const choiceLabel = (options: readonly { code: string; label: string }[],
+    field: { state: string; value?: string }) =>
+    options.find(option => field.state === 'answered' && option.code === field.value)?.label ?? 'Not specified'
+  const fixed = (label: string, text: string) => <p className="audit-attic-association">{label}<br /><strong>{text}</strong></p>
   return <dialog ref={dialog} className="audit-attic-modal audit-design-modal" aria-labelledby="audit-opening-title"
     onCancel={event => { if (saving) event.preventDefault(); else close() }}>
     <header className="audit-attic-modal-header"><ModalHeading id="audit-opening-title" icon="home"
-      title={openingTitle(kind, record)} subtitle="Opening system and mapped quantities" />
+      title={openingTitle(kind, record)} subtitle={kind === 'doors' ? 'Opening system and mapped quantities'
+        : `${kind === 'windows' ? 'Window' : 'Skylight'} type and mapped quantities`} />
       <button type="button" className="audit-attic-modal-close" aria-label="Close without saving"
         disabled={saving} onClick={close}><Icon name="close" /></button></header>
     <div className="audit-attic-modal-body">
+      {managed && <p className="audit-attic-modal-note">
+        This {kind === 'doors' ? 'door' : 'window'} type comes from Home Layout. Its {kind === 'doors' ? 'door type, glass coverage' : 'glazing, frame'} and
+        count are set by the {kind === 'doors' ? 'doors' : 'windows'} placed there; change them in Home Layout. Everything else can be completed here.</p>}
       {windowRecord && <>
-        <ChoiceField id="opening-glazing" label="Glazing" value={windowRecord.glazing} controls={controls}
-          options={catalogs.glazingTypes} update={field => change(next => {
-            if ('glazing' in next) next.glazing = field
-          })} />
-        <ChoiceField id="opening-frame" label="Frame" value={windowRecord.frame} controls={controls}
-          options={catalogs.frameTypes} update={field => change(next => {
-            if ('frame' in next) next.frame = field
-          })} />
+        {managed ? fixed('Glazing', choiceLabel(catalogs.glazingTypes, windowRecord.glazing)) :
+          <ChoiceField id="opening-glazing" label="Glazing" value={windowRecord.glazing} controls={controls}
+            options={catalogs.glazingTypes} update={field => change(next => {
+              if ('glazing' in next) next.glazing = field
+            })} />}
+        {managed ? fixed('Frame', choiceLabel(catalogs.frameTypes, windowRecord.frame)) :
+          <ChoiceField id="opening-frame" label="Frame" value={windowRecord.frame} controls={controls}
+            options={catalogs.frameTypes} update={field => change(next => {
+              if ('frame' in next) next.frame = field
+            })} />}
         <MeasureField id="opening-u" label="U-factor" unit="btu_per_hour_sq_ft_deg_f"
           value={windowRecord.uFactor} controls={controls}
           update={field => change(next => { if ('uFactor' in next) next.uFactor = field })} />
@@ -104,25 +117,28 @@ function OpeningEditor({ editor, snapshot, session, close }: {
           update={field => change(next => { if ('shgc' in next) next.shgc = field })} />
       </>}
       {door && <>
-        <ChoiceField id="door-type" label="Door type" value={door.type} controls={controls}
-          options={catalogs.doorTypes} update={field => change(next => { if ('type' in next) next.type = field })} />
-        <ChoiceField id="door-glass" label="Glass coverage" value={door.glassCoverage} controls={controls}
-          options={catalogs.glassCoverage} update={field => change(next => {
-            if ('glassCoverage' in next) next.glassCoverage = field
-          })} />
+        {managed ? fixed('Door type', choiceLabel(catalogs.doorTypes, door.type)) :
+          <ChoiceField id="door-type" label="Door type" value={door.type} controls={controls}
+            options={catalogs.doorTypes} update={field => change(next => { if ('type' in next) next.type = field })} />}
+        {managed ? fixed('Glass coverage', choiceLabel(catalogs.glassCoverage, door.glassCoverage)) :
+          <ChoiceField id="door-glass" label="Glass coverage" value={door.glassCoverage} controls={controls}
+            options={catalogs.glassCoverage} update={field => change(next => {
+              if ('glassCoverage' in next) next.glassCoverage = field
+            })} />}
       </>}
-      <NumberField id="opening-count" label="Count" controls={controls} integer value={record.count}
-        update={field => change(next => { next.count = field })} />
+      {managed ? fixed('Count', record.count.state === 'answered' ? String(record.count.value) : 'Not specified') :
+        <NumberField id="opening-count" label="Count" controls={controls} integer value={record.count}
+          update={field => change(next => { next.count = field })} />}
       <TextField id="opening-notes" label="Notes" value={record.notes} controls={controls}
         update={field => change(next => { next.notes = field })} />
-      {mappedCount !== null && <p className="audit-attic-modal-note">
+      {mappedCount !== null && !managed && <p className="audit-attic-modal-note">
         From Home Layout · {mappedCount} {kind}
         {record.count.state === 'answered' && record.count.value !== mappedCount && snapshot.draft?.envelope[kind].length === 0 &&
           ' · Entered count differs from mapped total'}
       </p>}
       {kind === 'doors' && snapshot.layout && <p className="audit-attic-modal-note">
-        Home Layout does not distinguish exterior from interior doors. Enter the exterior-door count manually.</p>}
-      {(oldLink || kind !== 'doors' && snapshot.layout) && <details className="audit-envelope-optional-map">
+        Home Layout does not distinguish exterior from interior doors; door types created from it count every door placed there.</p>}
+      {!managed && (oldLink || kind !== 'doors' && snapshot.layout) && <details className="audit-envelope-optional-map">
         <summary>Mapped opening associations (optional)</summary>
         <MapSelection kind={mapKind} snapshot={snapshot} ownerId={record.id} selected={selected}
           onChange={setSelected} />
@@ -142,13 +158,13 @@ function OpeningEditor({ editor, snapshot, session, close }: {
       {error && <p role="alert">{error}</p>}
     </div>
     <footer className="audit-attic-modal-footer">
-      {snapshot.draft?.envelope[kind].some(item => item.id === record.id) &&
+      {snapshot.draft?.envelope[kind].some(item => item.id === record.id) && !managed &&
         <button type="button" className="audit-attic-delete" disabled={saving}
           onClick={() => confirmDelete ? void persist(true) : setConfirmDelete(true)}>
           {confirmDelete ? 'Confirm delete' : 'Delete'}</button>}
       <button type="button" className="audit-button audit-button-secondary" disabled={saving} onClick={close}>Cancel</button>
       <button type="button" className="audit-button" disabled={saving || Object.keys(controls.errors).length > 0}
-        onClick={() => { void persist(false) }}>{saving ? 'Saving...' : 'Save system'}</button>
+        onClick={() => { void persist(false) }}>{saving ? 'Saving...' : `Save ${typeNoun}`}</button>
     </footer>
   </dialog>
 }
@@ -163,7 +179,7 @@ export function OpeningsSection({ session, snapshot }: { session: AtticSession; 
       const summary = openingCountSummary(job.envelope[kind], mapped)
       return <section key={kind} className="audit-attic-category">
       <div className="audit-attic-category-header"><strong>{titles[kind]}</strong>
-        <small>{job.envelope[kind].length} recorded systems
+        <small>{job.envelope[kind].length} recorded {kind === 'doors' ? 'systems' : 'types'}
           {mapped !== null && ` · Home Layout: ${mapped}`}</small></div>
       {mapped !== null && job.envelope[kind].length > 0 &&
         <p className="audit-attic-category-coverage">Recorded: {summary.recorded}{!summary.complete && ' + unmeasured'}
@@ -174,8 +190,8 @@ export function OpeningsSection({ session, snapshot }: { session: AtticSession; 
         className="audit-attic-summary audit-attic-assembly-row" onClick={() =>
           setEditor(kind === 'doors' ? { kind, record: item as Door } : { kind, record: item as Window })}>
         <strong>{openingTitle(kind, item)}</strong>
-        {snapshot.preferences.envelopeLinks.some(link => link.kind === mapKinds[kind] &&
-          link.recordId === item.id) && <small>From Home Layout</small>}
+        {(isLayoutManaged(item) || snapshot.preferences.envelopeLinks.some(link => link.kind === mapKinds[kind] &&
+          link.recordId === item.id)) && <small>From Home Layout</small>}
       </button>)}
       <button type="button" className="audit-attic-add" onClick={() => {
         const record = kind === 'doors' ? doorSchema.create() : windowSchema.create()
@@ -184,7 +200,7 @@ export function OpeningsSection({ session, snapshot }: { session: AtticSession; 
           record.count = answered(mapped, { source: 'map_geometry', reference: snapshot.layout?.id ?? null,
             recordedAt: new Date().toISOString() })
         setEditor(kind === 'doors' ? { kind, record: record as Door } : { kind, record: record as Window })
-      }}>+ Add {kind === 'doors' ? 'exterior door' : kind === 'windows' ? 'window system' : 'skylight system'}</button>
+      }}>+ Add {kind === 'doors' ? 'exterior door' : kind === 'windows' ? 'window type' : 'skylight type'}</button>
     </section>})}
     {editor && <OpeningEditor key={editor.record.id} editor={editor} snapshot={snapshot}
       session={session} close={() => setEditor(null)} />}

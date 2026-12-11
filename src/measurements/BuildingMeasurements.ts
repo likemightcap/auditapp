@@ -5,11 +5,11 @@ import type { MapMeasurement, ObjectReference } from './model.ts'
 export const buildingCalculationMethod = 'home-layout-conditioned-cells-building-v1'
 export const foundationKeys = ['basement', 'crawlspace', 'slab', 'frame_floor', 'other'] as const
 export type FoundationKey = typeof foundationKeys[number]
-export type BuildingMeasurementKey = 'averageWallHeight' | 'houseLength' | 'houseWidth' | 'includesBasement' |
+export type BuildingMeasurementKey = 'averageWallHeight' | 'houseLength' | 'houseWidth' | 'floorsAboveGrade' | 'includesBasement' |
   'orientation' | 'garageArea' | 'floorAboveGarageArea' | 'cantileverArea' | `foundation.${FoundationKey}`
 export interface BuildingDerivedValue {
   value: number | boolean | string | null
-  unit: 'ft' | 'sq_ft' | 'percent' | 'direction' | 'boolean'
+  unit: 'ft' | 'sq_ft' | 'percent' | 'direction' | 'boolean' | 'floors'
   status: 'valid' | 'suggested' | 'review_required' | 'unanswered'
   note: string
   objects: ObjectReference[]
@@ -70,6 +70,7 @@ export function extractBuildingMeasurements(project: Project, ceiling: MapMeasur
     averageWallHeight: measure('ft', 'Ceiling height is not a verified exterior-wall measurement.'),
     houseLength: measure('ft', 'No usable conditioned footprint.'),
     houseWidth: measure('ft', 'No usable conditioned footprint.'),
+    floorsAboveGrade: measure('floors', 'No conditioned above-grade level is mapped in Home Layout.'),
     includesBasement: measure('boolean', 'No complete-layout verification is stored; absence of a basement cannot be inferred.'),
     orientation: measure('direction', 'Layout front-door direction; confirm the map setting, which defaults to S.'),
     garageArea: measure('sq_ft', 'No explicitly classified garage footprint.'),
@@ -107,10 +108,11 @@ export function extractBuildingMeasurements(project: Project, ceiling: MapMeasur
   const contributing = data.filter(item => !item.floor.unconditioned && (item.cells.size || item.ambiguous))
   const footprintRefs = contributing.flatMap(item => refs(item.floor, item.conditioned))
   if (contributing.some(item => item.cells.size)) {
-    const review = contributing.some(item => item.status === 'review_required' || item.ambiguous)
-    const irregular = contributing.some(item => item.status === 'suggested')
-    const note = review ? 'Footprint needs review: U-shaped/reentrant, disconnected, rotated, wall-loop, or conflicting conditioning geometry. Bounds are not verified Snugg dimensions.' :
-      irregular ? 'Conditioned footprint bounds; irregular outlines are not the exterior wall area. Verify before modeling.' :
+    // Rotated, wall-loop and conflicting geometry still needs review; L, U and separated outlines keep their bounding rectangle.
+    const review = contributing.some(item => item.ambiguous)
+    const irregular = contributing.some(item => item.status !== 'valid')
+    const note = review ? 'Footprint needs review: rotated, wall-loop, or conflicting conditioning geometry. Bounds are not verified Snugg dimensions.' :
+      irregular ? 'Conditioned footprint bounds; U-shaped or separated outlines are not the exterior wall area. Verify before modeling.' :
         'Maximum conditioned extent across mapped levels. Width follows canvas X/front; length follows Y/front-to-back. Compass changes direction labels, not dimensions.'
     for (const [key, axis] of [['houseLength', 'length'], ['houseWidth', 'width']] as const) {
       values[key] = { value: Math.max(...contributing.map(item => item.dimensions[axis] ?? 0)),
@@ -120,9 +122,18 @@ export function extractBuildingMeasurements(project: Project, ceiling: MapMeasur
   if (ceiling.status === 'valid' && ceiling.value > 0) {
     const conventional = contributing.length > 0 && contributing.every(item => !item.ambiguous && item.conditioned.every(entity =>
       (entity.metadata.ceilingType ?? 'standard') === 'standard'))
-    values.averageWallHeight = { value: ceiling.value, unit: 'ft', status: conventional ? 'suggested' : 'review_required',
+    // The average is carried unrounded so a value such as 8.2 ft is shown as calculated, not snapped to a preset.
+    values.averageWallHeight = { value: ceiling.value, unit: 'ft', status: 'suggested',
       note: conventional ? 'Suggested from average ceiling height; verify exterior wall height.' :
-        'Unusual ceilings or wall-loop geometry: average ceiling height is not a reliable wall-height default.', objects: ceiling.objects }
+        'Unusual ceilings or wall-loop geometry: average ceiling height may differ from the exterior wall height; verify.', objects: ceiling.objects }
+  }
+  // Regular above-grade levels only: basements and attics are not counted.
+  const aboveGrade = contributing.filter(item => ['FIRST_FLOOR', 'SECOND_FLOOR', 'THIRD_FLOOR'].includes(item.floor.floorPreset ?? ''))
+  if (aboveGrade.length) {
+    values.floorsAboveGrade = { value: new Set(aboveGrade.map(item => item.floor.floorPreset)).size, unit: 'floors',
+      status: aboveGrade.some(item => item.ambiguous) ? 'suggested' : 'valid',
+      note: 'Conditioned First, Second and Third Floor levels in Home Layout; basement and attic levels are not counted.',
+      objects: aboveGrade.flatMap(item => refs(item.floor, item.conditioned)) }
   }
   if (data.some(item => item.rectangles.length || item.floor.wallSegments.length)) {
     values.orientation = { ...values.orientation, value: project.orientation.toLowerCase(), status: 'valid',

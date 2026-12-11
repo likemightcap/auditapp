@@ -109,7 +109,7 @@ try {
   await waitFor(`document.querySelector('[aria-label="Attic entrances"]')!==null`)
   const viewports = [[1024, 768], [768, 1024], [1180, 820], [820, 1180]]
   for (const [section, label] of [
-    ['Walls', 'add wall system'], ['Windows & Doors', 'add window system'],
+    ['Walls', 'add wall system'], ['Windows & Doors', 'add window type'],
     ['Floors', 'add floor assembly'], ['Foundations', 'add basement'],
   ]) {
     await tab(section)
@@ -161,10 +161,10 @@ try {
       await evaluate(`Array.from(document.querySelectorAll('dialog[open] button'))
         .find(item=>item.textContent?.trim()==='Save system')?.click()`)
       await waitFor(`document.querySelector('dialog[open]')===null`)
-      await add('add window system')
+      await add('add window type')
       assert.equal(await evaluate(`document.querySelector('dialog[open] [data-field-id="opening-count"] input')?.value`), '')
       await close()
-      await add('add window system')
+      await add('add window type')
       await evaluate(`document.querySelector('dialog[open] [data-field-id="opening-count"] input')?.focus()`)
       await send('Input.insertText', { text: '1' })
       assert.equal(await evaluate(`document.querySelector('dialog[open] [data-field-id="opening-count"] input')?.value`), '1')

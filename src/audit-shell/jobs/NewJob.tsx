@@ -2,13 +2,25 @@ import { useEffect, useRef, useState } from 'react'
 import type { AuditJob } from '../../domain/audit/model'
 import type { AuditRepository } from '../../repositories/AuditRepository'
 import { workspaceHref, parseAuditRoute } from '../routes'
-import { buildNewJob, emptyNewJob, storageMessage, validateNewJob } from './jobDetails'
+import { jobStages, jobTemplates } from '../../domain/options/catalogs'
+import { buildNewJob, emptyNewJob, isNewJobDirty, storageMessage, validateNewJob } from './jobDetails'
 import type { NewJobErrors, NewJobValues } from './jobDetails'
 import { Icon } from '../Icon'
 
-const fields: readonly { key: keyof NewJobValues; label: string; autoComplete: string; required?: boolean; type?: 'date' }[] = [
-  { key: 'customerName', label: 'Customer name', autoComplete: 'name', required: true },
+interface NewJobField {
+  key: keyof NewJobValues; label: string; autoComplete: string; required?: boolean
+  type?: 'date' | 'tel' | 'email'; options?: readonly { code: string; label: string }[]
+}
+const setupFields: readonly NewJobField[] = [
+  { key: 'jobTemplate', label: 'Job template', autoComplete: 'off', required: true, options: jobTemplates },
+  { key: 'jobStage', label: 'Job stage', autoComplete: 'off', required: true, options: jobStages },
+]
+const fields: readonly NewJobField[] = [
+  { key: 'customerName', label: 'Primary customer name', autoComplete: 'name', required: true },
+  { key: 'customerPhone', label: 'Primary customer phone', autoComplete: 'tel', type: 'tel' },
+  { key: 'customerEmail', label: 'Primary customer email', autoComplete: 'email', type: 'email' },
   { key: 'auditDate', label: 'Audit date', autoComplete: 'off', type: 'date' },
+  { key: 'auditor', label: 'Auditor', autoComplete: 'off' },
   { key: 'addressLine1', label: 'Street address', autoComplete: 'address-line1', required: true },
   { key: 'addressLine2', label: 'Address line 2', autoComplete: 'address-line2' },
   { key: 'city', label: 'City', autoComplete: 'address-level2' },
@@ -29,7 +41,7 @@ export function NewJob({ repository, hidden, onCreated, onSaveState }: {
   const candidate = useRef<AuditJob | undefined>(undefined)
   const form = useRef<HTMLFormElement>(null)
   const failureNotice = useRef<HTMLDivElement>(null)
-  const dirty = Object.values(values).some((value) => value.length > 0)
+  const dirty = isNewJobDirty(values)
 
   useEffect(() => {
     if (!dirty && !saving) return
@@ -44,7 +56,7 @@ export function NewJob({ repository, hidden, onCreated, onSaveState }: {
   }, [failure, hidden])
 
   useEffect(() => {
-    if (validationAttempt) form.current?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus()
+    if (validationAttempt) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
   }, [validationAttempt])
 
   const clear = () => {
@@ -91,26 +103,38 @@ export function NewJob({ repository, hidden, onCreated, onSaveState }: {
     void submit()
   }}>
     <div className="audit-form-body audit-scroll-region" role="region" aria-label="New job details" tabIndex={0}>
-      <p className="audit-form-intro">Start with the customer and property. Other fields are optional.
-        Details are not saved until you choose Create Job.</p>
+      <p className="audit-form-intro">Choose the template and stage, then enter the customer and property.
+        Other fields are optional. Details are not saved until you choose Create Job.</p>
       {failure && <div className="audit-save-error" role="alert" tabIndex={-1} ref={failureNotice}>
         <strong>Job was not saved.</strong><p>{failure}</p><p>Your entries are still here. Retry with Create Job.</p>
       </div>}
-      {[{ title: 'Customer and visit', icon: 'users' as const, fields: fields.slice(0, 2) },
-        { title: 'Property address', icon: 'home' as const, fields: fields.slice(2) }].map(group =>
-        <fieldset className="audit-new-group" key={group.title}><legend><Icon name={group.icon} />{group.title}</legend>
+      {[{ title: 'Job setup', icon: 'job' as const, fields: setupFields, setup: true },
+        { title: 'Customer', icon: 'users' as const, fields: fields.slice(0, 3) },
+        { title: 'Property address', icon: 'home' as const, fields: fields.slice(5) },
+        { title: 'Audit visit', icon: 'job' as const, fields: fields.slice(3, 5) }].map(group =>
+        <fieldset className={`audit-new-group${group.setup ? ' audit-new-group-setup' : ''}`} key={group.title}>
+        <legend><Icon name={group.icon} />{group.title}</legend>
         <div className="audit-new-fields">
-        {group.fields.map(({ key, label, autoComplete, required, type }) => <div className={`audit-field audit-field-${key}`} key={key}>
-          <label htmlFor={`new-job-${key}`}>{label} <span>{required ? '(required)' : '(optional)'}</span></label>
-          <input id={`new-job-${key}`} name={key} type={type ?? 'text'} autoComplete={autoComplete}
-            value={values[key]} required={required} disabled={saving}
-            aria-invalid={errors[key] ? true : undefined} aria-describedby={errors[key] ? `new-job-${key}-error` : undefined}
-            onChange={(event) => {
-              setValues((previous) => ({ ...previous, [key]: event.target.value }))
-              setErrors((previous) => ({ ...previous, [key]: undefined }))
-            }} />
-          {errors[key] && <p id={`new-job-${key}-error`} className="audit-field-error">{errors[key]}</p>}
-        </div>)}
+        {group.fields.map(({ key, label, autoComplete, required, type, options }) => {
+          const change = (value: string) => {
+            setValues((previous) => ({ ...previous, [key]: value }))
+            setErrors((previous) => ({ ...previous, [key]: undefined }))
+          }
+          const shared = {
+            id: `new-job-${key}`, name: key, value: values[key], required, disabled: saving,
+            'aria-invalid': errors[key] ? true as const : undefined,
+            'aria-describedby': errors[key] ? `new-job-${key}-error` : undefined,
+          }
+          return <div className={`audit-field audit-field-${key}`} key={key}>
+            <label htmlFor={`new-job-${key}`}>{label} <span>{required ? '(required)' : '(optional)'}</span></label>
+            {options
+              ? <select {...shared} onChange={(event) => change(event.target.value)}>
+                {options.map(option => <option key={option.code} value={option.code}>{option.label}</option>)}
+              </select>
+              : <input {...shared} type={type ?? 'text'} autoComplete={autoComplete} onChange={(event) => change(event.target.value)} />}
+            {errors[key] && <p id={`new-job-${key}-error`} className="audit-field-error">{errors[key]}</p>}
+          </div>
+        })}
         </div></fieldset>)}
     </div>
     <div className="audit-form-actions">

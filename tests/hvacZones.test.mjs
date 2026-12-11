@@ -40,12 +40,14 @@ test('schema 13 records migrate to unzoned equipment without losing legacy load 
   assert.equal(migrated.hvacSystems[0].hvacZoneId.state, 'unanswered')
 })
 
-test('zone references and exclusive space membership are enforced', () => {
+test('zone references are enforced and one space may belong to several zones', () => {
   const job = createAuditJob()
   const one = createZone(job), two = createZone(job)
   one.spaces.push({ floorId: 'f1', objectId: 'kitchen' })
   two.spaces.push({ floorId: 'f1', objectId: 'kitchen' })
-  assert.throws(() => parseAuditJob(job), /only one HVAC zone/)
+  assert.doesNotThrow(() => parseAuditJob(job))
+  two.spaces.push({ floorId: 'f1', objectId: 'kitchen' })
+  assert.throws(() => parseAuditJob(job), /listed twice in one HVAC zone/)
   two.spaces = []
   const furnace = system('heating_only', 'furnace')
   furnace.hvacZoneId = answered('missing-zone')
@@ -172,7 +174,7 @@ test('removing a zone renumbers later zones with their own spaces and equipment'
   assert.deepEqual(saved.hvacSystems[1].hvacZoneId, answered(two.id))
 })
 
-test('map edits merge onto the latest audit, move spaces between zones and keep equipment links', async t => {
+test('map edits merge onto the latest audit, add spaces to several zones and keep equipment links', async t => {
   const repo = new IndexedDbAuditRepository({ indexedDB: new IDBFactory(),
     databaseName: `audit-app-audit-records-test-zones-${crypto.randomUUID()}` })
   t.after(() => repo.close())
@@ -188,7 +190,7 @@ test('map edits merge onto the latest audit, move spaces between zones and keep 
     { floorId: 'f2', objectId: 'bed' }, { floorId: 'f2', objectId: 'gone' }] }], twoStory())
   const merged = await repo.save(latest)
   assert.deepEqual(merged.hvacZones.map(item => [item.id, item.spaces.map(space => space.objectId)]),
-    [[zone.id, []], ['new-zone', ['kitchen', 'bed']]])
+    [[zone.id, ['kitchen']], ['new-zone', ['kitchen', 'bed']]])
   assert.deepEqual(merged.hvacSystems[0].hvacZoneId, answered(zone.id))
 })
 
@@ -275,4 +277,93 @@ test('bump-outs weld with the rectangle they attach to into one outline and one 
   zone.spaces = [{ floorId: 'f1', objectId: 'bay' }, { floorId: 'f1', objectId: 'far' }]
   ;[overlay] = zoneOverlays(job.hvacZones, l, 'f1')
   assert.equal(overlay.shapes.length, 2)
+})
+
+test('overlapping zones split shared space once so heating and cooling each total 100%', () => {
+  const job = createAuditJob()
+  const one = createZone(job), two = createZone(job)
+  one.spaces.push({ floorId: 'f1', objectId: 'kitchen' })
+  two.spaces.push({ floorId: 'f1', objectId: 'kitchen' }, { floorId: 'f2', objectId: 'bed' })
+  const boiler = system('heating_only', 'boiler'), ac = system('cooling_only', 'central_ac')
+  job.hvacSystems.push(boiler, ac)
+  assignSystemZone(job, boiler.id, one.id)
+  assignSystemZone(job, ac.id, two.id)
+  let allocation = zoneAllocation(job, twoStory())
+  assert.equal(allocation.assignedAreaFt2, 2000)
+  assert.equal(allocation.unassignedAreaFt2, 0)
+  // Zone 2 has the only cooling system and covers everything; the boiler zone serves only the first floor.
+  assert.deepEqual(allocation.zones.map(zone => [zone.areaFt2, zone.heating.effective, zone.cooling.effective]),
+    [[1200, 60, 0], [2000, 0, 100]])
+  assert.equal(allocation.cooling.status, 'complete')
+  assert.equal(allocation.cooling.allocated, 100)
+  // The second floor has no heating system yet, so heating stays visibly incomplete instead of being inflated.
+  assert.equal(allocation.heating.allocated, 60)
+  assert.equal(allocation.heating.status, 'partial')
+  const heatPump = system('heating_cooling', 'central_heat_pump')
+  job.hvacSystems.push(heatPump)
+  assignSystemZone(job, heatPump.id, two.id)
+  allocation = zoneAllocation(job, twoStory())
+  // Both zones now serve the first floor, which is split between them; the sums never exceed 100%.
+  assert.equal(allocation.heating.allocated, 100)
+  assert.equal(allocation.cooling.allocated, 100)
+  assert.deepEqual(allocation.zones.map(zone => zone.heating.effective), [30, 70])
+})
+
+test('overlapping zones outline a shared space one layer further inset and place badges apart', async () => {
+  const { zoneOverlays, zoneOverlayMarkup } = await import('../src/domain/hvac/zones.ts')
+  const l = twoStory()
+  const job = createAuditJob()
+  const one = createZone(job), two = createZone(job), three = createZone(job)
+  for (const zone of [one, two, three]) zone.spaces.push({ floorId: 'f1', objectId: 'kitchen' })
+  const overlays = zoneOverlays(job.hvacZones, l, 'f1')
+  assert.deepEqual(overlays.map(overlay => overlay.shapes.map(shape => shape.level)), [[0], [1], [2]])
+  const markup = zoneOverlayMarkup(overlays, 4, { idPrefix: 'o', inset: 3, width: 2, radius: 8 })
+  const widths = [...markup.matchAll(/stroke="#(?!000|fff)[^"]+" stroke-width="([\d.]+)"/g)].map(match => Number(match[1]))
+  assert.equal(widths.length, 3)
+  assert.ok(widths[0] < widths[1] && widths[1] < widths[2], 'each extra zone is drawn further inset')
+  const centers = [...markup.matchAll(/<g transform="translate\(([-\d.]+) ([-\d.]+)\)/g)].map(match => [Number(match[1]), Number(match[2])])
+  assert.equal(centers.length, 3)
+  for (let a = 0; a < centers.length; a++) for (let b = a + 1; b < centers.length; b++) {
+    assert.ok(Math.hypot(centers[a][0] - centers[b][0], centers[a][1] - centers[b][1]) * 4 >= 16, 'badges do not overlap')
+  }
+  const alone = zoneOverlayMarkup([overlays[2]], 4, { idPrefix: 'o', inset: 3, width: 2, radius: 8, parts: 'badges', badgeContext: overlays })
+  assert.equal(alone.match(/<circle/g).length, 1)
+  assert.ok(centers.some(([x, y]) => alone.includes(`translate(${x} ${y})`)), 'a partial draw keeps the shared badge position')
+})
+
+test('deleting equipment removes only distribution no other system uses', async () => {
+  const { deleteHvacSystem } = await import('../src/domain/hvac/equipment.ts')
+  const { distributionSchema } = await import('../src/domain/audit/model.ts')
+  const job = createAuditJob()
+  const furnace = system('heating_only', 'furnace'), ac = system('cooling_only', 'central_ac')
+  const own = distributionSchema.create(), shared = distributionSchema.create()
+  furnace.distributionIds = [own.id, shared.id]
+  ac.distributionIds = [shared.id]
+  job.hvacSystems.push(furnace, ac)
+  job.distributionSystems.push(own, shared)
+  deleteHvacSystem(job, furnace.id)
+  assert.deepEqual(job.distributionSystems.map(item => item.id), [shared.id])
+  assert.deepEqual(job.hvacSystems.map(item => item.id), [ac.id])
+  assert.doesNotThrow(() => parseAuditJob(job))
+  assert.throws(() => deleteHvacSystem(job, furnace.id), /changed elsewhere/)
+})
+
+test('Home Layout equipment rows create and update the shared HVAC records', async () => {
+  const { applyZoneEquipment } = await import('../src/domain/hvac/equipment.ts')
+  const job = createAuditJob()
+  const zone = createZone(job)
+  applyZoneEquipment(job, [{ id: 'new-1', zoneId: zone.id, type: 'boiler', location: 'basement' },
+    { id: 'new-2', zoneId: zone.id, type: undefined, location: 'attic' }])
+  assert.equal(job.hvacSystems.length, 1)
+  const [boiler] = job.hvacSystems
+  assert.deepEqual([boiler.id, boiler.hvacZoneId, boiler.type, boiler.equipmentLocation],
+    ['new-1', answered(zone.id), answered('boiler'), answered('basement')])
+  assert.deepEqual(boiler.category, answered('heating_only'))
+  applyZoneEquipment(job, [{ id: 'new-1', zoneId: zone.id, type: 'central_heat_pump', location: undefined }])
+  assert.equal(job.hvacSystems.length, 1)
+  assert.deepEqual(boiler.category, answered('heating_only'))
+  assert.equal(boiler.equipmentLocation.state, 'unanswered')
+  assert.deepEqual(boiler.type, answered('central_heat_pump'))
+  assert.doesNotThrow(() => parseAuditJob(job))
+  assert.throws(() => applyZoneEquipment(job, [{ id: 'x', zoneId: 'gone', type: 'boiler', location: undefined }]), /removed in the HVAC section/)
 })

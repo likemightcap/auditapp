@@ -136,7 +136,7 @@ export type EditorAction =
   | { type: "SET_ORIENTATION"; orientation: Orientation }
   | { type: "SET_PROJECT_NAME"; projectName: string }
   | { type: "SET_ADDRESS"; address: string }
-  | { type: "SET_DEFAULT_WINDOW_SIZE"; widthFt: number; heightFt: number }
+  | { type: "SET_DEFAULT_WINDOW_SIZE"; widthFt: number; heightFt: number; glazing?: string; frame?: string }
   | { type: "SET_DEFAULT_DOOR_TYPE"; doorType: "single" | "double" | "sliding" }
   | { type: "SET_AVG_CEILING"; value: number }
   | {

@@ -58,18 +58,23 @@ test('footprint dimensions use conditioned cell unions, preserve floors, and kee
   assert.deepEqual(source, before)
 })
 
-test('irregular bounds retain geometry; U shapes and disconnected footprints require review', () => {
+test('irregular bounds retain geometry; U shapes and disconnected footprints stay suggestions, rotated geometry needs review', () => {
   const l = [rect('base', 0, 0, 20, 10), rect('arm', 0, 10, 5, 10)]
   const u = [...l, rect('other-arm', 15, 10, 5, 10)]
   const lMap = extract([floor('first', 'FIRST_FLOOR', l)])
   assert.equal(lMap.building.values.houseWidth.status, 'suggested')
   assert.equal(lMap.building.values.houseLength.value, 20)
   const uMap = extract([floor('first', 'FIRST_FLOOR', u)])
-  assert.equal(uMap.building.values.houseLength.status, 'review_required')
+  // Length and width keep populating for U-shaped and separated outlines; they are flagged as suggestions only.
+  assert.equal(uMap.building.values.houseLength.status, 'suggested')
   assert.equal(uMap.building.floors[0].geometry.length, 3)
-  assert.equal(resolveBuildingMeasurements(uMap, createAuditJob()).houseLength.effective.state, 'unanswered')
+  const resolved = resolveBuildingMeasurements(uMap, createAuditJob())
+  assert.deepEqual([resolved.houseLength.effective.value.value, resolved.houseWidth.effective.value.value], [20, 20])
   const separate = extract([floor('first', 'FIRST_FLOOR', [rect('a', 0, 0, 5, 5), rect('b', 10, 0, 5, 5)])])
-  assert.equal(separate.building.values.houseWidth.status, 'review_required')
+  assert.equal(separate.building.values.houseWidth.status, 'suggested')
+  assert.equal(separate.building.values.houseWidth.value, 15)
+  const rotated = extract([floor('first', 'FIRST_FLOOR', [{ ...rect('turned', 0, 0, 20, 10), rotation: 45 }])])
+  assert.equal(rotated.building.values.houseWidth.status, 'review_required')
 })
 
 test('fractional and bumpout footprints reuse the existing cell helper exactly', () => {
@@ -81,7 +86,7 @@ test('fractional and bumpout footprints reuse the existing cell helper exactly',
   assert.equal(map.conditionedArea.value, cells.size)
 })
 
-test('wall-height defaults reuse existing mean only as suggestions; unusual ceilings require review', () => {
+test('wall height is the calculated average ceiling height, not a preset, even for unusual ceilings', () => {
   const scene = [floor('first', 'FIRST_FLOOR', [rect('a', 0, 0, 10, 10, '', { standardHeightFt: 9 })])]
   let map = extract(scene)
   assert.equal(map.building.values.averageWallHeight.value, map.averageCeilingHeight.value)
@@ -89,8 +94,34 @@ test('wall-height defaults reuse existing mean only as suggestions; unusual ceil
   assert.equal(resolveBuildingMeasurements(map, createAuditJob()).averageWallHeight.effective.value.value, 9)
   scene[0].entities[0].metadata.ceilingType = 'cathedral'
   map = extract(scene)
-  assert.equal(map.building.values.averageWallHeight.status, 'review_required')
-  assert.equal(resolveBuildingMeasurements(map, createAuditJob()).averageWallHeight.effective.state, 'unanswered')
+  assert.equal(map.building.values.averageWallHeight.status, 'suggested')
+  assert.match(map.building.values.averageWallHeight.note, /may differ from the exterior wall height/)
+  assert.equal(resolveBuildingMeasurements(map, createAuditJob()).averageWallHeight.effective.state, 'answered')
+  // A fractional mean such as 8.2 ft is carried exactly instead of snapping to the 8 / 9 presets.
+  const mixed = extract([floor('first', 'FIRST_FLOOR', [rect('a', 0, 0, 10, 10, '', { standardHeightFt: 8 })]),
+    floor('second', 'SECOND_FLOOR', [rect('b', 0, 0, 10, 10, '', { standardHeightFt: 8.4 })])])
+  assert.ok(Math.abs(resolveBuildingMeasurements(mixed, createAuditJob()).averageWallHeight.effective.value.value - 8.2) < 1e-9)
+})
+
+test('floors above grade count conditioned first, second and third floors only', () => {
+  const scene = [...foundationScene(), floor('second', 'SECOND_FLOOR', [rect('upper', 0, 0, 20, 10)]),
+    floor('attic', 'ATTIC', [rect('flat', 0, 0, 20, 10, 'FLAT')], { unconditioned: true })]
+  const map = extract(scene)
+  assert.equal(map.building.values.floorsAboveGrade.value, 2)
+  const job = createAuditJob()
+  assert.equal(resolveBuildingMeasurements(map, job).floorsAboveGrade.effective.value, 2)
+  job.building.floorsAboveGrade = answered(1.5)
+  const manual = resolveBuildingMeasurements(map, job).floorsAboveGrade
+  assert.equal(manual.effective.value, 1.5)
+  assert.equal(manual.discrepancy.difference, 0.5)
+  assert.equal(extract([floor('foundation', 'BASEMENT_CRAWLSPACE', [rect('b', 0, 0, 10, 10, 'BASEMENT')])]).building.values.floorsAboveGrade.value, null)
+})
+
+test('conditioned area includes a conditioned basement level', () => {
+  const map = extract(foundationScene())
+  assert.equal(map.conditionedArea.value, 300)
+  assert.equal(map.building.values.includesBasement.value, true)
+  assert.equal(extract(foundationScene([rect('basement', 0, 0, 10, 10, 'BASEMENT', { unconditioned: true })])).conditionedArea.value, 200)
 })
 
 test('basement inclusion requires positive conditioned Basement evidence, not Crawlspace or absence', () => {

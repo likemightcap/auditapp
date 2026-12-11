@@ -36,7 +36,7 @@ const labels: Record<string, string> = {
 }
 const singular: Record<string, string> = {
   owners: 'Homeowner', contacts: 'Contact', ceilings: 'Ceiling assembly', attics: 'Attic', entrances: 'Attic entrance',
-  windows: 'Window system', skylights: 'Skylight system', doors: 'Door system', walls: 'Wall assembly', floors: 'Floor assembly',
+  windows: 'Window type', skylights: 'Skylight type', doors: 'Door type', walls: 'Wall assembly', floors: 'Floor assembly',
   foundations: 'Foundation assessment', insulation: 'Insulation layer', hvacSystems: 'HVAC system',
   waterHeaters: 'Water heater', distributionSystems: 'Distribution system', loadGroups: 'Load group', hvacZones: 'Zone',
   blowerTests: 'Blower door test', ductTests: 'Duct leakage test', pressures: 'Pressure observation',
@@ -56,8 +56,8 @@ const sourceLabels: Record<string, string> = {
   modeling_assumption: 'Modeling assumption',
 }
 const catalogByKey: Partial<Record<string, keyof typeof catalogs>> = {
-  code: 'programs', jobType: 'jobTypes', stage: 'auditStages', availability: 'billAvailability',
-  retrievalMethod: 'retrievalMethods', concerns: 'concerns', homeType: 'homeTypes', orientation: 'orientations',
+  code: 'programs', jobTemplate: 'jobTemplates', stage: 'jobStages', availability: 'billAvailability',
+  retrievalMethod: 'retrievalMethods', concerns: 'concerns', homeType: 'homeTypes', attachedType: 'attachedTypes', orientation: 'orientations',
   fuel: 'fuels', observation: 'safetyObservations', equipmentLocation: 'mechanicalLocations', flow: 'flowDirections',
   venting: 'ventingTypes', role: 'componentRoles', distributionBasis: 'distributionBases', shielding: 'shieldingTypes',
   casing: 'doorTypes', schedule: 'operatingSchedules', cazStatus: 'cazTestingStates', testingStatus: 'cazTestingStates',
@@ -79,7 +79,7 @@ export const reportLabel = (key: string) => labels[key] ??
 const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value))
 const textValue = (value: unknown): string => isObject(value) && value.state === 'answered' && typeof value.value === 'string' ? crop(value.value) : ''
 const number = (value: number) => value.toLocaleString('en-US', { maximumSignificantDigits: 12 })
-const metadata = new Set(['id', 'createdAt', 'updatedAt', 'marker', 'attachmentReference', 'evidenceIds', 'importedReference', 'decisionReference'])
+const metadata = new Set(['id', 'createdAt', 'updatedAt', 'marker', 'attachmentReference', 'evidenceIds', 'importedReference', 'decisionReference', 'layoutSource'])
 const alwaysHidden = new Set(['/building/cooking/suspectedFuelLeak', '/building/cooking/leakTestState'])
 const sections: Record<string, string> = { job: 'Job', building: 'Building', envelope: 'Envelope', 'hvac-dhw': 'HVAC & DHW', testing: 'Diagnostics & safety', layout: 'Home Layout' }
 
@@ -119,7 +119,7 @@ function display(value: unknown, key: string, parent: string, observation = fals
   return ''
 }
 
-function replaceBuilding(job: AuditJob, map: MapMeasurements | null) {
+export function replaceBuilding(job: AuditJob, map: MapMeasurements | null) {
   if (!map) return job
   const { foundation, ...effective } = resolveBuildingMeasurements(map, job)
   const savedVolume = job.building.conditionedVolume

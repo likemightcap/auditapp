@@ -2,7 +2,7 @@ import * as s from "./schema.ts";
 import * as f from "./fields.ts";
 import { catalogs as c, catalogSchema, ductLeakageAssumptions, electricUtilities, gasUtilities, utilityProviderSchema } from "../options/catalogs.ts";
 
-export const AUDIT_SCHEMA_VERSION = 14;
+export const AUDIT_SCHEMA_VERSION = 15;
 export const attachmentSections = ['job', 'building', 'envelope', 'hvac-dhw', 'testing', 'layout'] as const;
 export type AttachmentSection = typeof attachmentSections[number];
 const t = f.textField;
@@ -47,14 +47,16 @@ export const wallSchema = s.object({
   construction: option(c.wallConstruction), siding: option(c.sidingTypes),
   adjoiningSpace: t, continuousInsulation: s.array(insulationSchema),
 });
+// `layoutSource` names the Home Layout group (for example "double/vinyl") that owns a record's type and count;
+// unanswered means the auditor entered the record by hand.
 export const windowSchema = s.object({
-  ...entity, location: t, width: measured(f.length), height: measured(f.length),
+  ...entity, layoutSource: t, location: t, width: measured(f.length), height: measured(f.length),
   glazing: option(c.glazingTypes), frame: option(c.frameTypes), count: n,
   area: measured(f.area), orientation: option(c.orientations), overhangDepth: measured(f.length),
   uFactor: measured(f.measurement(["btu_per_hour_sq_ft_deg_f"])), shgc: measured(f.ratio), ...notes,
 });
 export const doorSchema = s.object({
-  ...entity, width: measured(f.length), height: measured(f.length),
+  ...entity, layoutSource: t, width: measured(f.length), height: measured(f.length),
   type: option(c.doorTypes), glassCoverage: option(c.glassCoverage),
   count: n, area: measured(f.area), orientation: option(c.orientations), location: t, ...notes,
 });
@@ -278,8 +280,8 @@ export const auditJobSchema = s.object({
   }),
   property: s.object({ addressLine1: t, addressLine2: t, city: t, state: t, postalCode: t }),
   auditMetadata: s.object({
-    auditor: t, auditDate: f.field(s.date), resultsDate: f.field(s.date),
-    jobType: option(c.jobTypes), stage: option(c.auditStages),
+    auditor: t, auditDate: f.field(s.date),
+    jobTemplate: option(c.jobTemplates), stage: option(c.jobStages),
   }),
   program: s.object({ code: option(c.programs), otherDescription: t }),
   household: s.object({ yearsOwned: n, occupants: n, bedrooms: n, bathrooms: n, hoa: b }),
@@ -301,7 +303,7 @@ export const auditJobSchema = s.object({
     yearBuilt: n, majorRenovationYear: n, atticAirSealingYear: n,
     conditionedArea: measured(f.area), includesBasement: b, averageWallHeight: measured(f.length),
     houseLength: measured(f.length), houseWidth: measured(f.length), floorsAboveGrade: n,
-    homeType: option(c.homeTypes), sharedWalls: s.object({ left: n, right: n, front: n, rear: n }),
+    homeType: option(c.homeTypes), attachedType: option(c.attachedTypes), sharedWalls: s.object({ left: n, right: n, front: n, rear: n }),
     orientation: option(c.orientations), conditionedVolume: measured(f.volume),
     foundation: s.object({
       complete: b, basement: n, crawlspace: n, slab: n, frame_floor: n, other: n, otherDescription: t,
@@ -311,6 +313,8 @@ export const auditJobSchema = s.object({
     floorAboveGarageArea: measured(f.area),
     cantileverArea: measured(f.area),
     recessedLighting: s.object({ present: b, count: n }),
+    // Improperly vented fans drive the Improper Exhaust Termination safety finding.
+    bathFans: s.object({ present: b, count: n, improperCount: n }),
     pool: s.object({ present: b, heated: b, fuel: option(c.fuels) }),
     electricallyHeatedHotTub: b,
     solar: s.object({
@@ -427,11 +431,11 @@ export function parseAuditJob(value: unknown): AuditJob {
     const zone = f.valueOf(system.hvacZoneId);
     if (zone && !zones.has(zone)) throw new s.AuditDataError("$.hvacSystems.hvacZoneId", "Missing HVAC zone");
   }
-  const spaces = new Set<string>();
   for (const zone of job.hvacZones) {
+    const spaces = new Set<string>();
     for (const space of zone.spaces) {
       const key = `${space.floorId}/${space.objectId}`;
-      if (spaces.has(key)) throw new s.AuditDataError("$.hvacZones.spaces", "A Home Layout space belongs to only one HVAC zone");
+      if (spaces.has(key)) throw new s.AuditDataError("$.hvacZones.spaces", "A Home Layout space is listed twice in one HVAC zone");
       spaces.add(key);
     }
   }

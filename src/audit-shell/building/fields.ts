@@ -17,6 +17,7 @@ export const buildingSections: readonly (SubsectionTab<BuildingSection> & { labe
 export type BuildingField = BoundField<BuildingSection> & { derivedKey?: BuildingMeasurementKey }
 const derivedFields: Record<string, BuildingMeasurementKey> = {
   '/building/averageWallHeight': 'averageWallHeight', '/building/houseLength': 'houseLength', '/building/houseWidth': 'houseWidth',
+  '/building/floorsAboveGrade': 'floorsAboveGrade',
   '/building/includesBasement': 'includesBasement', '/building/orientation': 'orientation',
   '/building/garageArea': 'garageArea', '/building/floorAboveGarageArea': 'floorAboveGarageArea', '/building/cantileverArea': 'cantileverArea',
   '/building/foundation/basement': 'foundation.basement', '/building/foundation/crawlspace': 'foundation.crawlspace',
@@ -37,6 +38,7 @@ function field<T extends FieldValue>(
 const numberField = (key: 'yearBuilt' | 'floorsAboveGrade' | 'garageCapacity', label: string, section: BuildingSection): BuildingField =>
   field(`/building/${key}`, label, section, 'number', f.numberField,
     job => job.building[key], (job, value) => { job.building[key] = value })
+export const primaryHomeTypes = c.homeTypes.filter(item => item.code === 'detached' || item.code === 'attached')
 export const buildingFields: readonly BuildingField[] = [
   { ...field('/building/conditionedArea', 'Conditioned area', 'general', 'number', f.field(f.area),
     job => job.building.conditionedArea, (job, value) => { job.building.conditionedArea = value }), measurementUnit: 'sq_ft', unit: 'sq ft', measurementFormat: 'area' },
@@ -50,8 +52,11 @@ export const buildingFields: readonly BuildingField[] = [
   { ...numberField('floorsAboveGrade', 'Floors above grade', 'general'), presets: buildingInputPresets.floorsAboveGrade },
   field('/building/includesBasement', 'Conditioned area includes basement', 'general', 'boolean', f.booleanField,
     job => job.building.includesBasement, (job, value) => { job.building.includesBasement = value }),
+  // Single Family Detached, Single Family Attached or Unknown; attached homes then pick a more specific type.
   field('/building/homeType', 'Home type', 'configuration', 'option', f.field(catalogSchema(c.homeTypes)),
-    job => job.building.homeType, (job, value) => { job.building.homeType = value }, c.homeTypes),
+    job => job.building.homeType, (job, value) => { job.building.homeType = value }, primaryHomeTypes),
+  field('/building/attachedType', 'Attached home type', 'configuration', 'option', f.field(catalogSchema(c.attachedTypes)),
+    job => job.building.attachedType, (job, value) => { job.building.attachedType = value }, c.attachedTypes),
   ...(['left', 'right', 'front', 'rear'] as const).map((key): BuildingField => ({
     ...field(`/building/sharedWalls/${key}`, `${key[0].toUpperCase()}${key.slice(1)} shared wall`, 'configuration', 'number', f.numberField,
       job => job.building.sharedWalls[key], (job, value) => { job.building.sharedWalls[key] = value }), unit: '%', measurementFormat: 'percentage',
@@ -87,6 +92,12 @@ export const buildingFields: readonly BuildingField[] = [
     job => job.building.recessedLighting.present, (job, value) => { job.building.recessedLighting.present = value }),
   { ...field('/building/recessedLighting/count', 'Total recessed lights', 'systems', 'number', f.numberField,
     job => job.building.recessedLighting.count, (job, value) => { job.building.recessedLighting.count = value }), unit: 'lights' },
+  field('/building/bathFans/present', 'Bath fans', 'systems', 'boolean', f.booleanField,
+    job => job.building.bathFans.present, (job, value) => { job.building.bathFans.present = value }),
+  { ...field('/building/bathFans/count', 'Total number of bath fans', 'systems', 'number', f.numberField,
+    job => job.building.bathFans.count, (job, value) => { job.building.bathFans.count = value }), unit: 'fans', numericMode: 'numeric' },
+  { ...field('/building/bathFans/improperCount', 'Bath fans needing proper venting and/or insulation', 'systems', 'number', f.numberField,
+    job => job.building.bathFans.improperCount, (job, value) => { job.building.bathFans.improperCount = value }), unit: 'fans', numericMode: 'numeric' },
   field('/building/electricallyHeatedHotTub', 'Electrically heated hot tub', 'systems', 'boolean', f.booleanField,
     job => job.building.electricallyHeatedHotTub, (job, value) => { job.building.electricallyHeatedHotTub = value }),
   field('/building/solar/present', 'Existing solar PV', 'systems', 'boolean', f.booleanField,

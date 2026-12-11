@@ -38,13 +38,15 @@
 .hz-stats div { padding: 7px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.75); }
 .hz-stats dt { color: #49628a; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; }
 .hz-stats dd { margin: 2px 0 0; font-size: 16px; font-weight: 900; }
-.hz-spaces section + section { margin-top: 8px; }
-.hz-spaces h3 { margin: 0 0 4px; color: #49628a; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; }
-.hz-spaces ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.hz-spaces li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 2px 2px 2px 10px;
-  border-radius: 9px; background: rgba(255, 255, 255, 0.85); font-size: 14px; }
-.hz-spaces li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
-.hz-spaces li small { color: #49628a; }
-.hz-spaces li button { width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: #a3261f; font-size: 20px; cursor: pointer; }
+.hz-equipment { display: grid; gap: 8px; }
+.hz-equipment h3 { margin: 0; color: #49628a; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; }
+.hz-equipment-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 8px; padding: 8px;
+  border-radius: 10px; background: rgba(255, 255, 255, 0.85); }
+.hz-equipment-row label { display: grid; gap: 3px; min-width: 0; color: #49628a; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
+.hz-equipment-row select { width: 100%; min-width: 0; min-height: 40px; padding: 0 8px; border: 1px solid #b8cbe4; border-radius: 8px;
+  background: #fff; color: #1f3f6d; font: 600 14px system-ui, -apple-system, "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0; }
+.hz-equipment-row button { width: 36px; height: 40px; border: 0; border-radius: 8px; background: transparent; color: #a3261f; font-size: 20px; cursor: pointer; }
+.hz-add-equipment { justify-self: start; min-height: 40px; padding: 0 12px; border: 1px dashed #5d7ca8; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.7); color: #255ba7; font: 800 12px system-ui, -apple-system, sans-serif; letter-spacing: 0.05em; cursor: pointer; }
 .hz-hint, .hz-unassigned { margin: 0; color: #49628a; font-size: 13px; line-height: 1.35; }
 .hz-error { margin: 0; color: #a3261f; font-size: 13px; font-weight: 700; }

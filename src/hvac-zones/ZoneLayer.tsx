@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { valueOf } from '../domain/audit/fields'
 import type { AuditJob } from '../domain/audit/model'
+import { applyZoneEquipment } from '../domain/hvac/equipment'
+import { catalogs } from '../domain/options/catalogs'
 import { applyZoneSpaces, layoutSpaces, spaceKey, spaceOutline, zoneAllocation, zoneLabel, zoneOverlayMarkup, zoneOverlays,
   zoneStyle, type ConditionedSpace, type SpaceRef, type ZoneOverlay } from '../domain/hvac/zones'
 import { IndexedDbAuditRepository } from '../repositories/IndexedDbAuditRepository'
@@ -10,7 +13,9 @@ import { takeZoneFocus } from './focus'
 import { publishZoneLines } from './zoneLines'
 import styles from './zone-layer.css?inline'
 
-interface DraftZone { id: string; spaces: SpaceRef[]; isNew: boolean }
+// Equipment rows are the same HVAC records the HVAC Zones subsection edits, limited to type and location here.
+interface DraftEquipment { id: string; type: string | undefined; location: string | undefined; isNew: boolean }
+interface DraftZone { id: string; spaces: SpaceRef[]; equipment: DraftEquipment[]; isNew: boolean }
 interface Draft { zones: DraftZone[]; activeId: string | null }
 type Point = { x: number; y: number }
 const points = (outline: Point[]) => outline.map(point => `${point.x},${point.y}`).join(' ')
@@ -18,11 +23,12 @@ const area = (value: number) => `${Math.round(value).toLocaleString('en-US')} sq
 // Same dimming as the map's selection focus view.
 const FOCUS_DIM = 'rgba(11, 22, 40, 0.42)'
 
-function Overlay({ overlays, zoom, prefix, fillOpacity, emphasis, parts }: {
+function Overlay({ overlays, zoom, prefix, fillOpacity, emphasis, parts, context }: {
   overlays: ZoneOverlay[]; zoom: number; prefix: string; fillOpacity?: number; emphasis?: number; parts?: 'both' | 'badges'
+  context?: ZoneOverlay[]
 }) {
   const markup = zoneOverlayMarkup(overlays, zoom, { idPrefix: prefix, inset: 3, width: 2, radius: 8, fillOpacity, emphasis, parts,
-    minBadgePx: { width: 44, height: 30 } })
+    minBadgePx: { width: 44, height: 30 }, badgeContext: context })
   return <g pointerEvents="none" dangerouslySetInnerHTML={{ __html: markup }} />
 }
 
@@ -81,7 +87,10 @@ export function HvacZoneLayer() {
       const latest = await repo.get(jobId)
       if (!latest) throw new Error('This audit job no longer exists.')
       setJob(latest)
-      const zones: DraftZone[] = latest.hvacZones.map(zone => ({ id: zone.id, spaces: zone.spaces.map(space => ({ ...space })), isNew: false }))
+      const zones: DraftZone[] = latest.hvacZones.map(zone => ({ id: zone.id, spaces: zone.spaces.map(space => ({ ...space })),
+        equipment: latest.hvacSystems.filter(system => valueOf(system.hvacZoneId) === zone.id).map(system => ({ id: system.id,
+          type: valueOf(system.type), location: valueOf(system.equipmentLocation), isNew: false })),
+        isNew: false }))
       const activeId = focusId && zones.some(zone => zone.id === focusId) ? focusId : zones[0]?.id ?? null
       dispatch({ type: 'SET_SELECTION', selection: { kind: 'none' } })
       if (state.activeTool !== 'select') dispatch({ type: 'SET_TOOL', tool: 'select' })
@@ -116,8 +125,9 @@ export function HvacZoneLayer() {
       if (!latest) throw new Error('This audit job no longer exists.')
       if (draft.zones.some(zone => !zone.isNew && !latest.hvacZones.some(item => item.id === zone.id)))
         throw new Error('A zone was removed in the HVAC section. Cancel and reopen zones to continue.')
-      const kept = draft.zones.filter(zone => !zone.isNew || zone.spaces.length > 0)
+      const kept = draft.zones.filter(zone => !zone.isNew || zone.spaces.length > 0 || zone.equipment.some(item => item.type))
       applyZoneSpaces(latest, kept.map(({ id, spaces: assigned }) => ({ id, spaces: assigned })), project)
+      applyZoneEquipment(latest, kept.flatMap(zone => zone.equipment.map(({ id, type, location }) => ({ id, type, location, zoneId: zone.id }))))
       const stored = await repo.save(latest)
       setJob(stored)
       setNotice(stored.hvacZones.length ? 'Zones saved. They are ready in HVAC Zones.' : 'Zones saved.')
@@ -129,22 +139,25 @@ export function HvacZoneLayer() {
     } finally { setSaving(false) }
   }
 
+  // A space can belong to several zones, so toggling only changes the active zone.
   const toggle = (space: ConditionedSpace) => setDraft(current => {
     if (!current?.activeId) return current
     const key = spaceKey(space)
-    const owner = current.zones.find(zone => zone.spaces.some(item => spaceKey(item) === key))
     const zones = current.zones.map(zone => {
-      const without = zone.spaces.filter(item => spaceKey(item) !== key)
-      if (zone.id !== current.activeId) return { ...zone, spaces: without }
-      return { ...zone, spaces: owner?.id === zone.id ? without : [...without, { floorId: space.floorId, objectId: space.objectId }] }
+      if (zone.id !== current.activeId) return zone
+      const member = zone.spaces.some(item => spaceKey(item) === key)
+      return { ...zone, spaces: member ? zone.spaces.filter(item => spaceKey(item) !== key)
+        : [...zone.spaces, { floorId: space.floorId, objectId: space.objectId }] }
     })
     return { ...current, zones }
   })
   const addZone = () => setDraft(current => {
-    if (!current || current.zones.some(zone => zone.isNew && !zone.spaces.length)) return current
-    const created = { id: crypto.randomUUID(), spaces: [], isNew: true }
+    if (!current || current.zones.some(zone => zone.isNew && !zone.spaces.length && !zone.equipment.length)) return current
+    const created = { id: crypto.randomUUID(), spaces: [], equipment: [], isNew: true }
     return { zones: [...current.zones, created], activeId: created.id }
   })
+  const changeEquipment = (zoneId: string, mutate: (rows: DraftEquipment[]) => DraftEquipment[]) => setDraft(current =>
+    current && { ...current, zones: current.zones.map(zone => zone.id === zoneId ? { ...zone, equipment: mutate(zone.equipment) } : zone) })
 
   // Pan, pinch and tap handling while zone mode is active over the map.
   const pointers = useRef(new Map<number, Point>())
@@ -245,9 +258,7 @@ export function HvacZoneLayer() {
     .filter((space): space is ConditionedSpace => Boolean(space)) : []
   const activeArea = assigned.reduce((sum, space) => sum + space.areaFt2, 0)
   const zonedArea = [...owner.keys()].reduce((sum, key) => sum + (spaces.byKey.get(key)?.areaFt2 ?? 0), 0)
-  const byFloor = spaces.floors.map(floor => ({ floor, rooms: assigned.filter(space => space.floorId === floor.id) }))
-    .filter(entry => entry.rooms.length)
-  const canAdd = !draft.zones.some(zone => zone.isNew && !zone.spaces.length)
+  const canAdd = !draft.zones.some(zone => zone.isNew && !zone.spaces.length && !zone.equipment.length)
   const draftZones = draft.zones.map(zone => ({ id: zone.id, spaces: zone.spaces, heatingLoadPercent: { state: 'unanswered' as const },
     coolingLoadPercent: { state: 'unanswered' as const }, notes: { state: 'unanswered' as const } }))
   const focusOverlays = activeFloor ? zoneOverlays(draftZones, project, activeFloor.id) : []
@@ -272,8 +283,8 @@ export function HvacZoneLayer() {
         </defs>
         <g transform={transform}>
           <rect x={-1e5} y={-1e5} width={2e5} height={2e5} fill={FOCUS_DIM} mask="url(#hz-focus-mask)" />
-          <Overlay overlays={otherOverlays} zoom={camera.zoom} prefix="hz-other" fillOpacity={0.1} />
-          <Overlay overlays={activeOverlays} zoom={camera.zoom} prefix="hz-active" fillOpacity={0.22} emphasis={1.6} />
+          <Overlay overlays={otherOverlays} zoom={camera.zoom} prefix="hz-other" fillOpacity={0.1} context={focusOverlays} />
+          <Overlay overlays={activeOverlays} zoom={camera.zoom} prefix="hz-active" fillOpacity={0.22} emphasis={1.6} context={focusOverlays} />
           {floorSpaces.map(space => <polygon key={spaceKey(space)} data-space={spaceKey(space)} className="hz-space"
             points={points(spaceOutline(space.entity))} fill="rgba(255, 255, 255, 0.001)" />)}
         </g>
@@ -297,24 +308,34 @@ export function HvacZoneLayer() {
           <div className="hz-panel-header" style={{ '--zone-color': activeStyle.color } as React.CSSProperties}>
             <span className="hz-swatch" data-dashed={activeStyle.dashed}>{activeNumber}</span>
             <div><strong>{zoneLabel(activeNumber)}</strong>
-              <p>{active.isNew ? 'New zone · ' : ''}Tap conditioned spaces on any floor to add or remove them.</p></div>
+              <p>{active.isNew ? 'New zone · ' : ''}Tap conditioned spaces on any floor to add or remove them. A space can be in several zones.</p></div>
           </div>
           <dl className="hz-stats">
             <div><dt>Conditioned area</dt><dd>{area(activeArea)}</dd></div>
             <div><dt>Share of home</dt><dd>{spaces.totalAreaFt2 ? `${Math.round(activeArea / spaces.totalAreaFt2 * 100)}%` : '—'}</dd></div>
-            <div><dt>Spaces</dt><dd>{assigned.length}</dd></div>
-            <div><dt>Floors</dt><dd>{byFloor.length}</dd></div>
           </dl>
-          <div className="hz-spaces">
-            {byFloor.map(({ floor, rooms }) => <section key={floor.id}>
-              <h3>{floor.name}</h3>
-              <ul>{rooms.map(room => <li key={spaceKey(room)}><span>{room.label || 'Unnamed space'}</span>
-                <small>{area(room.areaFt2)}</small>
-                <button type="button" aria-label={`Remove ${room.label || 'space'} from ${zoneLabel(activeNumber)}`}
-                  onClick={() => toggle(room)}>×</button></li>)}</ul>
-            </section>)}
-            {!assigned.length && <p className="hz-hint">No spaces yet. A zone can include part of a floor or several floors;
-              switch floors with the tabs below.</p>}
+          <div className="hz-equipment">
+            <h3>Equipment</h3>
+            {active.equipment.map(item => <div className="hz-equipment-row" key={item.id}>
+              <label>Type
+                <select value={item.type ?? ''} onChange={event => changeEquipment(active.id, rows => rows.map(row =>
+                  row.id === item.id ? { ...row, type: event.target.value || undefined } : row))}>
+                  <option value="">Choose type…</option>
+                  {catalogs.equipmentTypes.map(option => <option key={option.code} value={option.code}>{option.label}</option>)}
+                </select></label>
+              <label>Location
+                <select value={item.location ?? ''} onChange={event => changeEquipment(active.id, rows => rows.map(row =>
+                  row.id === item.id ? { ...row, location: event.target.value || undefined } : row))}>
+                  <option value="">Choose location…</option>
+                  {catalogs.mechanicalLocations.map(option => <option key={option.code} value={option.code}>{option.label}</option>)}
+                </select></label>
+              {item.isNew && <button type="button" aria-label="Remove equipment"
+                onClick={() => changeEquipment(active.id, rows => rows.filter(row => row.id !== item.id))}>×</button>}
+            </div>)}
+            {!active.equipment.length && <p className="hz-hint">No equipment yet. Add what serves this zone; the rest of the
+              details are entered in HVAC Zones.</p>}
+            <button type="button" className="hz-add-equipment" onClick={() => changeEquipment(active.id, rows =>
+              [...rows, { id: crypto.randomUUID(), type: undefined, location: undefined, isNew: true }])}>+ ADD EQUIPMENT</button>
           </div>
         </> : <p className="hz-hint">No zones yet. Tap <strong>+ New zone</strong> to create Zone 1, then tap the
           conditioned spaces it serves.</p>}

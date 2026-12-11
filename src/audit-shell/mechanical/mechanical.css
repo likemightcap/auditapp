@@ -64,8 +64,10 @@ button.audit-zone-header:hover { background: #f5f8fd; }
 .audit-zone-details div { display: grid; gap: 1px; }
 .audit-zone-details dt { color: #526986; font-size: 12px; }
 .audit-zone-details dd { margin: 0; color: #142a4c; font-weight: 600; font-size: 14px; }
-.audit-zone-spaces { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: #33496b; }
-.audit-zone-spaces strong { color: #142a4c; margin-right: 4px; }
+/* Deletion sits at the bottom-right of an expanded zone or equipment card. */
+.audit-zone-delete-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; font-size: 13px; color: #8a442d; }
+.audit-zone-delete { min-height: 44px; padding: 8px 16px; border: 1px solid #ffc7c7; border-radius: 12px; background: #fff4f4; color: #a3261f; font: inherit; font-weight: 700; cursor: pointer; }
+.audit-zone-delete:disabled { opacity: .55; cursor: default; }
 .audit-zone-actions, .audit-zone-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .audit-zone-add { padding-top: 6px; border-top: 1px dashed #d5dfed; }
 .audit-zone-system { border: 1px solid #d5dfed; border-radius: 10px; background: #fbfdff; }

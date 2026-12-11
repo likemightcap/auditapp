@@ -20,14 +20,14 @@
 .audit-form-intro { font-size: 14px; color: #526986; max-width: 700px; margin-bottom: 20px; }
 .audit-new-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .audit-field { min-width: 0; }
-.audit-field-addressLine1 { grid-column: 1 / -1; }
+.audit-field-addressLine1, .audit-field-customerName { grid-column: 1 / -1; }
 .audit-field label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
 .audit-field label span { font-weight: 400; font-size: 12px; color: #526986; }
-.audit-field input {
+.audit-field :is(input, select) {
   display: block; width: 100%; min-width: 0; height: 48px; padding: 10px 12px; border-radius: 7px;
   border: 1px solid #b8cbe4; color: #20385e; background: #f8fbff; font: inherit; font-size: 16px;
 }
-.audit-field input[aria-invalid="true"] { border-color: #a83232; }
+.audit-field :is(input, select)[aria-invalid="true"] { border-color: #a83232; }
 .audit-field-error { color: #942d2d; font-size: 13px; margin: 6px 0 0; }
 .audit-form-actions { flex-shrink: 0; display: flex; gap: 12px; align-items: center; padding-top: 12px; }
 .audit-form-actions p { margin: 0 auto 0 0; color: #526986; font-size: 12px; }

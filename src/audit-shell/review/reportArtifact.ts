@@ -6,6 +6,8 @@ import { previewStyle } from '../layout-preview/previewRenderer'
 import { zoneOverlays } from '../../domain/hvac/zones'
 import { auditSections } from '../routes'
 import { normalizeReport, reportLabel } from './reportData'
+import { loadReportFonts } from './reportFonts'
+import { buildContext } from './report/metrics'
 import { renderReport, reportTheme, type ReportImage } from './reportPdf'
 
 export interface ReportManifest {
@@ -85,6 +87,9 @@ export async function generateReport(source: AuditReportSource, selected: Readon
       }
     } finally { renderer.close() }
   }
-  const bytes = await renderReport(data, { generatedAt, floors, photos })
+  const bytes = await renderReport(data, {
+    generatedAt, floors, photos, hero: photos[0], fonts: await loadReportFonts(),
+    context: buildContext(job, layout, new Date(generatedAt)),
+  })
   return { manifest, filename: reportFilename(data.address, generatedAt), file: new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }) }
 }

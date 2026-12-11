@@ -295,7 +295,8 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
       const context = parseLayoutReturn(JSON.parse(raw))
       const section = currentSection
       if (context.jobId !== activeJobId || context.section !== section) return
-      if (context.subsection) session.selectSection(context.subsection)
+      // The Program subsection was removed; an older return location simply opens the default Job subsection.
+      if (context.subsection && context.subsection !== 'program') session.selectSection(context.subsection)
       if (context.buildingSubsection) session.selectBuildingSection(context.buildingSubsection)
       sessionStorage.removeItem(RETURN_KEY)
       requestAnimationFrame(() => {

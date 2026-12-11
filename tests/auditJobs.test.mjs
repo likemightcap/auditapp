@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
-import { buildNewJob, emptyNewJob, fieldText, jobAddress, jobCustomer, jobStatus, storageMessage, submissionStatus, validateNewJob } from '../src/audit-shell/jobs/jobDetails.ts'
+import { contactFor, fieldById, jobFieldKey } from '../src/audit-shell/job-info/fields.ts'
+import { buildNewJob, emptyNewJob, fieldText, isNewJobDirty, jobAddress, jobCustomer, jobStatus, storageMessage, submissionStatus, validateNewJob } from '../src/audit-shell/jobs/jobDetails.ts'
 import { parseAuditJob } from '../src/domain/audit/model.ts'
 import { IndexedDbAuditRepository } from '../src/repositories/IndexedDbAuditRepository.ts'
 import { AuditRepositoryError } from '../src/repositories/AuditRepository.ts'
@@ -10,6 +11,9 @@ const starter = { ...emptyNewJob, customerName: ' Test Customer ', addressLine1:
 
 test('creation requires only approved starter fields and validates calendar dates', () => {
   assert.deepEqual(validateNewJob(emptyNewJob), { customerName: 'Enter the customer name.', addressLine1: 'Enter the street address.' })
+  assert.deepEqual(validateNewJob({ ...starter, customerEmail: 'not an email' }), { customerEmail: 'Enter an email address with a name and domain.' })
+  assert.deepEqual(validateNewJob({ ...starter, jobTemplate: 'made_up', jobStage: 'nowhere' }),
+    { jobTemplate: 'Choose a job template.', jobStage: 'Choose a job stage.' })
   assert.deepEqual(validateNewJob(starter), {})
   assert.deepEqual(validateNewJob({ ...starter, auditDate: '2028-02-29' }), {})
   for (const auditDate of ['2026-02-29', '2026-04-31', 'not a date', '10/18/2026']) {
@@ -25,14 +29,34 @@ test('starter maps to the canonical aggregate with manual provenance and no spec
   assert.equal(job.property.addressLine1.value, '100 Sample Street')
   assert.equal(job.property.addressLine1.provenance.source, 'manual')
   for (const field of [job.property.city, job.property.state, job.property.postalCode, job.auditMetadata.auditDate,
-    job.auditMetadata.auditor, job.auditMetadata.jobType, job.household.occupants, job.building.homeType]) {
+    job.auditMetadata.auditor, job.household.occupants, job.building.homeType]) {
     assert.deepEqual(field, { state: 'unanswered' })
   }
+  assert.deepEqual([job.auditMetadata.jobTemplate.value, job.auditMetadata.stage.value], ['standard_audit', 'audit'])
+  assert.deepEqual(job.customer.contacts, [])
   assert.equal(job.status, 'draft')
   assert.equal(job.revision, 0)
   assert.deepEqual(job.layoutReference, { state: 'unassociated', snapshotId: null, originalProjectId: null })
   assert.equal(job.integrations.snuggpro.jobId, null)
   assert.equal(job.integrations.servicetitan.jobId, null)
+})
+
+test('onboarding fields carry over to the Job section fields', () => {
+  const job = buildNewJob({ ...starter, customerPhone: ' (555) 010-0100 ', customerEmail: ' owner@example.test ', auditor: ' Pat Auditor ',
+    auditDate: '2026-10-18', jobStage: 'lead' })
+  assert.equal(job.auditMetadata.stage.value, 'lead')
+  assert.equal(job.auditMetadata.auditor.value, 'Pat Auditor')
+  const phone = contactFor(job, 'phone', true), email = contactFor(job, 'email', true)
+  assert.equal(phone.value.value, '(555) 010-0100')
+  assert.equal(email.value.value, 'owner@example.test')
+  assert.equal(jobFieldKey(job, fieldById('phone-primary')), `/customer/contacts/${encodeURIComponent(phone.id)}/value`)
+  assert.equal(fieldById('phone-primary').get(job).value, '(555) 010-0100')
+  assert.equal(fieldById('email-primary').get(job).value, 'owner@example.test')
+  assert.equal(fieldById('/auditMetadata/auditor').get(job).value, 'Pat Auditor')
+  assert.equal(fieldById('/auditMetadata/stage').get(job).value, 'lead')
+  assert.deepEqual(parseAuditJob(job), job)
+  assert.equal(isNewJobDirty(emptyNewJob), false)
+  assert.equal(isNewJobDirty({ ...emptyNewJob, jobStage: 'lead' }), true)
 })
 
 test('optional values preserve postal leading zeros and audit date without timezone conversion', () => {

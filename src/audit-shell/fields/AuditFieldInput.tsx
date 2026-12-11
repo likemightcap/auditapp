@@ -4,7 +4,7 @@ import { chooseObservation, convertPitchUnit, enterDate, enterText, formatNumeri
 import type { MeasurementFormat } from './measurementFormatting'
 import { PresetWithCustomInput, SegmentedChoice, TelephoneInput } from './InputControls'
 import { YearInput } from './YearInput'
-import { RequirementMarker } from '../DesignSystem'
+import { CheckGlyph } from '../DesignSystem'
 import { useFieldRequirement } from '../review/ReviewContext'
 import type { RequirementState } from '../progress'
 import './field-controls.css'
@@ -70,7 +70,8 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
   }
   const secondaryStates = field.observationActions && access.editable && (field.kind !== 'option' || segmented)
   const inlineUnit = field.unit && field.kind === 'number' && !field.presets && !field.units && access.editable && !field.yearPicker
-  const fieldLabel = (field.kind === 'chips' || segmented) && access.editable ? <span className="audit-info-label">{field.label}</span> : <label htmlFor={id}>{field.label}</label>
+  const requirementCheck = requirement === 'required_satisfied' ? <CheckGlyph /> : null
+  const fieldLabel = (field.kind === 'chips' || segmented) && access.editable ? <span className="audit-info-label" data-requirement={requirement}>{field.label}{requirementCheck}</span> : <label htmlFor={id} data-requirement={requirement}>{field.label}{requirementCheck}</label>
   return <div className={`audit-info-field${field.kind === 'chips' || field.kind === 'notes' ? ' audit-info-field-wide' : ''}`}
     data-field-id={field.id} data-read-only={!access.editable} data-button-first={field.buttonFirst}>
     {secondaryStates ? <div className="audit-field-heading">{fieldLabel}
@@ -84,7 +85,7 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
         </div>
       </details>
     </div> : fieldLabel}
-    {requirement && <span id={`${id}-requirement`}><RequirementMarker state={requirement} /></span>}
+    {requirement && <span id={`${id}-requirement`} className="audit-sr-only">{requirement === 'required_satisfied' ? 'Required, satisfied' : requirement === 'required_unanswered' ? 'Required, unanswered' : requirement === 'optional' ? 'Optional' : ''}</span>}
     {access.caption && <span id={`${id}-source`} className="audit-sr-only">{access.caption}</span>}
     {!access.editable ? <textarea id={id} className="audit-managed-value" readOnly rows={field.kind === 'notes' || field.kind === 'chips' ? 3 : 1}
       value={displayValue} title={access.caption ?? 'Read-only'} aria-describedby={descriptionId} /> :
