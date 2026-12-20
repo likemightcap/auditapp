@@ -9,7 +9,7 @@ const mapBaseline = {
 }
 const baseline = '23c3342151817a595e49f36919ad01fccabd897c'
 const approvedMapSeams = new Set([
-  'src/main.tsx', 'src/App.tsx', 'src/state/EditorContext.tsx',
+  'vite.config.ts', 'src/main.tsx', 'src/App.tsx', 'src/state/EditorContext.tsx',
   'src/components/Workspace.tsx', 'src/components/LeftToolbar.tsx', 'src/components/LevelModal.tsx', 'src/components/ExportPdfModal.tsx',
   'src/components/WindowModal.tsx', 'src/components/DoorModal.tsx', 'src/components/SlidingGlassDoorModal.tsx',
   'src/types.ts', 'src/state/editorReducer.ts',
@@ -17,7 +17,10 @@ const approvedMapSeams = new Set([
 const phase5Checkpoint = '56005a47336d80fe592f673e6ed1b15842458e51'
 // Pin the complete bytes of explicitly approved seams: the two Phase 9B export seams and the
 // Phase 11 HVAC zone layer mount in App.tsx and Hide Zones export option in ExportPdfModal.tsx, plus the Workspace.tsx rectangle label layout (dimensions, shrinking and outside boxes). None is exempted from subsequent protected-map checks.
+// Home Layout's read-only model button and title case are the only new editor
+// changes. Pin the build plugin registration for the portable viewer as well.
 const approvedExportSources = {
+  'vite.config.ts': 'b2719c9fd5e825aea6bcd831724b05ca4d4e35090c2d5624ac1f448fa98e89c0',
   'src/main.tsx': '5bb343fb5549087781d645bb3ee8b8b3e8e4f0d4acbed9054a6ca8d1634e9e8b',
   'src/components/LeftToolbar.tsx': 'a04278b17e0ecd83a4ad0a0e60691178b754a7842bf8bcaa48ae0035a695d4d7',
   'src/components/ExportPdfModal.tsx': 'e75455fd748090b241d228703edc78e28dff671d68a94daa53b0f48f29d365ed',
@@ -27,7 +30,7 @@ const approvedExportSources = {
   'src/components/SlidingGlassDoorModal.tsx': '5f607334ac90a00cfa3ebf1bc296ad18d9f6b2c6711d73f3c6362095a3aef1db',
   'src/types.ts': '1c44e6b1c08304aeca421db60a48ae33550fe74cdcdd5ffffdae60d263a1af6b',
   'src/state/editorReducer.ts': '3cb29c174e2863e2ebb17822e214e0a25f1ac67fd749c8321424402321652a49',
-  'src/App.tsx': '26777078c39c817b5730e2c9bd652229cdfcd0f630f7b6f81af0e66776ec6932',
+  'src/App.tsx': '2a87d8f5345f90d7633985f6bb00798fe9f4fbeb5c77b9f7d97c4254f1702dd8',
 }
 const approvedMeasurements = new Set(['src/measurements/model.ts', 'src/measurements/MapDataAdapter.ts', 'src/measurements/MeasurementBridge.ts'])
 const frozenIntegration = execFileSync('git', ['ls-tree', '-r', '--name-only', phase5Checkpoint, '--', 'src/layout', 'src/measurements'],

@@ -1,3 +1,4 @@
+import { ModelSwitch } from "./model3d/ModelSwitch";
 import { useEffect, useRef, useState } from "react";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { FloorTabs } from "./components/FloorTabs";
@@ -388,11 +389,12 @@ function EditorShell() {
       <main className="main-stage">
         <header className="stage-header">
           <div className="stage-header-title">
-            <h1>HOME LAYOUT</h1>
+            <h1>Home Layout</h1>
             {integration ? <LayoutSaveStatus session={integration} level={activeFloor?.name} /> :
               activeFloor && <span className="stage-header-level">{activeFloor.name}</span>}
           </div>
           <div className="header-actions">
+            <ModelSwitch />
             <button type="button" disabled={!canUndo} onClick={() => dispatch({ type: "UNDO" })}>
               Undo
             </button>

@@ -6,8 +6,8 @@
   "start_url": "./audit.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#d9e8e1",
-  "theme_color": "#5f7270",
+  "background_color": "#eff0eb",
+  "theme_color": "#175849",
   "icons": [
     {
       "src": "./icons/app-icon-192-v5.png",

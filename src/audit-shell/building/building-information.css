@@ -2,18 +2,18 @@
 .audit-derived-field { min-width: 0; }
 .audit-building-information .audit-info-field > label:not(.audit-measurement-unit),
 .audit-building-information .audit-info-field > .audit-info-label { display: flex; align-items: center; min-height: 44px; margin-bottom: 0; }
-.audit-derived-source { font-size: 12px; color: #526986; margin-top: 6px; overflow-wrap: anywhere; }
+.audit-derived-source { font-size: 12px; color: var(--ui-muted); margin-top: 6px; overflow-wrap: anywhere; }
 .audit-derived-source p { margin: 4px 0; }
 .audit-foundation-extra > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .audit-foundation-extra > summary::before { content: "+"; margin-right: 6px; }
 .audit-foundation-extra[open] > summary::before { content: "-"; }
 .audit-foundation-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .audit-foundation-extra { min-width: 0; }
-.audit-layout-measurement { color: #526986; font-size: 13px; margin-top: 8px; overflow-wrap: anywhere; }
+.audit-layout-measurement { color: var(--ui-muted); font-size: 13px; margin-top: 8px; overflow-wrap: anywhere; }
 .audit-layout-measurement p { margin: 0 0 8px; }
-.audit-foundation-total { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; padding: 12px; background: #eef4fc; border-radius: 8px; font-size: 13px; color: #36567f; }
+.audit-foundation-total { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; padding: 12px; background: var(--ui-panel); border-radius: 8px; font-size: 13px; color: var(--ui-text); }
 .audit-shared-household { font-size: 16px; margin: 8px 0 0; }
-.audit-shared-household span { font-size: 12px; font-weight: 400; color: #526986; margin-left: 8px; }
+.audit-shared-household span { font-size: 12px; font-weight: 400; color: var(--ui-muted); margin-left: 8px; }
 .audit-building-information .audit-info-savebar > [role="status"] { min-width: 0; flex: 1; }
 .audit-building-information .audit-info-savebar { flex-wrap: wrap; }
 .audit-building-information .audit-info-fields { gap: 16px; }

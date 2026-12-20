@@ -1,22 +1,22 @@
 /* Refinement layer: tokenised colors, radii, type scale and touch sizes. The html prefix wins over per-section CSS regardless of load order. */
 
-/* Selected states and links use the shared blue */
+/* Selected states and links use the shared pine accent */
 html .audit-segmented-choice [aria-pressed="true"],
 html .audit-field-quick-state > button[aria-pressed="true"],
 html .audit-concern-chips button[aria-pressed="true"],
 html .audit-year-grid [aria-pressed="true"],
 html .audit-subsection-navigation [aria-selected="true"],
 html .audit-attic-condition button[aria-pressed="true"],
-html .audit-attic-states button[aria-pressed="true"] { background: var(--ui-blue); border-color: var(--ui-blue); color: #fff; }
-html .audit-ff-choice button[aria-pressed="true"] { border-color: var(--ui-blue); }
+html .audit-attic-states button[aria-pressed="true"] { background: var(--ui-pine); border-color: var(--ui-pine); color: #fff; }
+html .audit-ff-choice button[aria-pressed="true"] { border-color: var(--ui-pine); }
 html .audit-sidebar-toggle, html .audit-icon-tile, html .audit-card-action, html .audit-job-status,
 html .audit-attic-add, html .audit-attic-link, html .audit-envelope-observation button,
 html .audit-attic-condition button, html .audit-attic-states button,
 html .audit-ff-presets button, html .audit-ff-choice button, html .audit-ff-observe, html .audit-layout-reset,
-html .audit-info-savebar[data-save-state="saved"] { color: var(--ui-blue); }
+html .audit-info-savebar[data-save-state="saved"] { color: var(--ui-pine); }
 html .audit-attic-condition button[aria-pressed="true"], html .audit-attic-states button[aria-pressed="true"] { color: #fff; }
 html .audit-button-secondary, html .audit-menu-button { color: var(--ui-secondary-text) !important; }
-html .audit-attic-add { border-color: var(--ui-blue); }
+html .audit-attic-add { border-color: var(--ui-pine); }
 html .audit-segmented-choice button:focus-visible, html .audit-field-quick-state > button:focus-visible,
 html .audit-subsection-navigation button:focus-visible, html .audit-layout-reset:focus-visible { outline-color: var(--ui-focus); }
 html .audit-subsection-navigation [aria-selected="true"]:focus-visible { outline-color: #fff; }
@@ -27,19 +27,19 @@ html .audit-subsection-navigation button, html .audit-concern-chips button, html
 html .audit-attic-add, html .audit-ff-presets button, html .audit-ff-choice button,
 html .audit-attic-condition button, html .audit-attic-states button, html .audit-envelope-observation button { border-radius: var(--ui-control-radius); }
 
-/* Type scale: labels 15, help text 14, captions 13 */
+/* Type scale: labels 14, help text 13, captions 12 */
 html .audit-info-field > label, html .audit-info-label,
-html .audit-field-heading > label, html .audit-field-heading > .audit-info-label { font-size: 15px; }
+html .audit-field-heading > label, html .audit-field-heading > .audit-info-label { font-size: 14px; }
 html .audit-info-hint, html .audit-observation-note, html .audit-source-summary, html .audit-managed-draft,
 html .audit-info-savebar, html .audit-input-unit, html .audit-input-preview,
 html .audit-job-information .audit-observation-options summary, html .audit-conflict-review p, html .audit-conflict-review dd,
 html .audit-envelope-information .audit-attic-muted, html .audit-attic-modal-note, html .audit-attic-condition-states,
 html .audit-attic-summary strong, html .audit-attic-summary span, html .audit-attic-reuse,
-html .audit-jobs-toolbar p, html .audit-job-facts dd, html .audit-attic-add, html .audit-ff-observe { font-size: 14px; }
+html .audit-jobs-toolbar p, html .audit-job-facts dd, html .audit-attic-add, html .audit-ff-observe { font-size: 13px; }
 html .audit-page-description, html .audit-nav-link, html .audit-subsection-navigation button,
-html .audit-document .audit-button, html .audit-shell[data-job-workspace="true"] .audit-nav-link { font-size: 15px; }
+html .audit-document .audit-button, html .audit-shell[data-job-workspace="true"] .audit-nav-link { font-size: 14px; }
 html .audit-context, html .audit-sidebar-note p, html .audit-card-action, html .audit-job-status, html .audit-list-summary,
-html .audit-ff-observation, html .audit-envelope-observation, html .audit-ff-observation select { font-size: 13px; }
+html .audit-ff-observation, html .audit-envelope-observation, html .audit-ff-observation select { font-size: 12px; }
 html .audit-context-detail, html .audit-job-facts dt { font-size: 12px; }
 
 /* Touch targets */
@@ -51,3 +51,33 @@ html .audit-main { padding: 16px 20px 0; }
 html .audit-page-heading { margin-bottom: 16px; }
 html .audit-info-body { padding: 20px; }
 html .audit-info-fields { gap: 20px; }
+
+/* Carry the viewer's type hierarchy through the existing responsive controls. */
+.audit-document { font-weight: 550; color: var(--ui-text); accent-color: var(--ui-pine); }
+.audit-document :is(h1, h2, h3) { color: var(--ui-ink); letter-spacing: -.03em; }
+.audit-document .audit-brand strong, .audit-document .audit-page-heading h1 { letter-spacing: -1px; }
+.audit-document :is(.audit-button, .audit-nav-link, .audit-subsection-navigation button) { font-weight: 700; }
+.audit-document :is(.audit-button-secondary, .audit-nav-link, .audit-subsection-navigation button):not(:disabled):not([aria-selected="true"]):not([aria-current]):hover {
+  background: var(--ui-light);
+}
+.audit-progress-ring strong, .audit-attic-summary strong {
+  font-family: var(--ui-mono); font-weight: 500; font-variant-numeric: tabular-nums;
+}
+
+/* Fit full words between each icon and progress dot at the existing breakpoints. */
+@container audit-main (801px <= width <= 1080px) {
+  .audit-shell .audit-workflow-step { padding-inline: 15px; gap: 4px; font-size: 12px; letter-spacing: -.015em; }
+  .audit-shell .audit-workflow-step > svg { width: 18px; height: 18px; }
+  .audit-workflow-step .audit-status-dot { width: 15px; height: 15px; }
+}
+@container audit-main (width <= 460px) {
+  .audit-shell .audit-workflow-step { padding-inline: 7px; gap: 2px; font-size: 10px; letter-spacing: -.03em; }
+  .audit-shell .audit-workflow-step > svg { width: 13px; height: 13px; }
+  .audit-workflow-step .audit-status-dot { width: 11px; height: 11px; border-width: 1px; }
+  .audit-workflow-step .audit-status-marker .audit-status-dot svg { width: 8px; height: 8px; }
+  .audit-workflow-step .audit-status-marker .audit-status-dot::after { width: 5px; height: 5px; }
+}
+@container audit-main (width <= 344px) {
+  .audit-shell .audit-workflow-step { padding-inline: 6px; gap: 1px; }
+  .audit-shell .audit-workflow-step > svg { width: 11px; height: 11px; }
+}

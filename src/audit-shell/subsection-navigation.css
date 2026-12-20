@@ -1,10 +1,10 @@
 .audit-subsection-navigation { display: flex; flex-shrink: 0; min-width: 0; gap: 6px; align-items: flex-start; padding-bottom: 8px; }
 .audit-subsection-navigation button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0;
-  min-height: 44px; min-width: 44px; padding: 9px 10px; border: 1px solid #c9d8ed; border-radius: 8px;
-  background: #fff; color: #20385e; font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
+  min-height: 44px; min-width: 44px; padding: 9px 10px; border: 1px solid var(--ui-border); border-radius: 8px;
+  background: var(--ui-paper); color: var(--ui-ink); font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
 .audit-subsection-navigation svg { width: 20px; height: 20px; flex-shrink: 0; }
-.audit-subsection-navigation [aria-selected="true"] { background: #24539c; color: #fff; border-color: #24539c; }
-.audit-subsection-navigation button:focus-visible { outline: 2px solid #24539c; outline-offset: -3px; }
+.audit-subsection-navigation [aria-selected="true"] { background: var(--ui-pine); color: #fff; border-color: var(--ui-pine); }
+.audit-subsection-navigation button:focus-visible { outline: 2px solid var(--ui-pine); outline-offset: -3px; }
 .audit-subsection-navigation [aria-selected="true"]:focus-visible { outline-color: #fff; }
 .audit-shell[data-compact-height="true"] .audit-subsection-navigation { padding-bottom: 2px; }
 
@@ -48,7 +48,7 @@
   padding: 4px 2px;
 }
 
-.audit-subsection-more { display: none; position: absolute; top: 0; bottom: 0; width: 34px; align-items: center; pointer-events: none; z-index: 1; color: #24539c; }
+.audit-subsection-more { display: none; position: absolute; top: 0; bottom: 0; width: 34px; align-items: center; pointer-events: none; z-index: 1; color: var(--ui-pine); }
 .audit-subsection-more[data-edge="start"] { left: 0; justify-content: flex-start; padding-left: 3px; background: linear-gradient(90deg, #fff 35%, #fff0); border-radius: 12px 0 0 12px; }
 .audit-subsection-more[data-edge="end"] { right: 0; justify-content: flex-end; padding-right: 3px; background: linear-gradient(270deg, #fff 35%, #fff0); border-radius: 0 12px 12px 0; }
 .audit-subsection-more[hidden] { display: none !important; }

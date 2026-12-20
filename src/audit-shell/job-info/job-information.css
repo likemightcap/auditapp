@@ -1,37 +1,37 @@
 .audit-job-information { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .audit-job-information select, .audit-job-information input, .audit-job-information textarea {
-  min-width: 0; width: 100%; min-height: 44px; border: 1px solid #b8cbe4; border-radius: 7px;
-  padding: 10px; background: #f8fbff; color: #20385e; font: inherit; font-size: 16px;
+  min-width: 0; width: 100%; min-height: 44px; border: 1px solid var(--ui-border); border-radius: 7px;
+  padding: 10px; background: var(--ui-panel); color: var(--ui-ink); font: inherit; font-size: 16px;
 }
-.audit-info-body { flex: 1; min-height: 0; padding: 18px; background: #fff; border: 1px solid #d5dfed; border-radius: 12px; }
+.audit-info-body { flex: 1; min-height: 0; padding: 18px; background: var(--ui-paper); border: 1px solid var(--ui-border); border-radius: 12px; }
 .audit-info-body h2 { font-size: 19px; margin-bottom: 12px; }
-.audit-info-hint { color: #526986; font-size: 13px; margin-bottom: 16px; }
+.audit-info-hint { color: var(--ui-muted); font-size: 13px; margin-bottom: 16px; }
 .audit-info-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .audit-info-field { min-width: 0; }
 .audit-info-field-wide { grid-column: 1 / -1; }
 .audit-info-field > label, .audit-info-label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; }
 .audit-info-field > input + input, .audit-info-field > select + input { margin-top: 8px; }
 .audit-info-field [aria-invalid="true"] { border-color: #a83232; }
-.audit-info-field input:disabled, .audit-info-field textarea:disabled { color: #526986; background: #eef2f8; opacity: 1; }
-.audit-info-field .audit-managed-value { background: #f0f2f5; color: #48566a; border-color: #cbd1db; resize: none; }
-.audit-source-summary { background: #f0f2f5; border-radius: 8px; padding: 10px 12px; margin-bottom: 16px; color: #48566a; font-size: 13px; }
+.audit-info-field input:disabled, .audit-info-field textarea:disabled { color: var(--ui-muted); background: var(--ui-panel); opacity: 1; }
+.audit-info-field .audit-managed-value { background: var(--ui-panel); color: var(--ui-muted); border-color: var(--ui-border); resize: none; }
+.audit-source-summary { background: var(--ui-panel); border-radius: 8px; padding: 10px 12px; margin-bottom: 16px; color: var(--ui-muted); font-size: 13px; }
 .audit-source-summary p { margin: 0; }
 .audit-source-summary p + p { margin-top: 6px; }
 .audit-managed-draft { background: #fff4dd; border-radius: 8px; padding: 12px; color: #674b19; font-size: 13px; overflow-wrap: anywhere; }
 .audit-managed-draft p { margin-bottom: 8px; }
-.audit-observation-note { font-size: 13px; color: #526986; margin: 6px 0 0; }
-.audit-job-information .audit-observation-options summary { font-size: 13px; font-weight: 400; color: #526986; min-height: 44px; }
+.audit-observation-note { font-size: 13px; color: var(--ui-muted); margin: 6px 0 0; }
+.audit-job-information .audit-observation-options summary { font-size: 13px; font-weight: 400; color: var(--ui-muted); min-height: 44px; }
 .audit-observation-options input { margin-top: 8px; }
 .audit-info-savebar { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; font-size: 13px; }
 .audit-info-savebar[data-save-state="error"], .audit-info-savebar[data-save-state="invalid"] { color: #942d2d; }
-.audit-info-savebar[data-save-state="saved"] { color: #24539c; }
+.audit-info-savebar[data-save-state="saved"] { color: var(--ui-pine); }
 .audit-concern-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-.audit-concern-chips button { min-height: 44px; padding: 10px 14px; border: 1px solid #c9d8ed; border-radius: 9px; background: #f8fbff; color: #20385e; cursor: pointer; }
-.audit-concern-chips button[aria-pressed="true"] { color: #fff; border-color: #24539c; background: #24539c; }
-.audit-optional-notes details, .audit-retained-contacts { border: 1px solid #d5dfed; border-radius: 9px; padding: 0 12px; margin-bottom: 12px; }
+.audit-concern-chips button { min-height: 44px; padding: 10px 14px; border: 1px solid var(--ui-border); border-radius: 9px; background: var(--ui-panel); color: var(--ui-ink); cursor: pointer; }
+.audit-concern-chips button[aria-pressed="true"] { color: #fff; border-color: var(--ui-pine); background: var(--ui-pine); }
+.audit-optional-notes details, .audit-retained-contacts { border: 1px solid var(--ui-border); border-radius: 9px; padding: 0 12px; margin-bottom: 12px; }
 .audit-job-information summary { min-height: 48px; padding: 12px 0; cursor: pointer; font-weight: 600; font-size: 14px; }
 .audit-optional-notes .audit-info-field { padding: 6px 0 14px; }
-.audit-conflict-review { border: 1px solid #c9d8ed; background: #eef2f8; border-radius: 10px; padding: 16px; margin-bottom: 16px; overflow-wrap: anywhere; }
+.audit-conflict-review { border: 1px solid var(--ui-border); background: var(--ui-panel); border-radius: 10px; padding: 16px; margin-bottom: 16px; overflow-wrap: anywhere; }
 .audit-conflict-review p, .audit-conflict-review dd { font-size: 13px; }
 .audit-conflict-review dt { font-weight: 700; margin-top: 12px; }
 .audit-conflict-review dd { margin: 4px 0; }

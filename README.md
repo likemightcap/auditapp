@@ -21,6 +21,12 @@ cloud sync, authentication, or automatic GitHub backup. The public beta is for
 synthetic test data only. Camera capture and PDF viewing/downloads depend on
 device and browser support.
 
+## Home Layout 3D experiment
+
+On `codex-experiment`, open a map and choose **3D Model** in the Home Layout
+header. [Viewer controls, model assumptions and developer checks](./docs/home-layout-3d.md)
+cover both standalone and job-linked layouts.
+
 ## Audit foundation (Phase 1A)
 
 The new audit domain, conditional validation/completion, and isolated IndexedDB

@@ -1,0 +1,532 @@
+import type { Project } from '../types.ts'
+import { calculateProjectMetrics } from '../utils/calculations.ts'
+import { sortFloorsByPresetOrder } from '../constants/floors.ts'
+import {
+  Mesh,
+  area,
+  bounds,
+  clip,
+  edges,
+  eps,
+  merge,
+  minus,
+  point,
+  type Material,
+  type Shape,
+  type Vector,
+} from './geometry.ts'
+import { glb } from './glb.ts'
+import { readPlan, type Cell } from './plan.ts'
+import { gables, roof } from './roof.ts'
+import { walls, type BuildState } from './walls.ts'
+
+const num = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: 1 })
+const sqft = (a: number) => num(a) + ' ft²'
+const center = (shape: Shape, h: number): Vector => {
+  const b = bounds(shape)
+  return [b.cx, b.cy, h]
+}
+const span = (c: Cell) => c.shape.flat(2).map((p) => c.height(...p))
+const flat = (c: Cell) => Math.max(...span(c)) - Math.min(...span(c)) < eps
+const shapeOf = (cells: Cell[]) => merge(...cells.map((c) => c.shape))
+const names: Record<string, string> = {
+  Attic: 'Attic',
+  Garage: 'Garage',
+  Crawl: 'Crawlspace',
+  Slab: 'Slab',
+  Basement: 'Basement',
+}
+const icons: Record<string, string> = {
+  Attic: 'attic',
+  Garage: 'garage',
+  Crawl: 'foundation',
+  Slab: 'foundation',
+  Basement: 'foundation',
+  Story0: 'floor',
+}
+const sideNames = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
+const directions = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest']
+
+function horizontal(state: BuildState, parts: Cell[], outline: Shape) {
+  const { shell, house, pins } = state
+  const floors = new Map<number, Shape>()
+  for (const c of parts) {
+    if (!floors.has(c.order)) floors.set(c.order, shapeOf(parts.filter((p) => p.order === c.order)))
+  }
+  const maxOrder = Math.max(...parts.filter((c) => c.role === 'story').map((c) => c.order))
+  const pitched = parts.filter(
+    (c) =>
+      c.role === 'story' &&
+      c.order === maxOrder &&
+      flat(c) &&
+      !floors.has(c.order + 1) &&
+      ['standard', 'none'].includes(c.source.metadata.ceilingType ?? 'standard') &&
+      Math.min(c.source.width, c.source.height) > 5 &&
+      c.source.metadata.shapeType !== 'bumpout' &&
+      !c.floor.entities.some((e) => e.type === 'skylight'),
+  )
+  const capCells: Cell[] = []
+  // A flat ceiling without a mapped attic may still have an illustrative
+  // pitched cover. Keep that void out of the floor and thermal totals.
+  for (const c of parts) {
+    const { role, layer, conditioned, bottom, shape } = c
+    const basement = c.order < 0,
+      garage = role === 'garage',
+      attic = role === 'attic'
+    let floor = conditioned ? shape : []
+    const contact = state.contacts.get(layer) ?? { overGarage: 0, exposed: 0 }
+    state.contacts.set(layer, contact)
+    const baseSurface = (mat: Material, p: Shape, label: string) => {
+      if (!p.length) return
+      shell.group(layer, label).plate(mat, p, (x, y) => [x, y, bottom], undefined, mat, mat, true)
+      if (mat === 'ToGarage' || mat === 'Cantilever' || mat === 'ToCrawl')
+        edges(p, (a, b) =>
+          shell.group(layer, 'Floor perimeter').beam('Outline', point(a, bottom), point(b, bottom), 0.035),
+        )
+    }
+    for (const d of parts) {
+      if (!floor.length || d.order !== c.order - 1 || !flat(d) || Math.abs(d.height(0, 0) - bottom) > eps)
+        continue
+      const common = clip(floor, d.shape)
+      if (!common.length) continue
+      floor = minus(floor, common)
+      if (d.conditioned) continue
+      const size = area(common)
+      if (d.role === 'garage') {
+        baseSurface('ToGarage', common, 'Floor above garage')
+        state.overGarage += size
+        contact.overGarage += size
+      } else if (d.role === 'slab') baseSurface('ToGround', common, 'Floor on slab')
+      else {
+        baseSurface('ToCrawl', common, 'Floor above unconditioned space')
+        if (d.role === 'crawl') state.overCrawl += size
+      }
+    }
+    if (floor.length) {
+      const exposed = !basement && floors.has(c.order - 1)
+      baseSurface(exposed ? 'Cantilever' : 'ToGround', floor, exposed ? 'Exposed floor' : 'Lower boundary')
+      if (exposed) {
+        state.exposed += area(floor)
+        contact.exposed += area(floor)
+        if (area(floor) > 1)
+          pins.push({
+            layer,
+            mode: 'underside',
+            position: center(floor, bottom),
+            title: 'Exposed floor',
+            detail: sqft(area(floor)),
+          })
+      }
+    }
+    const above = parts.filter((p) => p.order === c.order + 1)
+    let surface = shape,
+      skin = conditioned ? shape : []
+    for (const d of above) {
+      if (!flat(c) || Math.abs(d.bottom - c.height(0, 0)) > eps) continue
+      const covered = clip(surface, d.shape)
+      surface = minus(surface, covered)
+      if (!skin.length || !covered.length) continue
+      skin = minus(skin, covered)
+      if (!d.conditioned) {
+        const material = d.role === 'attic' ? 'ToAttic' : d.role === 'garage' ? 'ToGarage' : 'OuterWall'
+        shell
+          .group(layer, 'Ceiling below ' + d.role)
+          .plate(material, covered, (x, y) => [x, y, c.height(x, y)])
+        if (d.role === 'attic') state.flat += area(covered)
+      }
+    }
+    if (basement) {
+      if (skin.length)
+        shell.group(layer, 'Uncovered foundation').plate('OuterWall', skin, (x, y) => [x, y, 0])
+      continue
+    }
+    if (!surface.length) continue
+    if (pitched.includes(c)) {
+      capCells.push({
+        ...c,
+        shape: surface,
+        base: c.top,
+        bottom: c.top,
+        conditioned: false,
+        layer: 'Roof',
+        role: 'attic',
+      })
+      shell.group(layer, 'Flat ceiling').plate('ToAttic', skin, (x, y) => [x, y, c.top])
+      state.flat += area(skin)
+      house.group('Roof', 'Ceiling').slab('Limewash', surface, c.top, c.top + 0.18)
+    } else if (garage) {
+      const { Y } = bounds(surface)
+      const height = (x: number, y: number) => c.height(x, y) + 0.24 + (Y - y) * 0.083
+      house.group('GarageRoof', 'Garage ceiling').slab('Chalk', surface, c.top, c.top + 0.12)
+      // Side cheeks close the low shed roof over the uncovered garage.
+      edges(surface, (a, b) => {
+        const p = point(a, c.top + 0.1),
+          q = point(b, c.top + 0.1)
+        house.quad('Chalk', p, q, point(b, height(...b)), point(a, height(...a)))
+      })
+      roof(state, c, surface, outline, skin, height)
+    } else roof(state, c, surface, attic ? floors.get(c.order)! : outline, skin)
+  }
+  if (capCells.length) {
+    const pitchedParts = gables(capCells)
+    walls(state, pitchedParts)
+    for (const c of pitchedParts) roof(state, c, c.shape, shapeOf(pitchedParts), [])
+  }
+  if (state.flat) {
+    const cap = parts.find((p) => p.role === 'attic') ?? capCells[0]
+    if (cap)
+      pins.push({
+        mode: 'top',
+        layer: cap.layer,
+        position: center(cap.shape, cap.bottom),
+        title: 'Flat ceiling',
+        detail: sqft(state.flat),
+      })
+  }
+}
+
+function floorDecks(state: BuildState, cells: Cell[]) {
+  const { house } = state
+  for (const layer of new Set(cells.map((c) => c.layer))) {
+    const parts = cells.filter((c) => c.layer === layer)
+    for (const base of new Set(parts.map((c) => c.base))) {
+      const at = parts.filter((c) => c.base === base)
+      const c = at[0],
+        shape = shapeOf(at)
+      const { role, order } = c
+      const h = house.group(layer, 'Floor structure')
+      if (order < 0) {
+        if (role === 'slab') h.slab('Concrete', shape, -0.64, -0.005)
+        else h.slab(role === 'crawl' ? 'Gravel' : 'Concrete', shape, base - 0.22, base)
+      } else if (role === 'attic') h.slab('Ash', shape, base, base + 0.43, 'Fascia', 'Limewash')
+      else if (role === 'garage') {
+        h.slab('Garage', shape, base - 0.63, base - 0.01, 'Concrete')
+      } else {
+        h.slab('Floor', shape, order === 0 ? base - 0.63 : c.bottom, base, 'Chalk', 'Limewash')
+        edges(shape, (a, b) => h.beam('Fascia', point(a, base - 0.1), point(b, base - 0.1), 0.12, 0.18))
+      }
+    }
+  }
+}
+export function buildModel(project: Project) {
+  const warnings = new Set<string>()
+  const plan = readPlan(project, warnings)
+  const { box, shape } = plan
+  for (const c of plan.parts) {
+    if (c.order === 0 && !plan.parts.some((p) => p.order < 0))
+      warnings.add('No foundation is drawn. The lowest floor is shown against the ground.')
+    if (
+      !flat(c) &&
+      plan.parts.some(
+        (other) =>
+          other.order === c.order + 1 &&
+          clip(c.shape, other.shape).length &&
+          Math.max(...span(c)) > other.bottom + eps,
+      )
+    )
+      warnings.add(
+        'An upper footprint overlaps a sloped ceiling. Verify the roof and upper floor elevations in the field.',
+      )
+  }
+  const state: BuildState = {
+    house: new Mesh(),
+    shell: new Mesh(),
+    pins: [],
+    used: new Map(),
+    warnings,
+    assumedBays: 0,
+    shared: 0,
+    overGarage: 0,
+    overCrawl: 0,
+    flat: 0,
+    contacts: new Map(),
+    exposed: 0,
+  }
+  const { house, shell, pins } = state
+  const attic = plan.parts.filter((c) => c.role === 'attic')
+  const parts = plan.parts.filter((c) => c.role !== 'attic').concat(gables(attic))
+  if (!parts.length) throw new Error('Draw a floor before switching to 3D.')
+  floorDecks(state, parts)
+  walls(state, parts)
+  horizontal(state, parts, shape)
+  const openings = project.floors
+    .flatMap((f) => f.entities)
+    .filter((e) => ['door', 'window', 'skylight'].includes(e.type))
+  const missed = openings.filter((e) => !state.used.has(e))
+  if (missed.length)
+    warnings.add(
+      missed.length +
+        ' mapped opening(s) could not be placed on an exposed wall or roof. Check their hosts in Plans.',
+    )
+  if ([...house.batches.values()].some((b) => b.layer === 'Site'))
+    warnings.add('Entry paths, paving and grade are inferred from the front openings.')
+  if (state.assumedBays)
+    warnings.add(
+      'An overhead garage door and approach are illustrative. They are excluded from the mapped door count.',
+    )
+  const metrics = calculateProjectMetrics(project)
+  const floors = sortFloorsByPresetOrder(project.floors)
+  const layers = [],
+    shifts: Record<string, number> = {}
+  const roofNames = [
+    ...new Set(
+      [...house.batches.values()]
+        .map((b) => b.layer)
+        .filter((l) => l === 'Roof' || l.endsWith('Roof') || l.startsWith('Cover')),
+    ),
+  ]
+  roofNames.sort((a, b) => Number(b === 'Roof') - Number(a === 'Roof'))
+  const order = Math.max(0, ...parts.map((c) => c.order))
+  const roofRows: string[][] = []
+  const lights = openings.filter((o) => o.type === 'skylight' && state.used.has(o))
+  if (lights.length) {
+    roofRows.push(['Skylights', String(lights.length)])
+    if (lights.every((e) => e.width === lights[0].width && e.height === lights[0].height))
+      roofRows.push(['Unit size', lights[0].width + ' × ' + lights[0].height + ' ft'])
+  }
+  const slopes = parts.filter((c) => c.role === 'story' && !flat(c))
+  if (slopes.length)
+    roofRows.push([
+      'High ceiling',
+      num(Math.max(...slopes.flatMap((c) => span(c).map((h) => h - c.base)))) + ' ft',
+    ])
+  if (attic.length) {
+    const main = attic.slice().sort((a, b) => area(b.shape) - area(a.shape))[0]
+    const b = bounds(main.shape)
+    const pin = {
+      layer: 'roof',
+      title: 'Attic roof',
+      detail: 'Illustrative profile',
+      position: center(main.shape, main.bottom + Math.min(8, Math.min(b.w, b.d) * 0.385) + 1),
+    }
+    pins.push({ ...pin, mode: 'layer' }, { ...pin, mode: 'rear' })
+  }
+  if (roofNames.length)
+    layers.push({
+      id: 'roof',
+      name: 'Roof',
+      icon: 'roof',
+      size: '',
+      groups: roofNames,
+      order: order + 1,
+      rows: roofRows,
+      detail:
+        'The roof follows mapped ceiling profiles where available. Gables, valleys, low covers and exterior finishes are illustrative.',
+    })
+  for (const key of roofNames)
+    shifts[key] = key === 'Roof' ? order * 12 + 7 : key === 'GarageRoof' ? 6 : Number(key.slice(5)) * 12 + 6
+  const groups = [...new Set(parts.map((p) => p.layer))]
+  for (const key of groups) {
+    const zones = parts.filter((p) => p.layer === key),
+      c = zones[0],
+      p = shapeOf(zones)
+    const title = names[key] ?? (c.floor.name.trim() || 'Floor')
+    const b = bounds(p),
+      top = Math.max(...zones.flatMap(span)),
+      size = sqft(area(p))
+    const { role } = c,
+      garage = role === 'garage',
+      below = c.order < 0
+    const label =
+      key === 'Story0' && /^1ST FLOOR$/i.test(title)
+        ? 'First floor'
+        : key === 'Story1' && /^2ND FLOOR$/i.test(title)
+          ? 'Second floor'
+          : title
+    const heated = area(shapeOf(zones.filter((a) => a.conditioned)))
+    const rows = [['Footprint', size]]
+    if (heated || role === 'story') rows.push(['Conditioned', sqft(heated)])
+    const contact = state.contacts.get(key)
+    if (contact?.overGarage) rows.push(['Above garage', sqft(contact.overGarage)])
+    if (contact?.exposed) rows.push(['Exposed floor', sqft(contact.exposed)])
+    const cathedral = zones.filter((v) => v.source.metadata.ceilingType?.startsWith('cathedral'))
+    if (cathedral.length) rows.push(['Cathedral wing', sqft(area(shapeOf(cathedral)))])
+    const placed = openings.filter((e) => state.used.get(e) === key)
+    for (const kind of ['window', 'door']) {
+      const count = placed.filter((e) => e.type === kind).length
+      if (count) rows.push([kind === 'window' ? 'Windows' : 'Doors', String(count)])
+    }
+    const footprints = plan.zones.filter((v) => v.layer === key).sort((a, b) => area(b.shape) - area(a.shape))
+    if (role === 'attic' && footprints.length > 1) {
+      rows.push(
+        ['Main attic', sqft(area(footprints[0].shape))],
+        ['Extensions', sqft(area(p) - area(footprints[0].shape))],
+      )
+    }
+    if (!below && role !== 'attic') rows.push(['Peak height', num(top - c.base) + ' ft'])
+    if (role === 'crawl' || role === 'basement') rows.push(['Clear height', num(-c.base - 0.63) + ' ft'])
+    if (garage) {
+      rows.push(['Below living space', sqft(state.overGarage)])
+      const above = shapeOf(parts.filter((v) => v.order === c.order + 1))
+      rows.push(['Below low roof', sqft(area(minus(p, above)))])
+    }
+    const n = floors.indexOf(c.floor)
+    layers.push({
+      id: key,
+      name: label,
+      icon: icons[key] ?? 'layers',
+      size: num(area(p)),
+      groups: [key],
+      order: c.order,
+      rows,
+      plan: n,
+      detail:
+        role === 'attic'
+          ? 'The attic footprint comes from the plan. Its exterior roof profile is inferred.'
+          : garage
+            ? 'The garage floor and exterior finish are illustrative. See the thermal view for its shared surfaces.'
+            : below
+              ? 'Foundation depths follow the plan. Footings, wall thickness and grade are illustrative.'
+              : 'Use Plans to compare this layer with the 2D layout. Shared edges between adjoining areas are open.',
+    })
+    shifts[key] = below ? -8 : c.order * 12
+    const pos: Vector = [b.cx, b.Y, (c.base + top) / 2]
+    pins.push({ layer: key, mode: 'exploded', position: pos, title: label, detail: size })
+    if (!below && !garage && footprints.length > 1) {
+      for (const [i, f] of footprints.slice(0, 6).entries()) {
+        const { w, d } = bounds(f.shape)
+        const title =
+          f.source.metadata.shapeType === 'bumpout'
+            ? 'Window bay'
+            : f.source.metadata.ceilingType?.startsWith('cathedral')
+              ? 'Cathedral wing'
+              : i
+                ? 'Extension'
+                : role === 'attic'
+                  ? 'Main attic'
+                  : 'Main block'
+        pins.push({
+          layer: key,
+          mode: 'layer',
+          position: center(f.shape, f.base + 0.5),
+          title,
+          detail:
+            Math.abs(w * d - area(f.shape)) < eps ? num(w) + ' × ' + num(d) + ' ft' : sqft(area(f.shape)),
+        })
+      }
+    } else pins.push({ layer: key, mode: 'layer', position: center(p, c.base), title: label, detail: size })
+    if (garage)
+      pins.push({
+        layer: key,
+        mode: 'front',
+        position: pos,
+        title: label,
+        detail: size + (heated ? '' : ' · unconditioned'),
+      })
+    if (below)
+      pins.push({ layer: key, mode: 'below', position: center(p, c.base), title: label, detail: size })
+    if (role === 'crawl' && state.overCrawl)
+      pins.push({
+        layer: key,
+        mode: 'underside',
+        position: center(p, 0),
+        title: 'Over crawlspace',
+        detail: sqft(state.overCrawl),
+      })
+  }
+  layers.sort((a, b) => b.order - a.order)
+  const garageCells = parts.filter((c) => c.role === 'garage'),
+    garage = shapeOf(garageCells)
+  const over = clip(garage, shapeOf(parts.filter((c) => c.order > 0 && c.role === 'story' && c.conditioned)))
+  if (state.overGarage && over.length) {
+    const b = bounds(over),
+      upper = parts.find((p) => p.order === garageCells[0].order + 1 && clip(p.shape, over).length)
+    if (upper) {
+      const x = bounds(upper.shape).cx
+      pins.push(
+        {
+          layer: upper.layer,
+          mode: 'front',
+          position: [x, b.Y, upper.base + 3.5],
+          title: 'Over the garage',
+          detail: sqft(state.overGarage) + ' of living space',
+        },
+        {
+          layer: upper.layer,
+          mode: 'underside',
+          position: center(over, upper.bottom),
+          title: 'Over garage',
+          detail: sqft(state.overGarage) + ' of upper floor',
+        },
+      )
+    }
+  }
+  for (const c of parts)
+    if (c.source.metadata.shapeType === 'bumpout')
+      pins.push({
+        layer: c.layer,
+        mode: 'rear',
+        position: center(c.shape, c.base + 4),
+        title: 'Window bay',
+        detail: sqft(area(c.shape)),
+      })
+  const orient = sideNames.indexOf(project.orientation)
+  const outside = [
+    ...new Set(
+      parts
+        .filter(
+          (c) =>
+            !c.conditioned &&
+            c.role !== 'story' &&
+            c.role !== 'slab' &&
+            !parts.some((o) => o.role === c.role && o.conditioned),
+        )
+        .map((c) => names[c.layer].toLowerCase()),
+    ),
+  ]
+  const description = outside.length
+    ? 'The ' +
+      new Intl.ListFormat('en-US').format(outside) +
+      (outside.length === 1 ? ' sits' : ' sit') +
+      ' outside the conditioned space.'
+    : 'The model follows your current layout. Check Model notes for inferred details.'
+  const openingCounts = ['window', 'door', 'skylight'].map(
+    (type) => openings.filter((e) => e.type === type).length,
+  )
+  const title = project.projectName.trim() || 'Home Layout'
+  const grade = minus(
+    shapeOf(garageCells.filter((c) => c.order === 0)),
+    shapeOf(parts.filter((c) => c.order < 0 && c.role !== 'slab')),
+  )
+  const data = {
+    title,
+    description,
+    box,
+    grade,
+    front: directions[orient] ?? project.orientation,
+    orient,
+    counts: openingCounts,
+    pins,
+    layers,
+    shifts,
+    area: sqft(metrics.conditionedAreaFt2),
+    volume: num(metrics.volumeFt3) + ' ft³',
+    flat: sqft(state.flat),
+    overGarage: sqft(state.overGarage),
+    overCrawl: sqft(state.overCrawl),
+    exposed: sqft(state.exposed),
+    shared: sqft(state.shared),
+    warnings: [...warnings],
+    floorNames: floors.map((f) => f.name),
+    active: Math.max(
+      0,
+      floors.findIndex((f) => f.id === project.activeFloorId),
+    ),
+    garageBounds: garage.length ? bounds(garage) : null,
+    materials: [...new Set([...shell.batches.values()].map((b) => b.mat))],
+    sections: parts.map((c) => ({
+      layer: c.layer,
+      shape: c.shape,
+      h: c.base,
+      order: c.order,
+      role: c.role,
+      top: [c.height(0, 0), c.height(1, 0) - c.height(0, 0), c.height(0, 1) - c.height(0, 0)],
+    })),
+    hasEnvelope: shell.batches.size > 0,
+  }
+  return {
+    data,
+    house: glb(house, [box.cx, box.cy], title),
+    thermal: data.hasEnvelope ? glb(shell, [box.cx, box.cy], title + ' · Thermal boundary') : null,
+  }
+}
