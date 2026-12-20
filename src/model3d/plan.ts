@@ -50,7 +50,7 @@ export interface Cell extends Zone {
 export const levelType = (floor: FloorData) => floor.floorPreset ?? inferFloorPresetFromName(floor.name)
 export const standard = (e: MapEntity) => Math.max(1, Number(e.metadata.standardHeightFt ?? 8))
 export const footprint = (e: MapEntity) => {
-  if (e.metadata.shapeType === 'bumpout') return merge(polygon(bumpOutWorldPolygon(e).map((p) => [p.x, p.y])))
+  if (e.metadata.shapeType === 'polygon' || e.metadata.shapeType === 'bumpout') return merge(polygon(bumpOutWorldPolygon(e).map((p) => [p.x, p.y])))
   return merge(rect(e.x, e.y, e.x + e.width, e.y + e.height))
 }
 

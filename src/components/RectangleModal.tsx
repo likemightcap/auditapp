@@ -1,3 +1,5 @@
+import {PathControls} from '../tools/PathControls'
+import type {MapEntity} from '../types'
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CeilingType, FloorPreset } from "../types";
 import { CAPE_COD_MIN_SPAN_FT, isCapeCodCeiling } from "../utils/capeCodCeiling";
@@ -17,6 +19,7 @@ export interface RectangleModalSubmit {
 export interface RectangleModalInitialValues extends RectangleModalSubmit {}
 
 interface RectangleModalProps {
+  placement?:boolean; shape?:MapEntity;
   isOpen: boolean;
   variant?: "modal" | "docked";
   onCollapse?: () => void;
@@ -177,6 +180,7 @@ function StepperField({
 }
 
 export function RectangleModal({
+  placement,shape,
   isOpen,
   variant = "modal",
   onCollapse,
@@ -355,6 +359,7 @@ export function RectangleModal({
       return;
     }
 
+    initialLivePayloadRef.current=payload;
     onLiveChange(payload);
   }, [
     canSubmit,
@@ -401,14 +406,12 @@ export function RectangleModal({
             ▼
           </button>
         )}
-        <h2>RECTANGLE</h2>
+        <h2>{shape?"CUSTOM SHAPE":"RECTANGLE"}</h2>
 
         <div className="modal-row">
           <label>PRESET:</label>
-          <select
-            value={labelOption}
-            onChange={(event) => {
-              const nextOption = event.target.value as RectangleLabelOption;
+          <div className="choices presets">{labelOptions.map(nextOption=><button key={nextOption} type="button" aria-pressed={labelOption===nextOption} onClick={()=>{
+              if(!nextOption){setUnconditioned(false);setColor("BLUE");setColorManuallySet(false);setCeilingType("standard");setStandardHeightFt(8);setLowHeightFt(8);setHighHeightFt(12)}
               setLabelOption(nextOption);
               if (!supportsCustomLabel || nextOption !== "Custom") {
                 setCustomLabel("");
@@ -473,14 +476,7 @@ export function RectangleModal({
               if (isBasementFloor && nextOption === "Basement") {
                 setUnconditioned(false);
               }
-            }}
-          >
-            {labelOptions.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
+            }}>{nextOption||"Conditioned Space"}</button>)}</div>
         </div>
 
         {supportsCustomLabel && labelOption === "Custom" && (
@@ -521,6 +517,7 @@ export function RectangleModal({
           </div>
         </div>
 
+        {!placement && (shape?<PathControls key={shape.id} e={shape}/>:<>
         <div className="modal-row">
           <label>{widthLabel}</label>
           <StepperField value={widthFt} onChange={setWidthFt} />
@@ -531,6 +528,7 @@ export function RectangleModal({
           <StepperField value={heightFt} onChange={setHeightFt} />
         </div>
 
+        </>)}
         {!isAtticFloor && (!isBasementFloor || showBasementCrawlspaceUnconditioned) && (
           <div className="modal-row">
             <label>UNCONDITIONED:</label>

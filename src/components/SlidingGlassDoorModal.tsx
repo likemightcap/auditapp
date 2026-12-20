@@ -13,6 +13,7 @@ export interface SlidingGlassDoorModalSubmit {
 }
 
 interface SlidingGlassDoorModalProps {
+  picker?:React.ReactNode;
   isOpen: boolean;
   variant?: "modal" | "docked";
   onCollapse?: () => void;
@@ -31,6 +32,7 @@ function clampToPositiveInt(value: number): number {
 }
 
 export function SlidingGlassDoorModal({
+  picker,
   isOpen,
   variant = "modal",
   onCollapse,
@@ -84,6 +86,7 @@ export function SlidingGlassDoorModal({
     if (baseline && baseline.widthFt === payload.widthFt && baseline.heightFt === payload.heightFt) {
       return;
     }
+    initialLivePayloadRef.current=payload;
     onLiveChange(payload);
   }, [canSubmit, heightFt, isLiveChangeReady, isOpen, onLiveChange, widthFt]);
 
@@ -114,6 +117,7 @@ export function SlidingGlassDoorModal({
           </button>
         )}
         <h2>SLIDING GLASS DOOR</h2>
+        {picker}
 
         <div className="modal-row">
           <label>WIDTH:</label>

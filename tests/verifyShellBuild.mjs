@@ -9,6 +9,8 @@ const mapBaseline = {
 }
 const baseline = '23c3342151817a595e49f36919ad01fccabd897c'
 const approvedMapSeams = new Set([
+  'src/components/UtilityLabelModal.tsx',
+  'src/layout/layoutDocument.ts',
   'vite.config.ts', 'src/main.tsx', 'src/App.tsx', 'src/state/EditorContext.tsx',
   'src/components/Workspace.tsx', 'src/components/LeftToolbar.tsx', 'src/components/LevelModal.tsx', 'src/components/ExportPdfModal.tsx',
   'src/components/WindowModal.tsx', 'src/components/DoorModal.tsx', 'src/components/SlidingGlassDoorModal.tsx',
@@ -19,21 +21,25 @@ const phase5Checkpoint = '56005a47336d80fe592f673e6ed1b15842458e51'
 // Phase 11 HVAC zone layer mount in App.tsx and Hide Zones export option in ExportPdfModal.tsx, plus the Workspace.tsx rectangle label layout (dimensions, shrinking and outside boxes). None is exempted from subsequent protected-map checks.
 // Also pin the viewer integration and live tablet orientation handling, print palette, attic copy defaults,
 // Open Space option and void subtraction in the map totals.
+// Drawing tools, custom path geometry, placement panels and sidebar navigation.
 const approvedExportSources = {
-  'src/components/RectangleModal.tsx': '78c01142bb83defee196be755885ac47b51d17a09c5f61aa06c4a9da86a43ea0',
+  'src/state/EditorContext.tsx': '6402638ea11d1da9ae7afa9cb34381561c1849e06beaabf3ead37088b37910a5',
+  'src/components/UtilityLabelModal.tsx': '82f3a0dadaf8a49d54838faca2beb807968b8ae02fc72b0aea3cc681c8c02dd3',
+  'src/layout/layoutDocument.ts': 'e3782203e3270a48279d6adbc3563c48a51461296abddd467fbed74da7590e63',
+  'src/components/RectangleModal.tsx': '2c74a90056a64bbee4cf26647dbc10162a24a9ca3abe35e99718f9817fd7db8a',
   'src/components/LevelModal.tsx': 'da0b1ea61ba307b7bb3d8d692b8385a52fc1385c07fcc59b16d76deae6a8cf94',
-  'src/utils/calculations.ts': '773bf0c543142502794450e57c877b848e80f2f67fe2527e37cd661a2477c157',
+  'src/utils/calculations.ts': 'df6cd0d04882410fe2d288f0bad30ef97e3a0f66f276f3a700947db58a935316',
   'vite.config.ts': 'b2719c9fd5e825aea6bcd831724b05ca4d4e35090c2d5624ac1f448fa98e89c0',
   'src/main.tsx': '5bb343fb5549087781d645bb3ee8b8b3e8e4f0d4acbed9054a6ca8d1634e9e8b',
-  'src/components/LeftToolbar.tsx': 'cc5736903d54cdac5cd283d0b6bcd9120738d887597f3a834e8138214de5b842',
+  'src/components/LeftToolbar.tsx': '70e90f219d989bb43f38534288f64fd2c2955cc96528d4d7d19bc1a00bad1594',
   'src/components/ExportPdfModal.tsx': 'e75455fd748090b241d228703edc78e28dff671d68a94daa53b0f48f29d365ed',
-  'src/components/Workspace.tsx': '9b7fa4b98f1c518e259fe7141aa10d8fee423a57612ac39b949af27630f7d7f8',
-  'src/components/WindowModal.tsx': '0f8b3bb9bcd6c0f47805c92a13032694894827ca23bdea3a8728c0b6ebedcb37',
-  'src/components/DoorModal.tsx': 'a4c778581ebd59ddb224eaaa0836dc9d873818fefd58335587450d82ea6a40d5',
-  'src/components/SlidingGlassDoorModal.tsx': '5f607334ac90a00cfa3ebf1bc296ad18d9f6b2c6711d73f3c6362095a3aef1db',
-  'src/types.ts': '1c44e6b1c08304aeca421db60a48ae33550fe74cdcdd5ffffdae60d263a1af6b',
-  'src/state/editorReducer.ts': '9b5d083c0b03099bbbcb39cd399307a3657f3320b0f6fa0d439ab2b995538402',
-  'src/App.tsx': '6d6994ec34b55eba823a22c1881a7444426faac7eb0fecd0e36f7b9871fa2128',
+  'src/components/Workspace.tsx': 'c87f3469610f10b5a3c3d400084b1fe653477d760e5984cd5f2b85520c1a4b3e',
+  'src/components/WindowModal.tsx': 'afd0f3786a40fb9d9904a569f95020baa4489055595dfda477c26fb5d7494773',
+  'src/components/DoorModal.tsx': 'd38a1c10a40127cfa458835b9127ffbd2677b6a9836a245ca5361e3cce935d5c',
+  'src/components/SlidingGlassDoorModal.tsx': 'f65a3f18a6b7ac774f83f972eef73488a9c087d405440448038e24cb4ca23466',
+  'src/types.ts': 'c1bb791b07dd4c2bea630018c228fb0e8e95cfaf6ea0fd83b599de135bac5fb3',
+  'src/state/editorReducer.ts': 'b1a06ca9eebb22095d4734774ede4e2a88d632bd9f27912abdfb3e035678f48e',
+  'src/App.tsx': '4771d294523608396e1a8eda304a986868ad654fed721a10adc6b6cfde6b8751',
 }
 const approvedMeasurements = new Set(['src/measurements/model.ts', 'src/measurements/MapDataAdapter.ts', 'src/measurements/MeasurementBridge.ts'])
 const frozenIntegration = execFileSync('git', ['ls-tree', '-r', '--name-only', phase5Checkpoint, '--', 'src/layout', 'src/measurements'],

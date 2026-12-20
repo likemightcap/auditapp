@@ -1,3 +1,4 @@
+import { accessFeatures } from './access.ts'
 import type { Project } from '../types.ts'
 import { calculateProjectMetrics } from '../utils/calculations.ts'
 import { sortFloorsByPresetOrder } from '../constants/floors.ts'
@@ -309,6 +310,7 @@ export function buildModel(project: Project) {
   const attic = parts.filter((c) => c.role === 'attic')
   if (!parts.length) throw new Error('Draw a floor before switching to 3D.')
   floorDecks(state, parts)
+  accessFeatures(house, parts)
   supports(state, parts)
   walls(state, parts)
   horizontal(state, parts, shape)

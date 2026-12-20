@@ -1,3 +1,4 @@
+import {bilcoFits, worldVertices} from "../utils/paths.ts"
 import type {
   EditorAction,
   EditorState,
@@ -16,9 +17,9 @@ import {
   isAtticPreset,
   isBasementPreset,
   sortFloorsByPresetOrder,
-} from "../constants/floors";
-import { MAX_ZOOM, MIN_ZOOM, clamp, normalize } from "../utils/geometry";
-import { atticPresetFor } from "../utils/rectanglePresets";
+} from "../constants/floors.ts";
+import { MAX_ZOOM, MIN_ZOOM, clamp, normalize } from "../utils/geometry.ts";
+import { atticPresetFor } from "../utils/rectanglePresets.ts";
 
 function uid(prefix: string): string {
   return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
@@ -160,6 +161,7 @@ function cloneRectanglesForLevelCopyAsBasic(
         id: uid("ent"),
         label,
         metadata: {
+          ...(entity.metadata.shapeType === "polygon" ? {shapeType:"polygon",vertices:entity.metadata.vertices} : {}),
           color: pitched ? "YELLOW" : isAtticTarget || (isBasementTarget && targetFloorUnconditioned) ? "RED" : "BLUE",
           unconditioned: false,
           ceilingType: pitched ? entity.metadata.ceilingType : "standard",
@@ -486,6 +488,7 @@ function hasInvalidUtilityPlacement(entities: MapEntity[]): boolean {
 }
 
 function hasInvalidEntityPlacement(entities: MapEntity[]): boolean {
+  if(entities.some(e=>!bilcoFits(e,entities)))return true;
   return hasInvalidSkylightOverlap(entities) || hasInvalidUtilityPlacement(entities);
 }
 
@@ -516,13 +519,28 @@ function applyRectangleMoveWithAttachments(
   return moved.map((entity) => (entity.id === rectangleId ? target : entity));
 }
 
+// Keep each opening at the same relative position on its edited polygon edge.
+function followEditedEdge(opening: MapEntity, before: MapEntity, after: MapEntity) {
+  if (opening.metadata.hostRectId !== after.id) return opening;
+  const i = Number(opening.metadata.bumpOutSegmentIndex);
+  const old = worldVertices(before), next = worldVertices(after);
+  if (!old[i] || !next[i]) return opening;
+  const a = old[i], b = old[(i + 1) % old.length];
+  const c = next[i], d = next[(i + 1) % next.length];
+  const t = Math.hypot(opening.x - a.x, opening.y - a.y) / Math.hypot(b.x - a.x, b.y - a.y);
+  const x = c.x + t * (d.x - c.x), y = c.y + t * (d.y - c.y);
+  return { ...opening, x, y, rotation: Math.atan2(d.y - c.y, d.x - c.x) * 180 / Math.PI };
+}
+
 function applyUpsertEntityWithRectangleEffects(entities: MapEntity[], normalized: MapEntity): MapEntity[] {
   let nextEntities = upsertEntity(entities, normalized);
   if (normalized.type === "rectangle") {
     const previousRectangle = entities.find((entity) => entity.id === normalized.id);
     if (previousRectangle?.type === "rectangle") {
       const isBumpOut = normalized.metadata.shapeType === "bumpout";
-      if (!isBumpOut) {
+      if (normalized.metadata.shapeType === "polygon") {
+        nextEntities = nextEntities.map(e => followEditedEdge(e, previousRectangle, normalized));
+      } else if (!isBumpOut) {
         nextEntities = alignOpeningsToRectangleEdges(nextEntities, normalized);
       }
       nextEntities = alignSkylightsInsideRectangle(nextEntities, previousRectangle, normalized);
@@ -564,7 +582,8 @@ function deleteSelectionFromProject(project: Project, selection: Selection): Pro
   if (selection.kind === "entity") {
     return updateActiveFloor(project, (floor) => ({
       ...floor,
-      entities: floor.entities.filter((entity) => entity.id !== selection.id),
+      entities: floor.entities.filter((entity) => entity.id !== selection.id &&
+        !(entity.metadata.doorKind === "bilco" && entity.metadata.hostRectId === selection.id)),
     }));
   }
 
@@ -611,6 +630,10 @@ export function createEntityFromTool(type: MapEntity["type"], x: number, y: numb
   const defaults: Record<MapEntity["type"], { width: number; height: number; label: string }> = {
     text: { width: 5, height: 2, label: "Label" },
     rectangle: { width: 10, height: 8, label: "" },
+    pencil: { width: 1, height: 1, label: "" },
+    stairs: { width: 3, height: 10, label: "" },
+    atticStairs: { width: 2, height: 5, label: "" },
+    atticHatch: { width: 2, height: 3, label: "" },
     line: { width: 12, height: 0, label: "" },
     door: { width: 3, height: 7, label: "" },
     window: { width: 3, height: 4, label: "" },
@@ -941,7 +964,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case "REMOVE_ENTITY": {
       const nextProject = updateActiveFloor(state.project, (floor) => ({
         ...floor,
-        entities: floor.entities.filter((entity) => entity.id !== action.entityId),
+        entities: floor.entities.filter((entity) => entity.id !== action.entityId &&
+        !(entity.metadata.doorKind === "bilco" && entity.metadata.hostRectId === action.entityId)),
       }));
       return withHistory(state, nextProject);
     }

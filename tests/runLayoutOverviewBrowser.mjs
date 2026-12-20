@@ -183,6 +183,7 @@ try {
       }));
     };
   })()`)
+  await click('.files-toggle')
   await click('[aria-label="Export PDF"]')
   await wait(`document.querySelector('.export-pdf-preview-image')?.naturalWidth>0`)
   assert.equal(await evaluate(`document.querySelector('.export-pdf-preview-image').src.startsWith('data:image/png')`), true)
@@ -236,7 +237,7 @@ try {
   assert.equal(`translate(${exportFrames[0].x},${exportFrames[0].y}) scale(${exportFrames[0].zoom})`, scenes[0].transform)
   assert.equal(await camera(), cameraBefore, 'PDF and Live Preview must not move the editor camera')
   assert.deepEqual(await read(), before, 'PDF and Live Preview must not save changes to the layout')
-  await wait(`!document.querySelector('.export-pdf-modal') && !document.querySelector('[aria-label="Export PDF"]').disabled`)
+  await wait(`!document.querySelector('.export-pdf-modal') && !document.querySelector('.files-toggle').disabled`)
   await repo(`const old=await r.getLayout('${job}');const p=old.project;
     p.floors[0].name='Updated Main';p.floors[0].entities.find(e=>e.id==='saved-label').label='Updated drawing';p.floors.pop();
     const deck={...structuredClone(p.floors[1]),id:'new',name:'New Roof Deck'};

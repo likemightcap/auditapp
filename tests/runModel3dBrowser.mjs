@@ -132,9 +132,9 @@ try {
   await click('.audit-layout-actions button:nth-child(2)')
   await visible('dialog.model-view iframe[data-loaded="true"]')
   // The sandbox runs in a separate process. Hit Return to Job in the
-  // top-right of the 1024 x 768 viewer using real input events.
+  // bottom-left of the 1024 x 768 viewer using real input events.
   assert.equal(await evaluate('location.search'), '')
-  const point = { x: 950, y: 34, button: 'left', clickCount: 1 }
+  const point = { x: 120, y: 732, button: 'left', clickCount: 1 }
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point })
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point })
   await visible('.audit-model-open')

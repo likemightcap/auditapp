@@ -4,7 +4,7 @@ In a job, choose **Layout**. When a saved footprint is available, select
 the **3D Exterior** snapshot or **Open 3D Model**. The snapshot uses the
 viewer's default three-quarter camera and refreshes with the saved revision.
 You can also choose **Open Home Layout**, draw a footprint or load a saved
-map, then choose **3D Model** in the editor header. Choose **2D Layout** to
+map, then choose **3D Model** in the sidebar. Choose **2D Layout** to
 resume editing or **Return to Job** to save and return to the audit.
 Opening the viewer keeps the map, camera, floor selection, undo history and job
 session mounted. Reopening it rebuilds the model from the current project.
@@ -79,3 +79,29 @@ the same isolated Vite server on port 5193 and disposable Chromium profile
 on port 9237 as the layout overview check. It creates synthetic jobs, draws
 and edits a plan, checks the embedded export data, undoes an edit and returns
 to the job. Use a disposable profile because the fixture resets test records.
+
+
+## Drawing and placement
+
+Choose a tool and set its options before drawing. Settings stay with the tool
+on that floor during the editing session. Choose **Done** or **Select** to
+edit an existing object. Tap the area and height in the header for job
+details. **Files & Export** holds Save, Load and Export PDF.
+
+- **Line** snaps to grid vertices. Drag a point to check the distance, then
+  release to place it. Tap the starting point to close a room, or choose
+  **Finish open line** to leave it as a reference. Select a path to adjust
+  individual vertices. Closed outlines use the room presets and ceiling
+  controls. Area and HVAC shares account for diagonal cuts and overlaps.
+- **Pencil** records freehand marks in plan coordinates. Ink and open lines
+  have no floor area or volume.
+- **Stairs**, **Attic Stairs** and **Attic Hatch** show approximate access
+  footprints. In 3D they need a containing building surface. They do not
+  cut structural openings or change insulation or area measurements.
+- **Bilco** requires an exterior rectangle edge with four feet of clearance.
+  **Knee wall hatch** is a separate door choice. Existing Other labels
+  remain readable.
+- Irregular ceilings follow the outline with pitch defined along a bounding
+  axis. Verify unusual roof intersections and cell-based overhang estimates
+  against field measurements. Save copies of drawings with new entity types
+  before opening them with older builds.

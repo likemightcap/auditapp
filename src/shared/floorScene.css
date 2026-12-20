@@ -34,10 +34,10 @@ svg.workspace [stroke="#edf5ff"], svg.workspace [stroke="#ffffff"] { stroke: var
 svg.workspace [fill="#edf5ff"] { fill: var(--plan-ink); }
 svg.workspace [stroke="#c53d3d"] { stroke: var(--plan-cross); }
 svg.workspace [stroke="#ffe59a"], svg.workspace [stroke="#ffec9a"] { stroke: #ffdc86; }
-svg.workspace .map-entity-rectangle :is(rect,path)[fill^="rgba(56, 142"] { fill: var(--plan-blue); fill-opacity: var(--plan-opacity); }
-svg.workspace .map-entity-rectangle :is(rect,path)[fill^="rgba(42, 181"] { fill: var(--plan-green); fill-opacity: var(--plan-opacity); }
-svg.workspace .map-entity-rectangle :is(rect,path)[fill^="rgba(217, 74"] { fill: var(--plan-red); fill-opacity: var(--plan-opacity); }
-svg.workspace .map-entity-rectangle :is(rect,path)[fill^="rgba(242, 202"] { fill: var(--plan-yellow); fill-opacity: var(--plan-opacity); }
+svg.workspace .map-entity-rectangle :is(rect,path,polygon)[fill^="rgba(56, 142"] { fill: var(--plan-blue); fill-opacity: var(--plan-opacity); }
+svg.workspace .map-entity-rectangle :is(rect,path,polygon)[fill^="rgba(42, 181"] { fill: var(--plan-green); fill-opacity: var(--plan-opacity); }
+svg.workspace .map-entity-rectangle :is(rect,path,polygon)[fill^="rgba(217, 74"] { fill: var(--plan-red); fill-opacity: var(--plan-opacity); }
+svg.workspace .map-entity-rectangle :is(rect,path,polygon)[fill^="rgba(242, 202"] { fill: var(--plan-yellow); fill-opacity: var(--plan-opacity); }
 svg.workspace [fill="#00dbff"] { fill: var(--plan-glass); }
 svg.workspace [fill="#ffaa00"] { fill: var(--plan-door); }
 svg.workspace :is(.dim-label,.object-label,.rect-outside-labels text),

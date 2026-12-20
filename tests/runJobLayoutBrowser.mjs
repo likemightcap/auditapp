@@ -233,7 +233,11 @@ try {
   await click('.audit-layout-actions button:first-child')
   await wait(`document.querySelector('.create-layout-btn') !== null`)
   assert.equal((await record('phase5b-browser-b')).layout, null)
-  assert.equal(await evaluate(`document.querySelector('.details-project-name').textContent`), '101 Integration Avenue-Trenton-NJ')
+  await click('.quick-summary')
+  await wait("document.querySelector('.details-modal-project-name')!==null")
+  assert.equal(await evaluate(`document.querySelector('.details-modal-project-name').textContent`), '101 Integration Avenue-Trenton-NJ')
+  await evaluate("document.querySelector('.details-breakdown-modal .cancel').scrollIntoView({block:'center'})")
+  await click('.details-breakdown-modal .cancel')
   await click('.return-btn')
   await wait(`location.hash.endsWith('/layout') && document.querySelector('.audit-layout-overview') !== null`)
 

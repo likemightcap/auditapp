@@ -1062,7 +1062,7 @@ async function startViewer() {
     $('fallback').hidden = false
     $('still').src = ASSETS.plans[data.active]
     $('loading').hidden = true
-    for (const el of all('#nav,#tags,#compass,#scale,.hint,aside,.switch,#levels')) el.hidden = true
+    for (const el of all('#nav,#tags,#compass,#scale,.hint,.switch,.ashead,#layerList,#tip')) el.hidden = true
     return
   }
   renderer = new T.WebGLRenderer({

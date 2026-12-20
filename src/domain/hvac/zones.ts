@@ -1,7 +1,7 @@
 import { answered, valueOf } from '../audit/fields.ts'
 import { hvacZoneSchema, type AuditJob, type HvacSystem, type HvacZone } from '../audit/model.ts'
 import { coolingApplies, heatingApplies, type Applicability } from '../validation/applicability.ts'
-import { bumpOutWorldPolygon, conditionedRectangleCells } from '../../utils/calculations.ts'
+import { polygonFloorMetrics, bumpOutWorldPolygon, conditionedRectangleCells } from '../../utils/calculations.ts'
 import { sortFloorsByPresetOrder } from '../../constants/floors.ts'
 import type { FloorData, MapEntity, Project } from '../../types.ts'
 
@@ -40,7 +40,7 @@ export interface LayoutSpaces {
 export const isConditionedFloor = (floor: FloorData) => !floor.unconditioned
 // World-space outline of a space, using the map's own bump-out geometry.
 export function spaceOutline(entity: MapEntity): { x: number; y: number }[] {
-  if (entity.metadata.shapeType === 'bumpout') return bumpOutWorldPolygon(entity)
+  if (['polygon','bumpout'].includes(String(entity.metadata.shapeType))) return bumpOutWorldPolygon(entity)
   const x1 = Math.min(entity.x, entity.x + entity.width), x2 = Math.max(entity.x, entity.x + entity.width)
   const y1 = Math.min(entity.y, entity.y + entity.height), y2 = Math.max(entity.y, entity.y + entity.height)
   return [{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }, { x: x1, y: y2 }]
@@ -59,14 +59,16 @@ export function layoutSpaces(project: Project | null | undefined): LayoutSpaces 
     }
     const cells = new Map<string, string[]>()
     for (const [cell, owner] of owners) (cells.get(owner) ?? cells.set(owner, []).get(owner)!).push(cell)
+    const rooms = floor.entities.filter(e => e.type === 'rectangle')
+    const exact = rooms.some(e => e.metadata.shapeType === 'polygon') ? polygonFloorMetrics(rooms) : null
     const spaces = rectangles.map(entity => ({
       floorId: floor.id, objectId: entity.id, floorName: floor.name,
-      label: entity.label.trim(), entity, areaFt2: cells.get(entity.id)?.length ?? 0,
-      cells: entity.metadata.shapeType === 'bumpout' ? [] : cells.get(entity.id) ?? [],
+      label: entity.label.trim(), entity, areaFt2: exact ? exact.areas.get(entity.id) ?? 0 : cells.get(entity.id)?.length ?? 0,
+      cells: ['polygon','bumpout'].includes(String(entity.metadata.shapeType)) ? [] : cells.get(entity.id) ?? [],
     }))
     for (const space of spaces) result.byKey.set(spaceKey(space), space)
-    result.floors.push({ id: floor.id, name: floor.name, spaces, areaFt2: owners.size })
-    result.totalAreaFt2 += owners.size
+    result.floors.push({ id: floor.id, name: floor.name, spaces, areaFt2: exact?.surface ?? owners.size })
+    result.totalAreaFt2 += exact?.surface ?? owners.size
   }
   return result
 }
@@ -468,7 +470,7 @@ export function zoneShapes(spaces: readonly ConditionedSpace[]): ZoneShape[] {
   const loops = cellKeys.length ? traceLoops(connectedCells(cellKeys).flat()) : []
   // Bump-outs keep their true outline and weld with whatever they touch, just like rectangles.
   for (const space of spaces) {
-    if (space.entity.metadata.shapeType !== 'bumpout') continue
+    if (!['polygon','bumpout'].includes(String(space.entity.metadata.shapeType))) continue
     const outline = spaceOutline(space.entity)
     loops.push(signedArea(outline) < 0 ? [...outline].reverse() : outline)
   }

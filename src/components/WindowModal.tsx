@@ -166,30 +166,9 @@ export function WindowModal({
 
         <div className="modal-row">
           <label>SIZE:</label>
-          <select
-            value={selectedPreset}
-            onChange={(event) => {
-              const value = event.target.value;
-              setSelectedPreset(value);
-              if (value === CUSTOM_PRESET_KEY) {
-                return;
-              }
-              const [nextWidthRaw, nextHeightRaw] = value.split("x");
-              const nextWidth = clampToPositiveInt(Number(nextWidthRaw));
-              const nextHeight = clampToPositiveInt(Number(nextHeightRaw));
-              setWidthFt(nextWidth);
-              setHeightFt(nextHeight);
-              setWidthDraft(String(nextWidth));
-              setHeightDraft(String(nextHeight));
-            }}
-          >
-            {WINDOW_PRESETS.map((preset) => (
-              <option key={presetKey(preset.widthFt, preset.heightFt)} value={presetKey(preset.widthFt, preset.heightFt)}>
-                {`${preset.widthFt}' x ${preset.heightFt}'`}
-              </option>
-            ))}
-            <option value={CUSTOM_PRESET_KEY}>CUSTOM</option>
-          </select>
+          <div className="choices">{WINDOW_PRESETS.map(({widthFt:w,heightFt:h})=><button key={presetKey(w,h)} aria-pressed={selectedPreset===presetKey(w,h)} onClick={()=>{
+            setSelectedPreset(presetKey(w,h));setWidthFt(w);setHeightFt(h);setWidthDraft(String(w));setHeightDraft(String(h))
+          }}>{w}′ × {h}′</button>)}</div>
         </div>
 
         <div className="modal-row">

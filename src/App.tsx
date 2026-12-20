@@ -1,4 +1,4 @@
-import { ModelSwitch } from "./model3d/ModelSwitch";
+import {calculateProjectMetrics} from "./utils/calculations";
 import { useEffect, useRef, useState } from "react";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { FloorTabs } from "./components/FloorTabs";
@@ -20,7 +20,7 @@ import { HvacZoneLayer } from "./hvac-zones/ZoneLayer";
 
 const SIDEBAR_BASE_WIDTH = 280;
 const SIDEBAR_COLLAPSED_BASE_WIDTH = 84;
-const SIDEBAR_MIN_SCALE = 0.42;
+
 interface LevelModalState {
   mode: "create" | "edit";
   floorId?: string;
@@ -76,54 +76,12 @@ function EditorShell() {
   const shellRef = useRef<HTMLDivElement | null>(null);
   const sidebarFrameRef = useRef<HTMLDivElement | null>(null);
   const sidebarScaleTargetRef = useRef<HTMLDivElement | null>(null);
-  const [sidebarScale, setSidebarScale] = useState(1);
+  const {setShowDetails}=useEditor()
+  const summary=calculateProjectMetrics(state.project,state.previewEntity)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [canvasResetSignal, setCanvasResetSignal] = useState(0);
   const sidebarBaseWidth = sidebarCollapsed ? SIDEBAR_COLLAPSED_BASE_WIDTH : SIDEBAR_BASE_WIDTH;
   useLayoutActivity(integration, "level-modal", () => levelModalState !== null || deleteLevelConfirmState !== null, state.project);
-
-  useEffect(() => {
-    const recalculateScale = () => {
-      const shell = shellRef.current;
-      const frame = sidebarFrameRef.current;
-      const target = sidebarScaleTargetRef.current;
-      if (!shell || !frame || !target) {
-        return;
-      }
-
-      const availableHeight = frame.clientHeight;
-      const availableWidth = Math.max(sidebarBaseWidth * SIDEBAR_MIN_SCALE, shell.clientWidth * 0.42);
-      const naturalHeight = Math.max(1, target.scrollHeight);
-      const naturalWidth = Math.max(1, target.scrollWidth);
-
-      const nextScale = Math.max(
-        SIDEBAR_MIN_SCALE,
-        Math.min(1, availableHeight / naturalHeight, availableWidth / naturalWidth),
-      );
-
-      setSidebarScale((previous) => (Math.abs(previous - nextScale) > 0.005 ? nextScale : previous));
-    };
-
-    const observer = new ResizeObserver(recalculateScale);
-    if (shellRef.current) {
-      observer.observe(shellRef.current);
-    }
-    if (sidebarFrameRef.current) {
-      observer.observe(sidebarFrameRef.current);
-    }
-    if (sidebarScaleTargetRef.current) {
-      observer.observe(sidebarScaleTargetRef.current);
-    }
-
-    const rafId = window.requestAnimationFrame(recalculateScale);
-    window.addEventListener("resize", recalculateScale);
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener("resize", recalculateScale);
-      observer.disconnect();
-    };
-  }, [sidebarBaseWidth]);
 
   useEffect(() => {
     const preventGesture = (event: Event) => {
@@ -373,12 +331,12 @@ function EditorShell() {
       <div
         ref={sidebarFrameRef}
         className="sidebar-scale-frame"
-        style={{ width: `${sidebarBaseWidth * sidebarScale}px` }}
+        style={{ width: `${sidebarBaseWidth}px` }}
       >
         <div
           ref={sidebarScaleTargetRef}
           className="sidebar-scale-target"
-          style={{ transform: `scale(${sidebarScale})`, width: `${sidebarBaseWidth}px` }}
+          style={{ width: `${sidebarBaseWidth}px` }}
         >
           <LeftToolbar collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed((current) => !current)} />
         </div>
@@ -390,9 +348,12 @@ function EditorShell() {
             <h1>Home Layout</h1>
             {integration ? <LayoutSaveStatus session={integration} level={activeFloor?.name} /> :
               activeFloor && <span className="stage-header-level">{activeFloor.name}</span>}
+            <button aria-label="View all details" className="quick-summary" onClick={()=>setShowDetails(true)}>
+              <strong>{+summary.conditionedAreaFt2.toFixed(2)} ft²</strong><span>Avg ceiling {summary.averageCeilingHeightFt.toFixed(1)} ft</span>
+            </button>
           </div>
           <div className="header-actions">
-            <ModelSwitch />
+
             <button type="button" disabled={!canUndo} onClick={() => dispatch({ type: "UNDO" })}>
               Undo
             </button>

@@ -1,5 +1,9 @@
+import {DoorPicker,ExtraEdit} from '../tools/Panels'
+import {Drawing,Mark} from '../tools/Drawing'
+import {bilcoFits,isStair,vertices,worldVertices} from '../utils/paths'
+import {configure} from '../tools/settings'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactElement, WheelEvent as ReactWheelEvent } from "react";
+import type { PointerEvent as ReactPointerEvent, ReactElement, WheelEvent as ReactWheelEvent } from "react";
 import { RectangleModal } from "./RectangleModal";
 import { OVERFLOW_DUPLICATE_COVERAGE, dimensionsLabel, placeOutsideLabels, placeOverflowLabel, planRectangleLabels, textBox } from "../map-labels/rectangleLabels";
 import type { LabelBox, LabelObstacle, RectangleLabelInput } from "../map-labels/rectangleLabels";
@@ -27,24 +31,18 @@ import {
 import type { SlidingGlassDoorModalSubmit } from "./SlidingGlassDoorModal";
 import { UtilityLabelModal } from "./UtilityLabelModal";
 import type { UtilityLabelSubmit } from "./UtilityLabelModal";
-import { BumpOutModal } from "./BumpOutModal";
-import type { BumpOutModalSubmit } from "./BumpOutModal";
+
+
 import resizeIcon from "../../assets/svgs/resize-icon.svg";
 import moveIcon from "../../assets/svgs/move-icon.svg";
 import editIcon from "../../assets/svgs/edit-icon.svg";
-import lockIcon from "../../assets/svgs/lock-icon.svg";
 import floorplanIcon from "../../assets/svgs/floorplan-icon.svg";
 import compassIcon from "../../assets/svgs/compass-icon.svg";
-import doorToolIcon from "../../assets/building-icons/door.png";
-import doubleDoorToolIcon from "../../assets/building-icons/double-door.png";
-import slidingGlassToolIcon from "../../assets/building-icons/sliding-glass.png";
-import windowToolIcon from "../../assets/building-icons/window.png";
-import skylightToolIcon from "../../assets/building-icons/skylight.png";
 import { useEditor } from "../state/EditorContext";
 import { useLayoutActivity } from "../layout/useLayoutActivity";
 import { createEntityFromTool, createWallPoint, createWallSegment } from "../state/editorReducer";
 import { getToolDefinition } from "../tools/toolDefinitions";
-import { getUtilityIconByEntityType, isUtilityEntityType, isUtilityToolId } from "../assets/utilityIcons";
+import { getUtilityIconByEntityType, isUtilityEntityType } from "../assets/utilityIcons";
 import { inferFloorPresetFromName, isAtticPreset, isBasementPreset, sortFloorsByPresetOrder } from "../constants/floors";
 import {
   CAPE_COD_MIN_SPAN_FT,
@@ -345,6 +343,7 @@ function bumpOutPolygonPoints(
 }
 
 function getBumpOutRenderPoints(entity: MapEntity): Point[] {
+  if (entity.metadata.shapeType === "polygon") return vertices(entity);
   const flats = getBumpOutFlats(entity);
   const hostEdge = (entity.metadata.hostEdge as RectEdge | undefined) ?? "top";
   const cornerInset = Number(entity.metadata.bumpOutCornerInset);
@@ -643,6 +642,10 @@ function doesBumpOutIntersectAny(
   return false;
 }
 
+function hasCustomOutline(e: MapEntity) {
+  return isBumpOutRectangle(e) || e.metadata.shapeType === "polygon";
+}
+
 function getHostBumpOutSegment(
   entity: MapEntity,
   rectangles: MapEntity[],
@@ -653,7 +656,7 @@ function getHostBumpOutSegment(
     return null;
   }
 
-  const host = rectangles.find((item) => item.id === hostRectId && isBumpOutRectangle(item));
+  const host = rectangles.find((item) => item.id === hostRectId && hasCustomOutline(item));
   if (!host) {
     return null;
   }
@@ -717,7 +720,7 @@ function nearestWindowHostEdge(
   let best: EdgeSnap | null = null;
 
   for (const rectEntity of rectangles) {
-    if (!isBumpOutRectangle(rectEntity)) {
+    if (!hasCustomOutline(rectEntity)) {
       const rect = rectBoundsFromEntity(rectEntity);
       const x1 = rect.x;
       const y1 = rect.y;
@@ -768,7 +771,7 @@ function nearestWindowHostEdge(
 
     const worldPoints = getBumpOutWorldPoints(rectEntity);
     for (let index = 0; index < worldPoints.length; index += 1) {
-      if (index === 0) {
+      if (index === 0 && isBumpOutRectangle(rectEntity)) {
         continue;
       }
       const start = worldPoints[index];
@@ -903,101 +906,6 @@ function createBumpOutFromEdge(
 
 type DoorKind = "single" | "double" | "sliding";
 
-type DoorToolType = "single" | "double" | "sliding";
-
-function getDoorToolTypeFromMetadata(metadata: Record<string, string | number | boolean | null>): DoorToolType {
-  const value = String(metadata.doorDefaultType ?? "single").toLowerCase();
-  if (value === "double" || value === "sliding") {
-    return value;
-  }
-  return "single";
-}
-
-function isLockableTool(toolId: ToolId): boolean {
-  return toolId !== "select" && !isUtilityToolId(toolId);
-}
-
-function renderWorkspaceToolIcon(toolId: ToolId, doorType: DoorToolType): ReactElement {
-  if (toolId === "select") {
-    return (
-      <svg className="workspace-tool-lock-main-icon" viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="M4 2 L4 20 L8.6 15.9 L11.6 22 L14.6 20.5 L11.5 14.6 L18 14.3 Z"
-          fill="currentColor"
-          stroke="currentColor"
-          strokeWidth="0.9"
-          strokeLinejoin="round"
-        />
-      </svg>
-    );
-  }
-
-  if (toolId === "rectangle") {
-    return (
-      <svg className="workspace-tool-lock-main-icon" viewBox="0 0 24 24" aria-hidden="true">
-        <rect x="3.2" y="6" width="17.6" height="12" fill="rgba(0,0,0,0.08)" stroke="currentColor" strokeWidth="2.4" />
-      </svg>
-    );
-  }
-
-  if (toolId === "bumpout") {
-    return (
-      <svg className="workspace-tool-lock-main-icon" viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="M3 20 L21 20 L21 14 L19 10 L16 8 L8 8 L5 10 L3 14 Z"
-          fill="rgba(0,0,0,0.08)"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinejoin="round"
-        />
-      </svg>
-    );
-  }
-
-  if (toolId === "door") {
-    const iconSource =
-      doorType === "double"
-        ? doubleDoorToolIcon
-        : doorType === "sliding"
-          ? slidingGlassToolIcon
-          : doorToolIcon;
-    return (
-      <span
-        className="tool-icon-image tool-icon-building tool-icon-door tool-icon-building-mask workspace-tool-lock-main-icon"
-        style={{ "--building-icon": `url(${iconSource})` } as CSSProperties}
-        aria-hidden="true"
-      />
-    );
-  }
-
-  if (toolId === "window") {
-    return (
-      <span
-        className="tool-icon-image tool-icon-building tool-icon-window tool-icon-building-mask workspace-tool-lock-main-icon"
-        style={{ "--building-icon": `url(${windowToolIcon})` } as CSSProperties}
-        aria-hidden="true"
-      />
-    );
-  }
-
-  if (toolId === "skylight") {
-    return (
-      <span
-        className="tool-icon-image tool-icon-building tool-icon-skylight tool-icon-building-mask workspace-tool-lock-main-icon"
-        style={{ "--building-icon": `url(${skylightToolIcon})` } as CSSProperties}
-        aria-hidden="true"
-      />
-    );
-  }
-
-  if (toolId === "text") {
-    return <span className="workspace-tool-lock-text-icon">T</span>;
-  }
-
-  const toolDef = getToolDefinition(toolId);
-  return <span className="workspace-tool-lock-fallback-icon">{toolDef?.icon ?? "*"}</span>;
-}
-
 function getDoorKind(entity: MapEntity): DoorKind {
   if (entity.type !== "door") {
     return "single";
@@ -1014,6 +922,7 @@ function isSlidingDoor(entity: MapEntity): boolean {
 }
 
 function getDoorVisualWidth(entity: MapEntity): number {
+  if(entity.metadata.doorKind==="bilco"||entity.metadata.doorKind==="knee")return entity.width;
   const kind = getDoorKind(entity);
   if (kind === "double") {
     return DOUBLE_DOOR_VISUAL_WIDTH;
@@ -1468,11 +1377,6 @@ interface SelectionEditSessionState {
   projectSnapshot: Project;
   historyPastLength: number;
   historyFutureSnapshot: Project[];
-}
-
-interface BumpOutModalState {
-  initialFlats: BumpOutFlats;
-  initialLongEdgeFt: number;
 }
 
 type ResizeHintZone =
@@ -3188,7 +3092,7 @@ function getBumpOutSegmentOutwardNormal(entity: MapEntity, rectangles: MapEntity
     return null;
   }
 
-  const host = rectangles.find((item) => item.id === hostRectId && isBumpOutRectangle(item));
+  const host = rectangles.find((item) => item.id === hostRectId && hasCustomOutline(item));
   if (!host) {
     return null;
   }
@@ -3747,6 +3651,7 @@ function updateBumpOutMetadataOnResize(
 function findRectangleContainingPoint(point: Point, rectangles: MapEntity[]): MapEntity | null {
   for (let index = rectangles.length - 1; index >= 0; index -= 1) {
     const rectangle = rectangles[index];
+    if (hasCustomOutline(rectangle) && !pointInPolygonInclusive(point, getBumpOutWorldPoints(rectangle))) continue;
     const bounds = rectBoundsFromEntity(rectangle);
     if (
       point.x >= bounds.x &&
@@ -3771,6 +3676,10 @@ function isSkylightInsideRectangle(skylight: MapEntity, rectangle: MapEntity): b
   const right = skylight.x + halfWidth;
   const top = skylight.y - halfHeight;
   const bottom = skylight.y + halfHeight;
+  if (hasCustomOutline(rectangle)) {
+    const outline = getBumpOutWorldPoints(rectangle);
+    return [left, right].every(x => [top, bottom].every(y => pointInPolygonInclusive({x,y},outline)));
+  }
 
   return (
     left >= bounds.x &&
@@ -4028,7 +3937,7 @@ function rectangleLabelInputs(
   const width = Math.max(entity.width, 0.4);
   const height = Math.max(entity.height, 0.4);
   const name = (entity.label ?? "").trim().toUpperCase();
-  const areaSquareFeet = isBumpOutRectangle(entity)
+  const areaSquareFeet = hasCustomOutline(entity)
     ? polygonAreaSquareFeet(getBumpOutRenderPoints(entity))
     : width * height;
   const ceilingType = String(entity.metadata.ceilingType ?? "standard");
@@ -4101,16 +4010,11 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       const nextIndex = currentIndex >= 0 ? (currentIndex + 1) % ORIENTATION_ORDER.length : 0;
       dispatch({ type: "SET_ORIENTATION", orientation: ORIENTATION_ORDER[nextIndex] });
     };
-  const { state, dispatch, integration } = useEditor();
+  const { state, dispatch, integration,toolSettings:d } = useEditor();
   const floor = getFloor(state);
   const activeFloorPreset = floor.floorPreset ?? inferFloorPresetFromName(floor.name);
   const isActiveFloorAttic = isAtticPreset(activeFloorPreset);
   const isActiveFloorFirst = activeFloorPreset === "FIRST_FLOOR";
-  const lockedToolId = typeof state.project.metadata.lockedToolId === "string" ? (state.project.metadata.lockedToolId as ToolId) : null;
-  const toolLockEnabled = Boolean(state.project.metadata.toolLockEnabled) && lockedToolId !== null;
-  const activeToolIsLockable = isLockableTool(state.activeTool);
-  const activeToolIsLocked = toolLockEnabled && lockedToolId === state.activeTool;
-  const defaultDoorToolType = getDoorToolTypeFromMetadata(state.project.metadata);
   const bumpOutFlatsFromMetadata = Number(state.project.metadata.bumpOutFlats ?? 3);
   const defaultBumpOutFlats: BumpOutFlats =
     bumpOutFlatsFromMetadata === 3 || bumpOutFlatsFromMetadata === 4 || bumpOutFlatsFromMetadata === 5 || bumpOutFlatsFromMetadata === 6
@@ -4121,6 +4025,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
   const defaultBumpOutLongEdgeFt = Math.max(3, Math.round(Number(state.project.metadata.bumpOutLongEdgeFt ?? 10)));
 
   const maybeAutoReturnToSelect = (toolId: ToolId) => {
+    if (["rectangle","bumpout","door","window","skylight","line","text"].includes(toolId)) return;
     const selectedLockedTool = typeof state.project.metadata.lockedToolId === "string" ? state.project.metadata.lockedToolId : null;
     const lockIsEnabled = Boolean(state.project.metadata.toolLockEnabled);
     const keepTool = lockIsEnabled && selectedLockedTool === toolId;
@@ -4131,7 +4036,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const initializedViewRef = useRef(false);
-  const previousActiveToolRef = useRef<ToolId>(state.activeTool);
+
   const [hoverWorld, setHoverWorld] = useState<Point | null>(null);
   const [draftEntity, setDraftEntity] = useState<MapEntity | null>(null);
   const [rectangleModalState, setRectangleModalState] = useState<RectangleModalState | null>(null);
@@ -4140,12 +4045,8 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
   const [slidingDoorModalState, setSlidingDoorModalState] = useState<SlidingDoorModalState | null>(null);
   const [windowModalState, setWindowModalState] = useState<WindowModalState | null>(null);
   const [utilityLabelModalState, setUtilityLabelModalState] = useState<UtilityLabelModalState | null>(null);
-  const [bumpOutModalState, setBumpOutModalState] = useState<BumpOutModalState | null>(null);
+
   const [collapsedSelectionPanelEntityId, setCollapsedSelectionPanelEntityId] = useState<string | null>(null);
-  const [bumpOutConfig, setBumpOutConfig] = useState<{ flats: BumpOutFlats; longEdgeFt: number }>({
-    flats: defaultBumpOutFlats,
-    longEdgeFt: defaultBumpOutLongEdgeFt,
-  });
   const [cameraPanelCollapsed, setCameraPanelCollapsed] = useState(false);
   const [showSupportingFloorplan, setShowSupportingFloorplan] = useState(false);
   const [resizeHint, setResizeHint] = useState<ResizeHintState | null>(null);
@@ -4281,7 +4182,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     [floor.entities],
   );
   const bumpOutHostRectangles = useMemo(
-    () => rectangleEntities.filter((entity) => !isBumpOutRectangle(entity)),
+    () => rectangleEntities.filter((entity) => !hasCustomOutline(entity)),
     [rectangleEntities],
   );
   const selectedRectangleEntity = useMemo(() => {
@@ -4290,7 +4191,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       return null;
     }
     const candidate = floor.entities.find((entity) => entity.id === selection.id);
-    if (!candidate || candidate.type !== "rectangle") {
+    if (!candidate || candidate.type !== "rectangle" || candidate.metadata.shapeType==="polygon") {
       return null;
     }
     return candidate;
@@ -4301,13 +4202,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     }
     return selectedRectangleEntity;
   }, [selectedRectangleEntity]);
-
-  useEffect(() => {
-    setBumpOutConfig({
-      flats: defaultBumpOutFlats,
-      longEdgeFt: defaultBumpOutLongEdgeFt,
-    });
-  }, [defaultBumpOutFlats, defaultBumpOutLongEdgeFt]);
 
   const selectedOpeningEdge = useMemo(() => {
     const selection = state.selection;
@@ -4370,8 +4264,8 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         continue;
       }
 
-      if (isBumpOutRectangle(entity)) {
-        const points = getBumpOutWorldPoints(entity);
+      if (hasCustomOutline(entity)) {
+        const points = entity.metadata.shapeType==="polygon"?worldVertices(entity):getBumpOutWorldPoints(entity);
         if (points.length < 3) {
           continue;
         }
@@ -4710,16 +4604,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     }
   }, [state.activeTool]);
 
-  useEffect(() => {
-    const previous = previousActiveToolRef.current;
-    if (state.activeTool === "bumpout" && previous !== "bumpout") {
-      setBumpOutModalState({
-        initialFlats: bumpOutConfig.flats,
-        initialLongEdgeFt: bumpOutConfig.longEdgeFt,
-      });
-    }
-    previousActiveToolRef.current = state.activeTool;
-  }, [bumpOutConfig.flats, bumpOutConfig.longEdgeFt, state.activeTool]);
+
 
   const getEventWorld = (event: { clientX: number; clientY: number }): Point => {
     const rect = svgRef.current?.getBoundingClientRect();
@@ -4770,7 +4655,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
   };
 
   const getDefaultDoorKind = (): DoorKind => {
-    const value = String(state.project.metadata.doorDefaultType ?? "single").toLowerCase();
+    const value = String(d.metadata.doorKind ?? "single").toLowerCase();
     if (value === "double" || value === "sliding") {
       return value;
     }
@@ -4778,37 +4663,11 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
   };
 
   const openCreateRectangleModal = (anchor: Point) => {
-    const getNewRectangleDefaultsForActiveFloor = (): RectangleModalInitialValues => {
-      if (activeFloorPreset === "ATTIC") {
-        return {
-          ...DEFAULT_RECTANGLE_MODAL_VALUES,
-          label: "FLAT",
-          color: "RED",
-          unconditioned: false,
-          ceilingType: "standard",
-          standardHeightFt: 8,
-          lowHeightFt: 8,
-          highHeightFt: 12,
-        };
-      }
-
-      if (activeFloorPreset === "BASEMENT_CRAWLSPACE") {
-        return {
-          ...DEFAULT_RECTANGLE_MODAL_VALUES,
-          label: "BASEMENT",
-          color: floor.unconditioned ? "RED" : "BLUE",
-          unconditioned: false,
-          ceilingType: "standard",
-          standardHeightFt: 8,
-          lowHeightFt: 8,
-          highHeightFt: 12,
-        };
-      }
-
-      return DEFAULT_RECTANGLE_MODAL_VALUES;
+    const initialValues: RectangleModalInitialValues = {
+      ...DEFAULT_RECTANGLE_MODAL_VALUES,
+      ...d.metadata,
+      label: d.label,
     };
-
-    const initialValues: RectangleModalInitialValues = getNewRectangleDefaultsForActiveFloor();
 
     setRectangleModalState({
       mode: "create",
@@ -4837,7 +4696,10 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     setTextModalState({
       mode: "create",
       anchor: { x: Math.round(anchor.x), y: Math.round(anchor.y) },
-      initialValues: DEFAULT_TEXT_MODAL_VALUES,
+      initialValues: {
+        text: d.label, color: String(d.metadata.color ?? "WHITE"),
+        size: d.metadata.textSize === "large" || d.metadata.textSize === "small" ? d.metadata.textSize : "medium",
+      },
     });
   };
 
@@ -4901,6 +4763,19 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       initialGlassCoverage: doorGlassCoverage(entity) ?? "",
     });
   };
+
+  const doorPicker = (id?:string) => {
+    const door=floor.entities.find(e=>e.id===id)
+    if(!door)return null
+    return <DoorPicker entity={door} apply={next=>{
+      const position=resolveOpeningPositionWithoutOverlap(next,next,floor.entities,rectangleEntities,next.id,conditionedConnectedEdgeRanges.carveById)
+      if(!position)return
+      const entity={...next,x:position.x,y:position.y}
+      if(!bilcoFits(entity,floor.entities))return
+      dispatch({type:"UPSERT_ENTITY",entity})
+      setDoorModalState(null);setSlidingDoorModalState(null);openDoorModal(entity)
+    }}/>
+  }
 
   const openUtilityLabelModal = (entity: MapEntity) => {
     if (!isUtilityEntityType(entity.type)) {
@@ -5056,8 +4931,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
 
   const hasCreateStyleModalOpen =
     rectangleModalState?.mode === "create" ||
-    textModalState?.mode === "create" ||
-    bumpOutModalState !== null;
+    textModalState?.mode === "create";
 
   useLayoutActivity(integration, "workspace", () =>
     interactionRef.current.type !== "none" ||
@@ -5097,7 +4971,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     openEntityEditModal(selectedEditableEntity);
   }, [
     activeSelectionPanelEntityId,
-    bumpOutModalState,
     collapsedSelectionPanelEntityId,
     dispatch,
     floor.id,
@@ -5212,7 +5085,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     const snap =
       type === "window"
         ? nearestWindowHostEdge(world, rectangleEntities, conditionedConnectedEdgeRanges.carveById)
-        : nearestRectangleEdge(world, rectangleEntities);
+        : nearestWindowHostEdge(world, rectangleEntities);
     if (!snap || snap.distance > maxSnapDistance) {
       return null;
     }
@@ -5244,18 +5117,20 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       entity.metadata.windowFrame = properties.frame;
     }
 
-    const isBumpOutHost = rectangleEntities.some((item) => item.id === snap.rectId && isBumpOutRectangle(item));
+    Object.assign(entity,configure(entity,d))
+    if(entity.metadata.doorKind==="bilco" && (isSnapOnConnectedEdge(snap,conditionedConnectedEdgeRanges.carveById)||rectangleEntities.find(r=>r.id===snap.rectId)?.metadata.shapeType))return null
+    const isBumpOutHost = rectangleEntities.some((item) => item.id === snap.rectId && hasCustomOutline(item));
     entity.rotation =
-      type === "window" && isBumpOutHost && typeof snap.segmentAngleDeg === "number"
+      isBumpOutHost && typeof snap.segmentAngleDeg === "number"
         ? snap.segmentAngleDeg
         : edgeRotation(snap.edge);
     entity.metadata.hostRectId = snap.rectId;
     entity.metadata.edge = snap.edge;
-    if (type === "window" && isBumpOutHost && typeof snap.segmentIndex === "number") {
+    if (isBumpOutHost && typeof snap.segmentIndex === "number") {
       entity.metadata.bumpOutSegmentIndex = snap.segmentIndex;
     }
     entity.metadata.flipped = false;
-    entity.metadata.mirrored = false;
+    entity.metadata.mirrored = Boolean(d.metadata.mirrored);
 
     const doorKind = entity.type === "door" ? getDoorKind(entity) : null;
     const lockedPosition =
@@ -5277,6 +5152,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
 
     entity.x = resolvedPosition.x;
     entity.y = resolvedPosition.y;
+    if(!bilcoFits(entity,floor.entities))return null;
 
     return entity;
   };
@@ -5425,46 +5301,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         ? { x: Math.round(nearestEdge.x), y: Math.round(nearestEdge.y) }
         : snapRectangleStartToNearbyEdge(baseStart, drawStartRectangles);
       const nextEntity = createEntityFromTool("rectangle", snappedStart.x, snappedStart.y);
-      const rectangleDefaults =
-        activeFloorPreset === "ATTIC"
-          ? {
-              label: "FLAT",
-              color: "RED",
-              unconditioned: false,
-              ceilingType: "standard" as const,
-              standardHeightFt: 8,
-              lowHeightFt: 8,
-              highHeightFt: 12,
-            }
-          : activeFloorPreset === "BASEMENT_CRAWLSPACE"
-            ? {
-                label: "BASEMENT",
-                color: floor.unconditioned ? "RED" : "BLUE",
-                unconditioned: false,
-                ceilingType: "standard" as const,
-                standardHeightFt: 8,
-                lowHeightFt: 8,
-                highHeightFt: 12,
-              }
-            : {
-                label: "",
-                color: "BLUE",
-                unconditioned: false,
-                ceilingType: "standard" as const,
-                standardHeightFt: 8,
-                lowHeightFt: 8,
-                highHeightFt: 12,
-              };
-      nextEntity.label = rectangleDefaults.label;
-      nextEntity.metadata = {
-        ...nextEntity.metadata,
-        color: rectangleDefaults.color,
-        unconditioned: rectangleDefaults.unconditioned,
-        ceilingType: rectangleDefaults.ceilingType,
-        standardHeightFt: rectangleDefaults.standardHeightFt,
-        lowHeightFt: rectangleDefaults.lowHeightFt,
-        highHeightFt: rectangleDefaults.highHeightFt,
-      };
+      Object.assign(nextEntity,configure(nextEntity,d));
       nextEntity.width = 1;
       nextEntity.height = 1;
 
@@ -5508,13 +5345,14 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       const placed = createBumpOutFromEdge(
         snap,
         rectBoundsFromEntity(hostRect),
-        bumpOutConfig.flats,
-        bumpOutConfig.longEdgeFt,
+        (Number(d.metadata.flats)||defaultBumpOutFlats) as BumpOutFlats,
+        Number(d.metadata.span)||defaultBumpOutLongEdgeFt,
       );
+
       if (doesBumpOutIntersectAny(placed, rectangleEntities)) {
         return;
       }
-      dispatch({ type: "UPSERT_ENTITY", entity: placed });
+      dispatch({ type: "UPSERT_ENTITY", entity: configure(placed,d) });
       dispatch({ type: "SET_SELECTION", selection: { kind: "none" } });
       maybeAutoReturnToSelect("bumpout");
       return;
@@ -5591,7 +5429,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       if (!hostRectangle) {
         return;
       }
-      const nextEntity = createEntityFromTool("skylight", Math.round(world.x), Math.round(world.y));
+      const nextEntity = configure(createEntityFromTool("skylight", Math.round(world.x), Math.round(world.y)),d);
       nextEntity.metadata = {
         ...nextEntity.metadata,
         hostRectId: hostRectangle.id,
@@ -5697,8 +5535,8 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                 return createBumpOutFromEdge(
                   snap,
                   rectBoundsFromEntity(hostRect),
-                  bumpOutConfig.flats,
-                  bumpOutConfig.longEdgeFt,
+                  (Number(d.metadata.flats)||defaultBumpOutFlats) as BumpOutFlats,
+                  Number(d.metadata.span)||defaultBumpOutLongEdgeFt,
                 );
               })();
 
@@ -6880,10 +6718,10 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       const placed = createBumpOutFromEdge(
         snap,
         rectBoundsFromEntity(hostRect),
-        bumpOutConfig.flats,
-        bumpOutConfig.longEdgeFt,
+        (Number(d.metadata.flats)||defaultBumpOutFlats) as BumpOutFlats,
+        Number(d.metadata.span)||defaultBumpOutLongEdgeFt,
       );
-      dispatch({ type: "UPSERT_ENTITY", entity: placed });
+      dispatch({ type: "UPSERT_ENTITY", entity: configure(placed,d) });
       dispatch({ type: "SET_SELECTION", selection: { kind: "none" } });
       maybeAutoReturnToSelect("bumpout");
       return;
@@ -6925,6 +6763,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       if (nearestEdge && nearestEdge.distance <= RECT_DRAW_START_EDGE_SNAP_THRESHOLD) {
         const snappedStart = { x: Math.round(nearestEdge.x), y: Math.round(nearestEdge.y) };
         const nextEntity = createEntityFromTool("rectangle", snappedStart.x, snappedStart.y);
+        Object.assign(nextEntity, configure(nextEntity, d));
         nextEntity.width = 1;
         nextEntity.height = 1;
 
@@ -6962,6 +6801,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
           const baseStart = snapPointToGrid(world);
           const snappedStart = snapRectangleStartToNearbyEdge(baseStart, rectangleEntities);
           const nextEntity = createEntityFromTool("rectangle", snappedStart.x, snappedStart.y);
+          Object.assign(nextEntity, configure(nextEntity, d));
           nextEntity.width = 1;
           nextEntity.height = 1;
 
@@ -7076,7 +6916,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         return;
       }
 
-      const nextEntity = createEntityFromTool("skylight", Math.round(world.x), Math.round(world.y));
+      const nextEntity = configure(createEntityFromTool("skylight", Math.round(world.x), Math.round(world.y)),d);
       nextEntity.metadata = {
         ...nextEntity.metadata,
         hostRectId: hostRectangle.id,
@@ -7594,7 +7434,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     if (!duplicateConditionedBaseline || Boolean(entity.metadata.unconditioned)) {
       return [];
     }
-    const cells = isBumpOutRectangle(entity)
+    const cells = hasCustomOutline(entity)
       ? getBumpOutCellsByBaselineMode(entity, duplicateConditionedBaseline.baseline, duplicateConditionedBaseline.mode)
       : (duplicateConditionedBaseline.mode === "outside-baseline"
           ? getCellsOutsideDuplicateConditionedBaseline
@@ -7611,10 +7451,10 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     if (entity.type === "rectangle") {
       const inputs = rectangleLabelInputs(entity, sharedCeilingOverlayPlacement);
       const plan = planRectangleLabels(inputs.input);
-      const worldPoints = isBumpOutRectangle(entity)
+      const worldPoints = hasCustomOutline(entity)
         ? getBumpOutRenderPoints(entity).map((point) => ({ x: entity.x + point.x, y: entity.y + point.y }))
         : [];
-      const ownerAreaFt2 = isBumpOutRectangle(entity)
+      const ownerAreaFt2 = hasCustomOutline(entity)
         ? polygonAreaSquareFeet(getBumpOutRenderPoints(entity))
         : Math.max(entity.width, 0.4) * Math.max(entity.height, 0.4);
       return (
@@ -7666,7 +7506,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
             </>
           )}
           {labeledOverflowRegionsFor(entity).map(({ region, label }, regionIndex) => {
-            const regionAreaFt2 = isBumpOutRectangle(entity)
+            const regionAreaFt2 = hasCustomOutline(entity)
               ? Math.max(1, Math.round(overflowRegionGeometricAreaSquareFeet(worldPoints, region)))
               : region.cells.length;
             const labelFontSize = clampValue(
@@ -7868,7 +7708,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     }
 
     if (entity.type === "rectangle") {
-      if (isBumpOutRectangle(entity)) {
+      if (hasCustomOutline(entity)) {
         return (
           <path
             d={`${bumpOutPath(getBumpOutRenderPoints(entity))} Z`}
@@ -8353,22 +8193,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
 
   return (
     <div className="workspace-wrap">
-      {activeToolIsLockable && (
-        <button
-          type="button"
-          className={`workspace-edit-btn workspace-tool-lock-btn ${activeToolIsLocked ? "is-locked" : ""}`}
-          aria-label={`${activeToolIsLocked ? "Unlock" : "Lock"} ${state.activeTool} tool`}
-          title={activeToolIsLocked ? "Unlock tool" : "Lock tool"}
-          onPointerDown={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            dispatch({ type: "SET_TOOL_LOCK", enabled: !activeToolIsLocked, toolId: state.activeTool });
-          }}
-        >
-          {renderWorkspaceToolIcon(state.activeTool, defaultDoorToolType)}
-          {activeToolIsLocked && <img src={lockIcon} alt="" className="workspace-tool-lock-overlay" />}
-        </button>
-      )}
       <svg
         ref={svgRef}
         className={`workspace ${showCustomCursorOverlay ? "workspace-custom-cursor-active" : ""}`}
@@ -8515,7 +8339,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
               })}
 
               {supportingFloorNonTextEntities.map((entity) => {
-                if (entity.type === "rectangle" && isBumpOutRectangle(entity)) {
+                if (entity.type === "rectangle" && (hasCustomOutline(entity))) {
                   const points = getBumpOutRenderPoints(entity);
                   const path = bumpOutPath(points);
                   return (
@@ -8549,6 +8373,13 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                   );
                 }
 
+                if (entity.metadata.shapeType === "path" || isStair(entity.type) ||
+                    entity.metadata.doorKind === "bilco" || entity.metadata.doorKind === "knee") {
+                  return <g key={`ghost-${entity.id}`} opacity={.42}
+                      transform={`translate(${entity.x} ${entity.y}) rotate(${entity.rotation})`}>
+                    <Mark e={entity} selected={false}/>
+                  </g>
+                }
                 if (entity.type === "line") {
                   return (
                     <g key={`ghost-entity-${entity.id}`} transform={`translate(${entity.x} ${entity.y}) rotate(${entity.rotation})`}>
@@ -8817,7 +8648,9 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                   }
                 }}
               >
-                {entity.type === "line" ? (
+                {entity.metadata.shapeType==="polygon" ? <polygon points={vertices(entity).map(p=>p.x+','+p.y).join(" ")} fill={getRectangleFillColor(String(entity.metadata.color||"BLUE"))} stroke={selected?"#ffdc86":"#ffffff"} strokeWidth=".2"/> :
+                isStair(entity.type)||entity.type==="pencil"||entity.metadata.shapeType==="path"||entity.metadata.doorKind==="bilco"||entity.metadata.doorKind==="knee"? <Mark e={entity} selected={selected}/> :
+                entity.type === "line" ? (
                   <line
                     x1={0}
                     y1={0}
@@ -10220,7 +10053,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                 }
 
                 if (entity.type === "rectangle") {
-                  if (isBumpOutRectangle(entity)) {
+                  if (hasCustomOutline(entity)) {
                     return (
                       <path
                         d={`${bumpOutPath(getBumpOutRenderPoints(entity))} Z`}
@@ -10344,6 +10177,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
           </g>
         )}
 
+        {(state.activeTool==="line"||state.activeTool==="pencil"||isStair(state.activeTool))&&<Drawing key={floor.id+state.activeTool} world={event=>screenToWorld(getTouchScreenPoint(event), state.camera)}/>}
       </svg>
 
       {showCollapsedEditIcon && selectedEditableEntity && (
@@ -10555,6 +10389,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         </div>
       )}
 
+      <ExtraEdit/>
       <RectangleModal
         isOpen={
           rectangleModalState !== null &&
@@ -10562,6 +10397,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         }
         variant={rectangleModalState?.mode === "edit" ? "docked" : "modal"}
         onCollapse={rectangleModalState?.mode === "edit" ? collapseSelectionPanel : undefined}
+        shape={floor.entities.find(e=>e.id===rectangleModalState?.entityId&&e.metadata.shapeType==="polygon")}
         bumpOutHostEdge={activeBumpOutHostEdge}
         isAtticFloor={isActiveFloorAttic}
         floorPreset={activeFloorPreset}
@@ -10607,7 +10443,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
 
           const isBumpOut = isBumpOutRectangle(existing);
           const sourceRect = rectBoundsFromEntity(existing);
-          const nextBaseRect = isBumpOut
+          const nextBaseRect = existing.metadata.shapeType === "polygon" ? sourceRect : isBumpOut
             ? resolveBumpOutRectFromModal(
                 existing,
                 Math.max(1, Math.round(payload.widthFt)),
@@ -10737,20 +10573,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         }}
       />
 
-      <BumpOutModal
-        isOpen={bumpOutModalState !== null}
-        initialFlats={bumpOutModalState?.initialFlats ?? bumpOutConfig.flats}
-        initialLongEdgeFt={bumpOutModalState?.initialLongEdgeFt ?? bumpOutConfig.longEdgeFt}
-        onCancel={() => {
-          setBumpOutModalState(null);
-          maybeAutoReturnToSelect("bumpout");
-        }}
-        onSubmit={(payload: BumpOutModalSubmit) => {
-          setBumpOutConfig({ flats: payload.flats, longEdgeFt: Math.max(3, Math.round(payload.longEdgeFt)) });
-          setBumpOutModalState(null);
-        }}
-      />
-
       <TextModal
         isOpen={
           textModalState !== null &&
@@ -10822,7 +10644,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         }}
       />
 
-      <DoorModal
+      <DoorModal picker={doorPicker(doorModalState?.entityId)}
         isOpen={doorModalState !== null && !hideSelectionEditModalDuringInteraction}
         variant="docked"
         onCollapse={collapseSelectionPanel}
@@ -10888,7 +10710,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         }}
       />
 
-      <SlidingGlassDoorModal
+      <SlidingGlassDoorModal picker={doorPicker(slidingDoorModalState?.entityId)}
         isOpen={slidingDoorModalState !== null && !hideSelectionEditModalDuringInteraction}
         variant="docked"
         onCollapse={collapseSelectionPanel}

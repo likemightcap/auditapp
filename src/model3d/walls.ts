@@ -171,7 +171,7 @@ export function walls(state: BuildState, cells: Cell[]) {
       const name =
         (wdw
           ? 'Window'
-          : e.metadata.doorKind === 'double'
+          : e.metadata.doorKind === 'bilco' ? 'Bilco door' : e.metadata.doorKind === 'knee' ? 'Knee wall hatch' : e.metadata.doorKind === 'double'
             ? 'Double door'
             : e.metadata.doorKind === 'sliding'
               ? 'Sliding door'
@@ -197,6 +197,12 @@ export function walls(state: BuildState, cells: Cell[]) {
       if (j > c.height(e.x, e.y) + 0.005)
         state.warnings.add('An opening is taller than its wall. Verify the opening and ceiling heights.')
       house.group(layer, name)
+      if (e.metadata.doorKind === 'bilco') {
+        const grade = Math.max(0, base)
+        box('Fascia', l, grade, r, grade + .48, 0, 4)
+        box('Frame', l, grade+.48, center-.04, grade+.56, 0, 4)
+        box('Frame', center+.04, grade+.48, r, grade+.56, 0, 4)
+      }
       box('Fascia', l - 0.14, sill, l, j + 0.12, -0.11, 0.13)
       box('Fascia', r, sill, r + 0.14, j + 0.12, -0.11, 0.13)
       box('Fascia', l - 0.18, j, r + 0.18, j + 0.14, -0.08, 0.16)
@@ -253,7 +259,7 @@ export function walls(state: BuildState, cells: Cell[]) {
     }
     // A short paved walk is context only. Stop before any other footprint.
     if (c.order === 0 && dx < -0.999 && !garage) {
-      const door = openings.find((e) => e.type === 'door' && used.has(e))
+      const door = openings.find((e) => e.type === 'door' && !['bilco','knee'].includes(String(e.metadata.doorKind)) && used.has(e))
       if (door) {
         const x = door.x,
           y = door.y,

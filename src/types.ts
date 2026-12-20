@@ -13,6 +13,7 @@ export type ToolId =
   | "text"
   | "rectangle"
   | "bumpout"
+  | "pencil" | "stairs" | "atticStairs" | "atticHatch"
   | "line"
   | "door"
   | "window"

@@ -1,3 +1,5 @@
+import { worldVertices } from './paths.ts'
+import { area, minus, merge, polygon, rect as box, type Shape } from '../model3d/geometry.ts'
 import { isOpenSpace } from "./rectanglePresets.ts";
 import type { FloorData, FloorPreset, MapEntity, Orientation, Project, WallPoint } from "../types";
 import { inferFloorPresetFromName, isAtticPreset, isBasementPreset, sortFloorsByPresetOrder } from "../constants/floors.ts";
@@ -199,7 +201,7 @@ const BUMPOUT_ANGLE_BIAS_MIN = -1.2;
 const BUMPOUT_ANGLE_BIAS_MAX = 1.2;
 
 function isBumpOutRectangle(entity: MapEntity): boolean {
-  return entity.type === "rectangle" && entity.metadata.shapeType === "bumpout";
+  return entity.type === "rectangle" && ["polygon","bumpout"].includes(String(entity.metadata.shapeType));
 }
 
 function getBumpOutFlats(entity: MapEntity): BumpOutFlats {
@@ -345,6 +347,7 @@ function bumpOutPolygonPoints(
 }
 
 export function bumpOutWorldPolygon(entity: MapEntity): Array<{ x: number; y: number }> {
+  if (entity.metadata.shapeType === "polygon") return worldVertices(entity);
   const hostEdge = (entity.metadata.hostEdge as RectEdge | undefined) ?? "top";
   const flats = getBumpOutFlats(entity);
   const width = Math.max(1, entity.width);
@@ -846,6 +849,30 @@ function ceilingAverageHeight(entity: MapEntity): number {
   return (Math.max(1, lowHeightFt) + Math.max(1, highHeightFt)) / 2;
 }
 
+// Newer rooms own overlaps. Open Space removes area from all rooms below it.
+export function polygonFloorMetrics(rectangles: MapEntity[]) {
+  const outline = (e: MapEntity): Shape => isBumpOutRectangle(e)
+    ? polygon(bumpOutWorldPolygon(e).map(p => [p.x, p.y]))
+    : box(e.x, e.y, e.x + e.width, e.y + e.height);
+  let covered = merge(...rectangles.filter(isOpenSpace).map(outline));
+  let roof = covered, surface = 0, ceiling = 0, volume = 0;
+  const areas = new Map<string, number>();
+  for (const e of [...rectangles].reverse()) {
+    if (e.metadata.unconditioned || isOpenSpace(e)) continue;
+    const shape = outline(e);
+    const footprint = area(minus(shape, covered));
+    areas.set(e.id, footprint);
+    surface += footprint;
+    covered = merge(covered, shape);
+    if (e.metadata.ceilingType === "none") continue;
+    const size = area(minus(shape, roof));
+    ceiling += size;
+    volume += size * ceilingAverageHeight(e);
+    roof = merge(roof, shape);
+  }
+  return { areas, surface, ceiling, volume };
+}
+
 function computeFloorMetrics(floor: FloorData, previewEntity: MapEntity | null = null): FloorMetrics {
   const rectangles = floor.entities
     .filter((entity) => entity.type === "rectangle")
@@ -904,6 +931,14 @@ function computeFloorMetrics(floor: FloorData, previewEntity: MapEntity | null =
     ceilingVolumeFt3 += height;
   }
 
+  // Diagonals can cross part of a one-foot cell. Use the same ownership as HVAC.
+  let surface = coveredCells.size, ceiling = cellCeilingHeights.size;
+  if (rectangles.some(e => e.metadata.shapeType === "polygon")) {
+    const metrics = polygonFloorMetrics(rectangles);
+    surface = metrics.surface;
+    ceiling = metrics.ceiling;
+    ceilingVolumeFt3 = metrics.volume;
+  }
   const wallLengthFt = floor.wallSegments.reduce((sum, segment) => {
     const start = floor.wallPoints.find((point) => point.id === segment.startPointId);
     const end = floor.wallPoints.find((point) => point.id === segment.endPointId);
@@ -915,8 +950,8 @@ function computeFloorMetrics(floor: FloorData, previewEntity: MapEntity | null =
 
   return {
     wallLoopAreaFt2: inferSingleLoopArea(floor),
-    rectangleAreaFt2: coveredCells.size,
-    rectangleCeilingAreaFt2: cellCeilingHeights.size,
+    rectangleAreaFt2: surface,
+    rectangleCeilingAreaFt2: ceiling,
     rectangleVolumeFt3: ceilingVolumeFt3,
     rectangleWeightedHeightSum: ceilingVolumeFt3,
     wallLengthFt,
@@ -1042,7 +1077,7 @@ export function calculateProjectDetailsReport(project: Project): ProjectDetailsR
       if (!generatedName) {
         if (isBumpOut) {
           unnamedBumpOutCount += 1;
-          generatedName = `Bump Out ${unnamedBumpOutCount}`;
+          generatedName = entity.metadata.shapeType==="polygon" ? "Custom shape "+unnamedBumpOutCount : `Bump Out ${unnamedBumpOutCount}`;
         } else {
           unnamedRectangleCount += 1;
           generatedName = `Rectangle ${unnamedRectangleCount}`;

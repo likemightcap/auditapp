@@ -1,10 +1,11 @@
+import { vertices, usable } from '../utils/paths.ts'
 import * as s from '../domain/audit/schema.ts'
 import type { Project } from '../types'
 import { capeCodAverageHeight, getCapeCodGeometry, isCapeCodCeiling } from '../utils/capeCodCeiling.ts'
 
 const orientations = s.choice(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'])
 const presets = s.choice(['BASEMENT_CRAWLSPACE', 'FIRST_FLOOR', 'SECOND_FLOOR', 'THIRD_FLOOR', 'ATTIC'])
-const entityTypes = s.choice(['text', 'rectangle', 'line', 'door', 'window', 'skylight', 'condenser', 'heater', 'dhw', 'gas', 'electric', 'other'])
+const entityTypes = s.choice(['text', 'rectangle', 'line', 'pencil', 'stairs', 'atticStairs', 'atticHatch', 'door', 'window', 'skylight', 'condenser', 'heater', 'dhw', 'gas', 'electric', 'other'])
 const ceilings = s.choice(['standard', 'cathedral', 'cathedral-horizontal', 'cape-cod', 'cape-cod-horizontal', 'sloped', 'sloped-horizontal', 'none'])
 
 function knownProperties(input: Record<string, unknown>, keys: readonly string[], label: string) {
@@ -59,6 +60,16 @@ export function parseLayoutProject(value: unknown): Project {
       }
       if (parsed.type === 'rectangle' && isCapeCodCeiling(parsed.metadata.ceilingType)) {
         capeCodAverageHeight(getCapeCodGeometry(parsed), Number(data.lowHeightFt ?? 8), Number(data.highHeightFt ?? 12))
+      }
+      if (data.shapeType === 'polygon' || data.shapeType === 'path' || parsed.type === 'pencil') {
+        const closed = data.shapeType === 'polygon'
+        if (closed ? parsed.type !== 'rectangle' : parsed.type !== 'line' && parsed.type !== 'pencil')
+          throw new s.AuditDataError('metadata.shapeType', 'Unexpected drawing type')
+        if (parsed.type !== 'pencil' && (!Number.isInteger(parsed.x) || !Number.isInteger(parsed.y)))
+          throw new s.AuditDataError('metadata.vertices', 'Drawing must use grid points')
+        const points = vertices(parsed)
+        if (parsed.type === 'pencil' ? points.length < 2 : !usable(points, data.shapeType === 'polygon'))
+          throw new s.AuditDataError('metadata.vertices', 'Invalid drawing path')
       }
       return parsed
     })

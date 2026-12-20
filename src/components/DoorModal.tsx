@@ -11,6 +11,7 @@ export interface DoorModalSubmit {
 }
 
 interface DoorModalProps {
+  picker?:React.ReactNode;
   isOpen: boolean;
   variant?: "modal" | "docked";
   onCollapse?: () => void;
@@ -34,6 +35,7 @@ function clampToPositiveInt(value: number): number {
 }
 
 export function DoorModal({
+  picker,
   isOpen,
   variant = "modal",
   onCollapse,
@@ -139,6 +141,7 @@ export function DoorModal({
           </button>
         )}
         <h2>{title}</h2>
+        {picker}
 
         <div className="modal-row">
           <label>WIDTH:</label>

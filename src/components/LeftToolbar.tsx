@@ -1,7 +1,10 @@
+import {ModelSwitch} from '../model3d/ModelSwitch'
+import {Glyph,Options} from '../tools/Panels'
+import {isStair,stairNames} from '../utils/paths'
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { PDFDocument, PDFPage, PDFFont, PDFImage, StandardFonts, degrees, rgb } from "pdf-lib";
-import { calculateProjectDetailsReport, calculateProjectMetrics } from "../utils/calculations";
+import { calculateProjectDetailsReport } from "../utils/calculations";
 import { useEditor } from "../state/EditorContext";
 import { createEntityFromTool } from "../state/editorReducer";
 import { TOOL_DEFINITIONS } from "../tools/toolDefinitions";
@@ -15,9 +18,6 @@ import doubleDoorToolIcon from "../../assets/building-icons/double-door.png";
 import slidingGlassToolIcon from "../../assets/building-icons/sliding-glass.png";
 import windowToolIcon from "../../assets/building-icons/window.png";
 import skylightToolIcon from "../../assets/building-icons/skylight.png";
-import { WindowModal } from "./WindowModal";
-import type { WindowModalSubmit } from "./WindowModal";
-import { windowDefaults } from "../shared/openings";
 import { UtilityLabelModal } from "./UtilityLabelModal";
 import type { UtilityLabelInitialValues, UtilityLabelSubmit } from "./UtilityLabelModal";
 import { ExportPdfModal } from "./ExportPdfModal";
@@ -30,25 +30,6 @@ import { floorViewport, type ProjectFrame } from "../layout-export/projectFrame"
 
 type DoorToolType = "single" | "double" | "sliding";
 
-function getDoorToolTypeFromProjectMetadata(metadata: Record<string, string | number | boolean | null>): DoorToolType {
-  const value = String(metadata.doorDefaultType ?? "single").toLowerCase();
-  if (value === "double" || value === "sliding") {
-    return value;
-  }
-  return "single";
-}
-
-const DOOR_TOOL_OPTIONS: Array<{ id: DoorToolType; label: string }> = [
-  { id: "single", label: "DOOR" },
-  { id: "double", label: "DOUBLE" },
-  { id: "sliding", label: "SLIDING" },
-];
-
-const RECTANGLE_TOOL_OPTIONS: Array<{ id: "rectangle" | "bumpout"; label: string }> = [
-  { id: "rectangle", label: "RECTANGLE" },
-  { id: "bumpout", label: "BUMP OUT" },
-];
-
 const ORIENTATION_LABELS: Record<Orientation, string> = {
   N: "North",
   NE: "Northeast",
@@ -59,14 +40,6 @@ const ORIENTATION_LABELS: Record<Orientation, string> = {
   W: "West",
   NW: "Northwest",
 };
-
-function clampPositiveInt(value: number, fallback: number): number {
-  const normalized = Number(value);
-  if (!Number.isFinite(normalized)) {
-    return fallback;
-  }
-  return Math.max(1, Math.round(normalized));
-}
 
 function toSafeFileBaseName(projectName: string): string {
   const normalized = String(projectName ?? "")
@@ -747,298 +720,26 @@ function ToolIcon({
   return <span className="icon">{fallback}</span>;
 }
 
-function ToolGroup({
-  title,
-  ids,
-  onWindowToolConfigRequest,
-  doorType,
-  onDoorTypeChange,
-  collapsed,
-  onToolPressed,
-}: {
-  title: string;
-  ids: ToolId[];
-  onWindowToolConfigRequest?: () => void;
-  doorType?: DoorToolType;
-  onDoorTypeChange?: (next: DoorToolType) => void;
-  collapsed?: boolean;
-  onToolPressed?: (toolId: ToolId) => void;
-}) {
-  const { state, dispatch } = useEditor();
-  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const longPressPointerIdRef = useRef<number | null>(null);
-  const longPressStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const longPressTargetToolRef = useRef<ToolId | null>(null);
-  const longPressFiredRef = useRef(false);
-  const doorButtonRef = useRef<HTMLButtonElement | null>(null);
-  const doorSelectorRef = useRef<HTMLDivElement | null>(null);
-  const rectangleButtonRef = useRef<HTMLButtonElement | null>(null);
-  const rectangleSelectorRef = useRef<HTMLDivElement | null>(null);
-  const [doorSelectorOpen, setDoorSelectorOpen] = useState(false);
-  const [rectangleSelectorOpen, setRectangleSelectorOpen] = useState(false);
-  const [doorSelectorAnchor, setDoorSelectorAnchor] = useState({ left: 0, top: 0, width: 0 });
-  const [rectangleSelectorAnchor, setRectangleSelectorAnchor] = useState({ left: 0, top: 0, width: 0 });
-
-  const clearToolLongPress = () => {
-    if (longPressTimerRef.current) {
-      clearTimeout(longPressTimerRef.current);
-    }
-    longPressTimerRef.current = null;
-    longPressPointerIdRef.current = null;
-    longPressTargetToolRef.current = null;
-  };
-
-  const openDoorSelector = () => {
-    if (!doorButtonRef.current) {
-      return;
-    }
-    setDoorSelectorAnchor({
-      left: doorButtonRef.current.offsetLeft,
-      top: doorButtonRef.current.offsetTop + doorButtonRef.current.offsetHeight + 6,
-      width: doorButtonRef.current.offsetWidth,
-    });
-    setDoorSelectorOpen(true);
-  };
-
-  const openRectangleSelector = () => {
-    if (!rectangleButtonRef.current) {
-      return;
-    }
-    setRectangleSelectorAnchor({
-      left: rectangleButtonRef.current.offsetLeft,
-      top: rectangleButtonRef.current.offsetTop + rectangleButtonRef.current.offsetHeight + 6,
-      width: rectangleButtonRef.current.offsetWidth,
-    });
-    setRectangleSelectorOpen(true);
-  };
-
-  const orderedTools = ids
-    .map((id) => TOOL_DEFINITIONS.find((tool) => tool.id === id))
-    .filter((tool): tool is NonNullable<typeof tool> => Boolean(tool));
-  const activeRectangleTool: "rectangle" | "bumpout" = state.activeTool === "bumpout" ? "bumpout" : "rectangle";
-
-  useEffect(() => {
-    if (!doorSelectorOpen) {
-      return;
-    }
-
-    const handlePointerDownOutside = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (!target) {
-        return;
-      }
-      if (doorButtonRef.current?.contains(target)) {
-        return;
-      }
-      if (doorSelectorRef.current?.contains(target)) {
-        return;
-      }
-      setDoorSelectorOpen(false);
-    };
-
-    window.addEventListener("pointerdown", handlePointerDownOutside);
-    return () => {
-      window.removeEventListener("pointerdown", handlePointerDownOutside);
-    };
-  }, [doorSelectorOpen]);
-
-  useEffect(() => {
-    if (!rectangleSelectorOpen) {
-      return;
-    }
-
-    const handlePointerDownOutside = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (!target) {
-        return;
-      }
-      if (rectangleButtonRef.current?.contains(target)) {
-        return;
-      }
-      if (rectangleSelectorRef.current?.contains(target)) {
-        return;
-      }
-      setRectangleSelectorOpen(false);
-    };
-
-    window.addEventListener("pointerdown", handlePointerDownOutside);
-    return () => {
-      window.removeEventListener("pointerdown", handlePointerDownOutside);
-    };
-  }, [rectangleSelectorOpen]);
-
-  return (
-    <div className="tool-group tool-group-with-overlay">
-      <h3>{title}</h3>
-      <div className="tool-grid">
-        {orderedTools.map((tool) => (
-          (() => {
-            const hasLongPressOptions = tool.id === "rectangle" || tool.id === "door";
-            return (
-          <button
-            key={tool.id}
-            ref={tool.id === "door" ? doorButtonRef : tool.id === "rectangle" ? rectangleButtonRef : undefined}
-            type="button"
-            className={`tool-btn ${state.activeTool === tool.id ? "active" : ""} ${hasLongPressOptions ? "tool-btn-has-options" : ""}`}
-            draggable={false}
-            onClick={() => {
-              if (isUtilityToolId(tool.id)) {
-                return;
-              }
-              if ((tool.id === "window" || tool.id === "door" || tool.id === "rectangle") && longPressFiredRef.current) {
-                longPressFiredRef.current = false;
-                return;
-              }
-              if (tool.id !== "door") {
-                setDoorSelectorOpen(false);
-              }
-              if (tool.id !== "rectangle") {
-                setRectangleSelectorOpen(false);
-              }
-              onToolPressed?.(tool.id);
-              dispatch({ type: "SET_TOOL", tool: tool.id });
-            }}
-            onContextMenu={(event) => {
-              if (tool.id === "window") {
-                event.preventDefault();
-                onToolPressed?.("window");
-                dispatch({ type: "SET_TOOL", tool: "window" });
-                onWindowToolConfigRequest?.();
-                return;
-              }
-              if (tool.id === "door") {
-                event.preventDefault();
-                onToolPressed?.("door");
-                dispatch({ type: "SET_TOOL", tool: "door" });
-                openDoorSelector();
-              }
-            }}
-            onPointerDown={(event) => {
-              if ((tool.id !== "window" && tool.id !== "door" && tool.id !== "rectangle") || event.button !== 0) {
-                return;
-              }
-              clearToolLongPress();
-              longPressFiredRef.current = false;
-              longPressPointerIdRef.current = event.pointerId;
-              longPressTargetToolRef.current = tool.id;
-              longPressStartRef.current = { x: event.clientX, y: event.clientY };
-              longPressTimerRef.current = setTimeout(() => {
-                longPressFiredRef.current = true;
-                if (tool.id === "window") {
-                  onToolPressed?.("window");
-                  dispatch({ type: "SET_TOOL", tool: "window" });
-                  onWindowToolConfigRequest?.();
-                } else if (tool.id === "rectangle") {
-                  onToolPressed?.(activeRectangleTool);
-                  dispatch({ type: "SET_TOOL", tool: activeRectangleTool });
-                  openRectangleSelector();
-                } else {
-                  onToolPressed?.("door");
-                  dispatch({ type: "SET_TOOL", tool: "door" });
-                  openDoorSelector();
-                }
-                clearToolLongPress();
-              }, 520);
-            }}
-            onPointerMove={(event) => {
-              if (
-                (tool.id !== "window" && tool.id !== "door" && tool.id !== "rectangle") ||
-                longPressPointerIdRef.current !== event.pointerId ||
-                longPressTargetToolRef.current !== tool.id
-              ) {
-                return;
-              }
-              const dx = event.clientX - longPressStartRef.current.x;
-              const dy = event.clientY - longPressStartRef.current.y;
-              if (Math.hypot(dx, dy) > 8) {
-                clearToolLongPress();
-              }
-            }}
-            onPointerUp={(event) => {
-              if (
-                (tool.id !== "window" && tool.id !== "door" && tool.id !== "rectangle") ||
-                longPressPointerIdRef.current !== event.pointerId ||
-                longPressTargetToolRef.current !== tool.id
-              ) {
-                return;
-              }
-              clearToolLongPress();
-            }}
-            onPointerCancel={(event) => {
-              if (
-                (tool.id !== "window" && tool.id !== "door" && tool.id !== "rectangle") ||
-                longPressPointerIdRef.current !== event.pointerId ||
-                longPressTargetToolRef.current !== tool.id
-              ) {
-                return;
-              }
-              clearToolLongPress();
-            }}
-            onPointerLeave={() => {
-              if (tool.id !== "window" && tool.id !== "door" && tool.id !== "rectangle") {
-                return;
-              }
-              clearToolLongPress();
-            }}
-          >
-            <ToolIcon toolId={tool.id} fallback={tool.icon} doorType={tool.id === "door" ? doorType : undefined} />
-            <span className="label">{tool.label}</span>
-          </button>
-            );
-          })()
-        ))}
-      </div>
-
-      {doorSelectorOpen && onDoorTypeChange && doorType && (
-        <div
-          ref={doorSelectorRef}
-          className={`door-type-selector ${collapsed ? "is-collapsed" : ""}`}
-          style={{ left: `${doorSelectorAnchor.left}px`, top: `${doorSelectorAnchor.top}px`, minWidth: `${doorSelectorAnchor.width}px` }}
-        >
-          {DOOR_TOOL_OPTIONS.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              className={`door-type-option ${doorType === option.id ? "active" : ""}`}
-              onClick={() => {
-                onDoorTypeChange(option.id);
-                onToolPressed?.("door");
-                dispatch({ type: "SET_TOOL", tool: "door" });
-                setDoorSelectorOpen(false);
-              }}
-            >
-              <ToolIcon toolId="door" fallback="◖" doorType={option.id} />
-              {!collapsed && <span>{option.label}</span>}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {rectangleSelectorOpen && (
-        <div
-          ref={rectangleSelectorRef}
-          className={`door-type-selector ${collapsed ? "is-collapsed" : ""}`}
-          style={{ left: `${rectangleSelectorAnchor.left}px`, top: `${rectangleSelectorAnchor.top}px`, minWidth: `${rectangleSelectorAnchor.width}px` }}
-        >
-          {RECTANGLE_TOOL_OPTIONS.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              className={`door-type-option ${activeRectangleTool === option.id ? "active" : ""}`}
-              onClick={() => {
-                onToolPressed?.(option.id);
-                dispatch({ type: "SET_TOOL", tool: option.id });
-                setRectangleSelectorOpen(false);
-              }}
-            >
-              <ToolIcon toolId={option.id} fallback={option.id === "bumpout" ? "7" : "▭"} />
-              {!collapsed && <span>{option.label}</span>}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+function ToolGroup({title,ids,collapsed}:{title:string;ids:ToolId[];collapsed:boolean}){
+ const {state,dispatch}=useEditor()
+ const active=ids.includes(state.activeTool)&&state.activeTool!=="select"
+ const group=useRef<HTMLDivElement>(null)
+ useEffect(()=>{
+ if(active&&!collapsed&&group.current)group.current.parentElement!.scrollTop=group.current.offsetTop
+ },[active,collapsed,state.activeTool])
+ return <div ref={group} className="tool-group tool-group-with-overlay">
+ <h3>{title}</h3><div className="tool-grid">
+ {ids.map(id=>{
+ const def=TOOL_DEFINITIONS.find(t=>t.id===id)
+ const label=isStair(id)?stairNames[id]:id==="pencil"?"Pencil":def?.label
+ const selected=state.activeTool===id
+ return <button key={id} className={"tool-btn"+(selected?" active":"")} aria-label={label} title={label} aria-pressed={selected}
+ onClick={()=>dispatch({type:"SET_TOOL",tool:id})}>
+ {isStair(id)||id==="pencil"||id==="line"?<Glyph name={id}/>:<ToolIcon toolId={id} fallback={def?.icon||""}/>}
+ <span className="label">{label}</span></button>
+ })}</div>
+ {active&&!collapsed&&<Options key={state.project.activeFloorId+state.activeTool}/>}
+ </div>
 }
 
 function UtilityStickerGroup({
@@ -1085,14 +786,12 @@ interface LeftToolbarProps {
 
 export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
   const { state, dispatch, integration } = useEditor();
-  const metrics = calculateProjectMetrics(state.project, state.previewEntity);
+  const {showDetails:isDetailsModalOpen,setShowDetails:setIsDetailsModalOpen}=useEditor()
+  const [files,setFiles]=useState(false)
   const detailsReport = useMemo(() => calculateProjectDetailsReport(state.project), [state.project]);
-  const defaultDoorType = getDoorToolTypeFromProjectMetadata(state.project.metadata);
-  const [windowToolModalOpen, setWindowToolModalOpen] = useState(false);
   const [utilityDrag, setUtilityDrag] = useState<UtilityDragState | null>(null);
   const [utilityLabelModalState, setUtilityLabelModalState] = useState<UtilityLabelModalState | null>(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
-  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
   const [isRenameProjectModalOpen, setIsRenameProjectModalOpen] = useState(false);
   const [renameProjectDraft, setRenameProjectDraft] = useState("");
   const [isExportPdfModalOpen, setIsExportPdfModalOpen] = useState(false);
@@ -1104,10 +803,7 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
   const exportFrame = useRef<{ project: Project; frame: ProjectFrame } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   useLayoutActivity(integration, "toolbar", () => isExportingPdf || utilityDrag !== null ||
-    utilityLabelModalState !== null || windowToolModalOpen, state.project);
-
-  const windowDefaultWidthFt = clampPositiveInt(Number(state.project.metadata.windowDefaultWidthFt ?? 3), 3);
-  const windowDefaultHeightFt = clampPositiveInt(Number(state.project.metadata.windowDefaultHeightFt ?? 4), 4);
+    utilityLabelModalState !== null || files, state.project);
 
   const selectedEntityType = useMemo(() => {
     const selection = state.selection;
@@ -1256,27 +952,6 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
         });
         dispatch({ type: "SET_SELECTION", selection: { kind: "entity", id: existing.id } });
         setUtilityLabelModalState(null);
-      }}
-    />
-  );
-
-  const windowToolModal = (
-    <WindowModal
-      isOpen={windowToolModalOpen}
-      initialWidthFt={windowDefaultWidthFt}
-      initialHeightFt={windowDefaultHeightFt}
-      initialGlazing={windowDefaults(state.project).glazing}
-      initialFrame={windowDefaults(state.project).frame}
-      onCancel={() => setWindowToolModalOpen(false)}
-      onSubmit={(payload: WindowModalSubmit) => {
-        dispatch({
-          type: "SET_DEFAULT_WINDOW_SIZE",
-          widthFt: payload.widthFt,
-          heightFt: payload.heightFt,
-          glazing: payload.glazing,
-          frame: payload.frame,
-        });
-        setWindowToolModalOpen(false);
       }}
     />
   );
@@ -1484,50 +1159,17 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
         </svg>
       </button>
 
-      <ToolGroup
-        title="TOOLS"
-        ids={["select", "rectangle", "text"]}
-        collapsed={collapsed}
-        onToolPressed={maybeClearSelectionForTool}
-      />
-      <ToolGroup
-        title="BUILDING"
-        ids={["door", "window", "skylight"]}
-        collapsed={collapsed}
-        doorType={defaultDoorType}
-        onDoorTypeChange={(next) => dispatch({ type: "SET_DEFAULT_DOOR_TYPE", doorType: next })}
-        onWindowToolConfigRequest={() => setWindowToolModalOpen(true)}
-        onToolPressed={maybeClearSelectionForTool}
-      />
-      <UtilityStickerGroup
-        ids={["condenser", "heater", "dhw", "gas", "electric", "other"]}
-        onStartDrag={startUtilityDrag}
-      />
-
-      {!collapsed && (
-        <section className="details-panel">
-          <h3>{integration ? "JOB DETAILS" : "PROJECT DETAILS"}</h3>
-          <div className="details-project-name">{integration?.label ?? (state.project.projectName || "NEW ASSESSMENT")}</div>
-          <div className="stats-row">
-            <span>Total Ft²</span>
-            <strong>{metrics.conditionedAreaFt2.toFixed(0)}</strong>
-          </div>
-          <div className="stats-row">
-            <span>Avg Ceiling Height</span>
-            <strong>{metrics.averageCeilingHeightFt.toFixed(1)}</strong>
-          </div>
-          <div className="stats-row">
-            <span>Total Volume</span>
-            <strong>{metrics.volumeFt3.toFixed(0)}</strong>
-          </div>
-          <button type="button" className="view-all-details-btn" onClick={() => setIsDetailsModalOpen(true)}>
-            VIEW ALL DETAILS
-          </button>
-        </section>
-      )}
-
-      {!collapsed && (
-        <div className="sidebar-file-actions">
+      <div className="tool-scroll">
+        <ToolGroup title="TOOLS" ids={["select","rectangle","text","bumpout","line","pencil"]} collapsed={collapsed}/>
+        <ToolGroup title="BUILDING" ids={["door","window","skylight","stairs","atticStairs","atticHatch"]} collapsed={collapsed}/>
+        <UtilityStickerGroup ids={["condenser","heater","dhw","gas","electric","other"]} onStartDrag={startUtilityDrag}/>
+      </div>
+      {collapsed&&state.activeTool!=="select"&&<div className="collapsed-config"><Options key={state.project.activeFloorId+state.activeTool}/></div>}
+      <div className="studio-footer">
+        <button className="files-toggle" aria-label="Files and export" onClick={()=>setFiles(!files)}>
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M2 5h8l2 3h10v12H2zM2 11h20"/></svg>
+          {!collapsed&&"Files & Export"}
+        </button>
           <input
             ref={fileInputRef}
             type="file"
@@ -1537,6 +1179,7 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
               void loadProjectFromDevice(event);
             }}
           />
+          {files&&<><div className="file-shade" onClick={()=>setFiles(false)}/><div className="file-menu" onClick={()=>setFiles(false)}>
           <div className="save-load-row">
             <button
               className="save-load-btn"
@@ -1571,31 +1214,10 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
             {isExportingPdf ? "Exporting PDF..." : "EXPORT PDF"}
           </button>
 
-          <button
-            className="return-btn"
-            type="button"
-            onClick={() => integration ? integration.onReturn() : window.history.back()}
-            title="Return"
-            aria-label="Return"
-          >
-            Return To Job
-          </button>
-        </div>
-      )}
-
-      {collapsed && (
-        <button
-          className="return-btn"
-          type="button"
-          onClick={() => integration ? integration.onReturn() : window.history.back()}
-          title="Return"
-          aria-label="Return"
-        >
-          {"<-"}
-        </button>
-      )}
-
-      {typeof document !== "undefined" ? createPortal(windowToolModal, document.body) : windowToolModal}
+          </div></>}
+        <ModelSwitch/>
+        <button className="return-btn" onClick={()=>integration?integration.onReturn():window.history.back()} title="Return to Job" aria-label="Return">{collapsed?"←":"←  Return to Job"}</button>
+      </div>
       {typeof document !== "undefined" ? createPortal(utilityLabelModal, document.body) : utilityLabelModal}
       {isRenameProjectModalOpen && typeof document !== "undefined"
         ? createPortal(renameProjectModal, document.body)
