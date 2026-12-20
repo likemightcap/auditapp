@@ -1,0 +1,1485 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="data:," />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Home Layout · Building model</title>
+    <style>
+      @font-face {
+        font-family: Manrope;
+        src: url(data:font/woff2;base64,__FONT__) format('woff2');
+        font-weight: 200 800;
+      }
+      @font-face {
+        font-family: Plex;
+        src: url(data:font/woff2;base64,__MONO__) format('woff2');
+        font-weight: 500;
+      }
+      :root {
+        --ink: #1c302d;
+        --text: #243633;
+        --muted: #64736f;
+        --line: #dedfda;
+        --paper: #fffefa;
+        --pine: #175849;
+        --light: #e3eee8;
+        --accent: #bc653f;
+        --small: 12px;
+        --background: #eff0eb;
+        --floating: 0 2px 4px #172e2910, 0 10px 18px #36483e06;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html, body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        color: var(--text);
+        font:
+          14px Manrope,
+          Arial,
+          sans-serif;
+        background: var(--background);
+        font-weight: 550;
+        height: 100dvh;
+        display: flex;
+        flex-direction: column;
+      }
+      button,
+      a,
+      input {
+        color: inherit;
+        font: inherit;
+      }
+      button,
+      a {
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button {
+        border: 0;
+        background: none;
+        padding: 0;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-weight: 700;
+        border-radius: 7px;
+        transition: box-shadow 0.15s;
+      }
+      button:disabled {
+        opacity: 0.36;
+        cursor: default;
+      }
+      button:not(:disabled):hover {
+        background: #eaf0eb;
+        color: var(--pine);
+      }
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible {
+        outline: 3px solid #d58b5c;
+        outline-offset: 1px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      svg {
+        width: 18px;
+        height: 18px;
+        display: block;
+        flex-shrink: 0;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.65;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-weight: 800;
+        letter-spacing: -1px;
+        font-size: 24px;
+        line-height: 1.05;
+      }
+      h2 {
+        font-size: 16px;
+        letter-spacing: -0.45px;
+      }
+      h3 {
+        font-size: 14px;
+        font-weight: 800;
+        letter-spacing: -0.2px;
+      }
+      p {
+        line-height: 1.65;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        background: var(--paper);
+        padding: 14px 24px;
+        border-bottom: 1px solid var(--line);
+        justify-content: space-between;
+        gap: 10px;
+        z-index: 4;
+        flex: none;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 210px;
+      }
+      .logotype {
+        width: 37px;
+        height: 40px;
+        stroke-width: 1.6;
+        color: var(--pine);
+      }
+      .sub {
+        font-size: 11.5px;
+        color: var(--muted);
+        margin-top: 5px;
+        font-weight: 650;
+      }
+      .switch {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        background: #efefea;
+        padding: 4px;
+        border-radius: 11px;
+      }
+      .switch button {
+        height: 36px;
+        min-width: 94px;
+        padding: 0 15px;
+        font-size: 13px;
+      }
+      .switch [aria-pressed='true'],
+      .switch [aria-pressed='true']:hover {
+        background: var(--pine);
+        color: white;
+        box-shadow: 0 1px 4px #13231b24;
+      }
+      .tools {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
+        min-width: 210px;
+      }
+      .tools button {
+        height: 36px;
+        padding: 0 9px;
+        font-size: 13px;
+      }
+      .tools button:last-child {
+        border: 1px solid #cfd6d1;
+        min-width: 37px;
+        margin-left: 3px;
+      }
+      main {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        position: relative;
+      }
+      aside {
+        width: 263px;
+        flex-shrink: 0;
+        background: var(--paper);
+        border-right: 1px solid var(--line);
+        display: flex;
+        flex-direction: column;
+        position: relative;
+        z-index: 3;
+        overflow: auto;
+        scrollbar-width: thin;
+      }
+      .ashead {
+        padding: 23px 20px 13px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 5px;
+      }
+      .ashead button {
+        font-size: 12px;
+        color: var(--pine);
+        padding: 5px 4px;
+      }
+      .ashead button svg {
+        width: 14px;
+      }
+      #layerList {
+        padding: 0 12px 10px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        border-radius: 8px;
+        gap: 2px;
+        padding: 0 3px 0 0;
+        position: relative;
+        min-height: 49px;
+      }
+      .row + .row {
+        margin-top: 1px;
+      }
+      .row.chosen {
+        background: var(--light);
+        color: var(--pine);
+      }
+      .row:not(.chosen):hover {
+        background: #f4f5ef;
+      }
+      .row button,
+      .row button:hover {
+        background: none;
+      }
+      .row .part {
+        flex: 1;
+        text-align: left;
+        justify-content: flex-start;
+        gap: 11px;
+        min-height: 47px;
+        padding: 5px 6px 5px 9px;
+        font-size: 13px;
+      }
+      .part svg {
+        width: 22px;
+        height: 22px;
+        stroke-width: 1.4;
+        color: var(--muted);
+      }
+      .part small {
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1.45;
+        color: var(--muted);
+        display: block;
+        margin-top: 1px;
+      }
+      .part .amt {
+        font:
+          11px Plex,
+          monospace;
+        color: var(--muted);
+        margin-left: auto;
+      }
+      .row .eye {
+        width: 32px;
+        height: 34px;
+        color: #697771;
+      }
+      .row .eye:hover {
+        color: var(--pine);
+        background: #e3e8e3;
+      }
+      .eye svg {
+        width: 17px;
+      }
+      .hidden .part {
+        opacity: 0.44;
+      }
+      .hidden .eye {
+        color: #9aa49e;
+      }
+      .rule {
+        height: 1px;
+        background: var(--line);
+        margin: 6px 21px;
+        flex-shrink: 0;
+      }
+      #information {
+        padding: 15px 21px 18px;
+      }
+      #information h2 {
+        margin: 0 0 11px;
+      }
+      #information p,
+      .muted {
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.66;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: 10px 7px;
+        font-size: 12.5px;
+        margin: 13px 0 0;
+      }
+      dt {
+        color: var(--muted);
+        font-weight: 600;
+      }
+      dd {
+        margin: 0;
+        font-size: 12px;
+        font-family: Plex, monospace;
+        text-align: right;
+      }
+      #information dl + p {
+        margin-top: 16px;
+      }
+      #information button {
+        font-size: 12px;
+        color: var(--pine);
+        margin: 12px 0 0;
+        padding: 6px 0;
+      }
+      #information button svg {
+        width: 15px;
+      }
+      #selection {
+        border-left: 3px solid var(--accent);
+        background: #f8f0e9;
+        padding: 10px 12px;
+        margin: 0 16px 16px;
+        border-radius: 0 9px 9px 0;
+        font-size: 13px;
+        line-height: 1.6;
+        position: relative;
+      }
+      #selection button {
+        position: absolute;
+        right: 4px;
+        top: 6px;
+        color: var(--muted);
+        padding: 3px;
+      }
+      #selection b {
+        padding-right: 15px;
+        display: block;
+      }
+      #selection p {
+        font-size: 12px;
+      }
+      #tip {
+        margin-top: auto;
+        padding: 16px 20px 20px;
+        color: var(--muted);
+        font-size: 11.5px;
+        display: flex;
+        align-items: flex-start;
+        gap: 7px;
+        line-height: 1.55;
+      }
+      #tip svg {
+        width: 15px;
+        margin-top: 1px;
+      }
+      #stage {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        background: radial-gradient(ellipse 90% 88% at 48% 38%, #fafbf7 0%, #f2f3ee 60%, #e8ebe5 100%);
+      }
+      #world {
+        position: absolute;
+        inset: 0;
+        touch-action: none;
+        cursor: grab;
+        outline: none;
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      #world:active {
+        cursor: grabbing;
+      }
+      .topbar {
+        display: flex;
+        gap: 9px;
+        align-items: center;
+        position: absolute;
+        left: 21px;
+        top: 20px;
+        z-index: 1;
+      }
+      .float {
+        background: #fffefbf2;
+        border: 1px solid #d5dad4;
+        box-shadow: var(--floating);
+        border-radius: 9px;
+      }
+      .topbar button {
+        padding: 0 12px;
+        height: 35px;
+        font-size: 12px;
+      }
+      .topbar svg {
+        width: 16px;
+        height: 16px;
+      }
+      #tags[aria-pressed='true'] {
+        background: #dfede6;
+        color: var(--pine);
+        border-color: #b2cdc1;
+      }
+      #levels,
+      #closeLayers {
+        display: none;
+      }
+      #cameraMenu {
+        padding: 5px;
+        position: absolute;
+        top: 41px;
+        left: 0;
+        z-index: 5;
+        min-width: 148px;
+      }
+      #cameraMenu button {
+        width: 100%;
+        display: flex;
+        justify-content: flex-start;
+        gap: 12px;
+      }
+      #cameraMenu span {
+        font: 11px Plex;
+        color: var(--muted);
+        min-width: 18px;
+      }
+      #compass {
+        position: absolute;
+        top: 16px;
+        right: 22px;
+        width: 78px;
+        height: 78px;
+        border-radius: 100%;
+        padding: 0;
+        color: #314c46;
+      }
+      #compass svg {
+        width: 76px;
+        height: 76px;
+        stroke-width: 1;
+        overflow: visible;
+      }
+      #compass text {
+        font:
+          600 11px Plex,
+          monospace;
+        fill: currentColor;
+        stroke: none;
+        text-anchor: middle;
+        dominant-baseline: central;
+      }
+      #nav {
+        display: flex;
+        flex-direction: column;
+        position: absolute;
+        bottom: 26px;
+        right: 23px;
+        gap: 9px;
+      }
+      #nav button {
+        width: 38px;
+        height: 37px;
+        position: relative;
+      }
+      #nav .group {
+        display: flex;
+        flex-direction: column;
+      }
+      #nav .group button + button:before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 8px;
+        right: 8px;
+        background: var(--line);
+        height: 1px;
+      }
+      .bottom {
+        position: absolute;
+        left: 24px;
+        right: 76px;
+        bottom: 22px;
+        display: flex;
+        gap: 20px;
+        align-items: center;
+        pointer-events: none;
+      }
+      #scale {
+        display: flex;
+        align-items: flex-start;
+        gap: 6px;
+        flex-direction: column;
+        font: 11px Plex;
+        white-space: nowrap;
+      }
+      #ruler {
+        display: block;
+        background: linear-gradient(90deg, #44554d 50%, transparent 50%);
+        border: 1px solid #44554d;
+        height: 5px;
+      }
+      .hint {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--muted);
+        font-size: 11.5px;
+        font-weight: 600;
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        white-space: nowrap;
+      }
+      .hint b {
+        font-size: 10px;
+        color: #87918a;
+      }
+      #callouts {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        overflow: hidden;
+      }
+      #callouts > svg {
+        width: 100%;
+        height: 100%;
+        position: absolute;
+        overflow: visible;
+        stroke: #3a5951;
+        stroke-width: 1.15;
+        filter: drop-shadow(0 0 1px white);
+      }
+      .pin {
+        position: absolute;
+        left: 0;
+        top: 0;
+        display: flex;
+        gap: 3px;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+        min-height: 43px;
+        line-height: 1.3;
+        background: #fffffcf5;
+        border: 1px solid #d7ddd7;
+        border-radius: 7px;
+        box-shadow: 0 3px 10px #203b320b;
+        padding: 8px 12px;
+      }
+      .pin b {
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: -0.1px;
+      }
+      .pin span {
+        font-size: 11px;
+        color: #525f5a;
+      }
+      #variables {
+        position: absolute;
+        bottom: 58px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(390px, calc(100% - 180px));
+        padding: 13px 16px;
+      }
+      #variables label {
+        display: block;
+        font-size: 12px;
+        font-weight: 750;
+        margin-bottom: 5px;
+      }
+      .control {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        justify-content: space-between;
+        font-size: 12px;
+      }
+      .control + .control {
+        margin-top: 8px;
+      }
+      .control output {
+        font: 11px Plex;
+      }
+      .control button {
+        padding: 5px 10px;
+        font-size: 12px;
+        background: #ebece7;
+      }
+      .control button.active {
+        color: white;
+        background: var(--pine);
+      }
+      input[type='range'] {
+        display: block;
+        width: 100%;
+        cursor: pointer;
+        accent-color: var(--pine);
+        margin: 9px auto 2px;
+      }
+      #key {
+        padding: 4px 20px 12px;
+        font-size: 12.5px;
+      }
+      .keyitem {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-height: 34px;
+      }
+      .keyitem i {
+        height: 13px;
+        width: 13px;
+        flex: none;
+        border-radius: 3px;
+        box-shadow: 0 0 0 1px #1112 inset;
+      }
+      .keyitem span {
+        font-size: 11px;
+        font-family: Plex;
+        margin-left: auto;
+        color: var(--muted);
+      }
+      #key button {
+        font-size: 12px;
+        padding: 8px 13px;
+        background: #e6eee9;
+        color: var(--pine);
+        margin: 13px 5px 0 0;
+      }
+      dialog {
+        color: var(--text);
+        width: min(640px, 94vw);
+        padding: 0;
+        border-radius: 15px;
+        border: 1px solid var(--line);
+        background: var(--paper);
+        box-shadow: 0 18px 90px #14251f26;
+        max-height: 90dvh;
+        overflow: auto;
+      }
+      dialog::backdrop {
+        background: #1729224a;
+        backdrop-filter: blur(3px);
+      }
+      .modalHead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 18px 23px;
+        border-bottom: 1px solid var(--line);
+        position: sticky;
+        top: 0;
+        background: var(--paper);
+        z-index: 1;
+      }
+      .modalHead h2 {
+        font-size: 19px;
+      }
+      .x {
+        height: 30px;
+        width: 30px;
+      }
+      .doc {
+        padding: 20px 23px 24px;
+        font-size: 13px;
+      }
+      .doc p {
+        margin: 5px 0 17px;
+        color: #4b5b56;
+      }
+      .doc p:last-child {
+        margin-bottom: 0;
+      }
+      .doc dl {
+        margin-bottom: 23px;
+      }
+      .doc a {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        text-decoration: none;
+        padding: 15px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        margin: 10px 0;
+        font-weight: 800;
+      }
+      .doc a:hover {
+        background: var(--light);
+      }
+      .doc a span {
+        display: flex;
+        flex-direction: column;
+      }
+      .doc a small {
+        color: var(--muted);
+        font-weight: 550;
+        margin-top: 3px;
+      }
+      .doc a svg:last-child {
+        margin-left: auto;
+      }
+      #plans {
+        width: min(1060px, 95vw);
+      }
+      .planbuttons {
+        padding: 12px;
+        justify-content: center;
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .planbuttons button {
+        padding: 7px 12px;
+        font-size: 13px;
+      }
+      .planbuttons button.active {
+        background: var(--pine);
+        color: #fff;
+      }
+      #original {
+        max-height: calc(90dvh - 192px);
+        width: 100%;
+        display: block;
+        object-fit: contain;
+      }
+      #plans p {
+        padding: 12px 24px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      #loading {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        font-size: 14px;
+        pointer-events: none;
+      }
+      #fallback {
+        position: absolute;
+        inset: 0;
+        align-items: center;
+        justify-content: center;
+        display: flex;
+        flex-direction: column;
+      }
+      #fallback img {
+        width: 100%;
+        height: 80%;
+        object-fit: contain;
+      }
+      @media (min-width: 1600px) {
+        aside {
+          width: 292px;
+        }
+        .ashead {
+          padding-top: 31px;
+        }
+        .row {
+          min-height: 55px;
+        }
+        .row .part {
+          font-size: 14px;
+        }
+        #information {
+          padding-top: 21px;
+        }
+        #information p,
+        dt,
+        dd {
+          font-size: 13px;
+        }
+      }
+      @media (max-height: 750px) {
+        .ashead {
+          padding-top: 15px;
+          padding-bottom: 8px;
+        }
+        .row,
+        .row .part {
+          min-height: 40px;
+        }
+        #information {
+          padding-top: 10px;
+          padding-bottom: 8px;
+        }
+        dl {
+          gap: 7px;
+        }
+        #tip {
+          padding: 10px 20px 12px;
+        }
+        header {
+          padding-top: 10px;
+          padding-bottom: 10px;
+        }
+      }
+      @media (max-width: 1080px) {
+        .brand,
+        .tools {
+          min-width: auto;
+        }
+        .switch button {
+          padding: 0 11px;
+          min-width: auto;
+        }
+        .tools {
+          gap: 3px;
+        }
+        .tools button {
+          padding: 0 7px;
+        }
+        aside {
+          width: 238px;
+        }
+        .part .amt {
+          font-size: 10px;
+        }
+        .bottom .hint {
+          display: none;
+        }
+      }
+      @media (max-width: 940px) {
+        .tools button span {
+          display: none;
+        }
+        .tools button {
+          width: 33px;
+        }
+        .switch button {
+          padding: 0 10px;
+          font-size: 12px;
+        }
+        .brand {
+          gap: 9px;
+        }
+        .brand .sub {
+          font-size: 10px;
+        }
+        .topbar {
+          left: 16px;
+          top: 15px;
+        }
+        #compass {
+          top: 10px;
+          right: 10px;
+        }
+        #nav {
+          right: 17px;
+        }
+        .bottom {
+          left: 18px;
+        }
+        .pin {
+          padding: 6px 9px;
+        }
+        .pin b {
+          font-size: 11px;
+        }
+        .pin span {
+          font-size: 10px;
+        }
+      }
+      @media (max-width: 840px) {
+        header {
+          padding: 11px 15px;
+          flex-wrap: wrap;
+        }
+        .switch {
+          order: 3;
+          width: 100%;
+          justify-content: space-between;
+        }
+        .switch button {
+          flex: 1;
+          height: 33px;
+        }
+        aside {
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          left: 0;
+          width: min(287px, 86vw);
+          box-shadow: 0 12px 28px #152b241c;
+          transform: translateX(-110%);
+          transition: transform 0.2s;
+        }
+        body.open aside {
+          transform: translateX(0);
+        }
+        #levels,
+        #closeLayers {
+          display: flex;
+        }
+        #closeLayers {
+          margin-left: 0;
+        }
+        #all {
+          margin-left: auto;
+        }
+        .brand .sub {
+          font-size: 11px;
+        }
+        .tools button {
+          width: 35px;
+        }
+        .topbar {
+          gap: 6px;
+        }
+        .topbar button {
+          height: 34px;
+          padding: 0 10px;
+        }
+        .topbar button > span.hideSmall {
+          display: none;
+        }
+        #compass,
+        #compass svg {
+          width: 62px;
+          height: 62px;
+        }
+        #compass {
+          right: 10px;
+          top: 9px;
+        }
+        #variables {
+          left: 14px;
+          bottom: 21px;
+          transform: none;
+          width: calc(100% - 88px);
+          max-width: 390px;
+        }
+        .withControls #scale {
+          display: none;
+        }
+        .bottom {
+          bottom: 24px;
+        }
+        #nav {
+          bottom: 19px;
+        }
+        .pin {
+          border-radius: 6px;
+        }
+        .pin b {
+          font-size: 10.5px;
+        }
+        .pin span {
+          font-size: 10px;
+        }
+        #cameraMenu {
+          left: 76px;
+        }
+        .brand h1 {
+          font-size: 21px;
+        }
+        .logotype {
+          height: 34px;
+          width: 31px;
+        }
+        .planbuttons {
+          gap: 3px;
+        }
+        .planbuttons button {
+          font-size: 11px;
+          padding: 7px;
+        }
+        .hint {
+          display: none;
+        }
+      }
+      @media (max-width: 535px) {
+        .switch {
+          gap: 0;
+          padding: 3px;
+        }
+        .switch button {
+          padding: 0 7px;
+          gap: 5px;
+          font-size: 11.5px;
+        }
+        .switch svg {
+          width: 15px;
+          height: 15px;
+        }
+        .topbar {
+          left: 12px;
+        }
+        .topbar button {
+          padding: 0 9px;
+          font-size: 11.5px;
+          gap: 5px;
+        }
+        #nav button {
+          width: 35px;
+          height: 34px;
+        }
+        .tools {
+          gap: 6px;
+        }
+        #info .muted {
+          font-size: 11px;
+        }
+        .sub {
+          margin-top: 2px;
+        }
+        #plans p {
+          padding: 12px 18px;
+        }
+        #variables {
+          padding: 11px 13px;
+        }
+      }
+      @media (max-width: 380px) {
+        .switch svg {
+          display: none;
+        }
+        .topbar button {
+          font-size: 11px;
+          padding: 0 7px;
+        }
+        .topbar {
+          gap: 4px;
+        }
+        #compass {
+          right: 3px;
+          width: 50px;
+        }
+        #compass svg {
+          width: 50px;
+        }
+      }
+      @media (max-height: 510px) and (max-width: 920px) {
+        header {
+          flex-wrap: nowrap;
+          gap: 6px;
+          padding: 6px 10px;
+        }
+        .switch {
+          order: 0;
+          width: auto;
+        }
+        .switch button svg,
+        .brand .sub,
+        .logotype {
+          display: none;
+        }
+        .switch button {
+          flex: auto;
+          padding: 0 9px;
+        }
+        .topbar {
+          top: 8px;
+        }
+        .tools {
+          gap: 1px;
+        }
+        .brand h1 {
+          font-size: 18px;
+          white-space: nowrap;
+        }
+        #variables {
+          bottom: 8px;
+          padding: 6px 10px;
+          max-width: 220px;
+        }
+        .control button {
+          font-size: 10px;
+          padding: 3px 6px;
+        }
+        .pin {
+          display: none;
+        }
+        #callouts {
+          display: none;
+        }
+        .bottom {
+          bottom: 10px;
+        }
+      }
+
+      #trace {
+        display: flex;
+        gap: 8px;
+        margin: 5px auto -4px;
+        font-size: 11px;
+        padding: 3px 10px;
+        color: #604232;
+      }
+      #trace span {
+        height: 4px;
+        width: 20px;
+        border-radius: 3px;
+        background: #bbb;
+      }
+      #trace[aria-pressed='true'] span {
+        background: #f06126;
+      }
+      .cutTypes {
+        display: flex;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+      @media (max-width: 520px) {
+        .control output {
+          font-size: 10px;
+          text-align: right;
+        }
+        .control button {
+          padding: 5px 7px;
+          font-size: 11px;
+        }
+        #variables {
+          width: calc(100% - 82px);
+          padding: 10px 11px;
+        }
+        #trace {
+          margin-top: 4px;
+        }
+        .control {
+          gap: 6px;
+        }
+      }
+      .row .part,
+      .part .amt {
+        white-space: nowrap;
+      }
+      @media (max-width: 1080px) and (min-width: 841px) {
+        .row .part {
+          font-size: 12px;
+          gap: 7px;
+          padding: 4px 3px 4px 5px;
+        }
+        .row .part svg {
+          width: 19px;
+        }
+        .row .eye {
+          width: 27px;
+        }
+        aside {
+          width: 242px;
+        }
+      }
+      @media (min-width: 1081px) and (max-width: 1599px) {
+        .row .part {
+          gap: 9px;
+          padding-right: 3px;
+        }
+      }
+
+      #returnJob,
+      #back {
+        height: 37px;
+        padding: 0 12px;
+        color: var(--pine);
+        border: 1px solid #aac5b8;
+        background: #f4f8f2;
+        flex-shrink: 0;
+        font-size: 13px;
+      }
+      #returnJob {
+        background: var(--pine);
+        color: white;
+        white-space: nowrap;
+      }
+      #returnJob svg {
+        transform: rotate(180deg);
+      }
+      .brand {
+        min-width: 0;
+        flex: 1;
+      }
+      .brand > div {
+        min-width: 0;
+      }
+      .brand h1 {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .tools {
+        min-width: 0;
+        flex: 1;
+      }
+      header {
+        gap: 18px;
+      }
+      .row .part {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        min-width: 0;
+      }
+      .pin {
+        max-width: min(190px, 40vw);
+        overflow-wrap: anywhere;
+      }
+      @media (max-width: 1340px) {
+        header {
+          gap: 9px;
+          padding-inline: 12px;
+        }
+        .tools {
+          flex: none;
+        }
+        .brand h1 {
+          font-size: 18px;
+        }
+        #returnJob,
+        #back {
+          padding: 0 8px;
+        }
+      }
+      @media (max-width: 1140px) {
+        .tools button span {
+          display: none;
+        }
+      }
+      @media (min-width: 841px) and (max-width: 999px), (max-width: 535px) {
+        #returnJob span {
+          display: none;
+        }
+      }
+      @media (max-width: 840px) {
+        .brand {
+          justify-content: center;
+        }
+        .brand .logotype {
+          display: none;
+        }
+        .sub {
+          font-size: 10px;
+        }
+        .brand h1 {
+          font-size: 17px;
+        }
+      }
+      @media (max-width: 480px) {
+        .tools {
+          gap: 0;
+        }
+        .tools button {
+          width: 31px;
+          min-width: 0;
+        }
+        .brand {
+          justify-content: start;
+        }
+        header {
+          gap: 8px;
+        }
+        #back {
+          font-size: 11px;
+          gap: 4px;
+          padding: 0 6px;
+        }
+        .sub {
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+      }
+      @media (max-height: 510px) and (max-width: 735px) {
+        header {
+          flex-wrap: wrap;
+        }
+        .switch {
+          order: 3;
+          width: 100%;
+        }
+        .switch button {
+          flex: 1;
+        }
+        .brand {
+          max-width: 37vw;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <button id="back" hidden aria-label="Return to 2D Home Layout" data-i="plan">2D Layout</button>
+      <div class="brand">
+        <svg class="logotype" viewBox="0 0 38 42">
+          <path d="M2 13 20 3l16 9v19L19 40 2 31Z" fill="#eef3ea" />
+          <path d="M2 13l17 9 17-10M19 22v18M2 22l17 9 17-10" stroke-width="1.5" />
+          <path d="M2 13 20 3l16 9-17 10Z" fill="#1b5c4d" />
+          <path d="m8 10 16 9M13 7l16 9" stroke="#cfddd3" stroke-width="1.1" />
+          <path d="m2 22 17 9 17-10" stroke="#b55d39" stroke-width="2.4" />
+        </svg>
+        <div>
+          <h1>Home Layout</h1>
+          <div class="sub">Building model</div>
+        </div>
+      </div>
+      <nav class="switch" id="modes" aria-label="Model views"></nav>
+      <div class="tools">
+        <button data-dialog="plans" title="Home Layout plans" aria-label="Source plans" data-i="plan">
+          <span>Plans</span>
+        </button>
+        <button data-dialog="notes" title="Model notes" aria-label="Model notes" data-i="info">
+          <span>Notes</span>
+        </button>
+        <button
+          data-dialog="export"
+          title="Download models"
+          aria-label="Download models"
+          data-i="download"
+        ></button>
+      </div>
+      <button id="returnJob" hidden aria-label="Return to Job" title="Return to Job" data-i="arrow">
+        <span>Return to Job</span>
+      </button>
+    </header>
+    <main>
+      <aside>
+        <div class="ashead">
+          <h2 id="leftTitle">Building layers</h2>
+          <button id="all" title="Show every layer">Show all</button
+          ><button class="x" id="closeLayers" aria-label="Close layers" data-i="x"></button>
+        </div>
+        <div id="layerList"></div>
+        <div id="key" hidden></div>
+        <div class="rule"></div>
+        <section id="information"></section>
+        <section id="selection" hidden></section>
+        <div id="tip"></div>
+      </aside>
+      <section id="stage" aria-label="Interactive house model">
+        <canvas
+          id="world"
+          aria-label="Orbit the house by dragging. Use the arrow keys to rotate and the plus and minus keys to zoom."
+          tabindex="0"
+        ></canvas>
+        <div id="fallback" hidden>
+          <img id="still" alt="Architectural rendering of Home Layout" />
+          <p>3D needs WebGL 2. Plans and downloads are still available.</p>
+        </div>
+        <div id="callouts"></div>
+        <div class="topbar">
+          <button class="float" id="levels" data-i="layers">Layers</button>
+          <button class="float" id="camera" aria-expanded="false" aria-label="Choose viewpoint">
+            <span id="angle">Front</span>
+          </button>
+          <button
+            class="float"
+            id="tags"
+            aria-pressed="true"
+            title="Toggle labels"
+            aria-label="Toggle labels"
+            data-i="tag"
+          >
+            <span class="hideSmall">Labels</span>
+          </button>
+          <div class="float" id="cameraMenu" hidden></div>
+        </div>
+        <button id="compass" aria-label="Face the front" title="Face the front">
+          <svg viewBox="-40 -40 80 80">
+            <circle r="27" stroke="#96a39c" opacity=".7" />
+            <g id="dial"></g>
+          </svg>
+        </button>
+        <div id="nav">
+          <button
+            id="fit"
+            class="float"
+            data-i="fit"
+            title="Fit model to view"
+            aria-label="Fit model to view"
+          ></button>
+          <div class="float group">
+            <button id="zin" data-i="plus" title="Zoom in" aria-label="Zoom in"></button
+            ><button id="zout" data-i="minus" title="Zoom out" aria-label="Zoom out"></button>
+          </div>
+          <button id="home" class="float" data-i="home" title="Reset model" aria-label="Reset model"></button>
+        </div>
+        <div class="float" id="variables" hidden></div>
+        <div class="bottom">
+          <div id="scale"><span id="scaleNumber">5 ft</span><i id="ruler"></i></div>
+          <div class="hint">Drag to orbit<b>·</b>Scroll to zoom<b>·</b>Right-drag to pan</div>
+        </div>
+        <div id="loading">Building the model…</div>
+      </section>
+    </main>
+    <dialog id="plans">
+      <div class="modalHead">
+        <h2>Home Layout plans</h2>
+        <button class="x" data-i="x" aria-label="Close"></button>
+      </div>
+      <div class="planbuttons" id="planTabs"></div>
+      <img id="original" alt="Saved map in the Home Layout tool" />
+      <p id="planCaption"></p>
+    </dialog>
+    <dialog id="notes">
+      <div class="modalHead">
+        <h2>Reading the model</h2>
+        <button class="x" data-i="x" aria-label="Close"></button>
+      </div>
+      <div class="doc">
+        <div id="measurements"></div>
+        <h3>How to read the thermal view</h3>
+        <p>
+          The shell follows the spaces marked conditioned in this layout. It leaves out shared faces between
+          heated areas and colors floors, walls and ceilings by the adjacent space. Actual insulation and air
+          sealing need field verification.
+        </p>
+        <h3>What is inferred</h3>
+        <p>
+          Measured slopes and vaults guide the attic above them. Flat ceilings use the layout's 8 ft default
+          when unspecified. Roof details, grade, finishes, sill heights and foundations are illustrative.
+          Floor framing typically takes 1 ft and may deepen over a lower garage ceiling.
+        </p>
+        <p>
+          Open Space carries the room below up to its ceiling, with no upper floor. The marker cuts through
+          overlapping floor rectangles. Otherwise, newer shapes take priority. A single closed wall loop
+          can define a floor. Text, utilities, HVAC zones and line
+          annotations remain in the plan. Stairs, room partitions and actual insulation are not inferred.
+        </p>
+        <div id="warnings"></div>
+        <h3>How to explore</h3>
+        <p>
+          Select a layer name to isolate it, or use the eye to toggle visibility. Choose Section to move a cut
+          through the house. Choose Thermal, then Underside, to see the garage and crawlspace separations.
+          Drag to orbit, right-drag to pan, and pinch or scroll to zoom.
+        </p>
+      </div>
+    </dialog>
+    <dialog id="export">
+      <div class="modalHead">
+        <h2>Download the study</h2>
+        <button class="x" data-i="x" aria-label="Close"></button>
+      </div>
+      <div class="doc" id="downloads">
+        <p>
+          GLB files open in Blender and other 3D viewers. Both models share a scale and origin. The saved
+          layout uses feet and the GLB geometry uses metres.
+        </p>
+      </div>
+    </dialog>
+    <!-- __CREDITS__ -->
+    <script>
+      const ASSETS = __DATA__
+    </script>
+    <script>
+      __APP__
+    </script>
+  </body>
+</html>

@@ -1,25 +1,96 @@
-/* Layout tool chrome only (toolbar, header, buttons, modals); the map canvas and drawing rules are not touched. */
-html .left-toolbar { border-color: var(--ui-border); border-radius: var(--ui-radius); box-shadow: var(--ui-shadow); }
-html .main-stage { border-color: var(--ui-border); border-radius: var(--ui-radius); box-shadow: var(--ui-shadow); }
-html .stage-header { color: var(--ui-navy); border-bottom-color: var(--ui-border); }
-html .tool-group h3, html .details-panel h3, html .dev-controls h3 { color: var(--ui-navy); }
-
-html .tool-btn { border-color: var(--ui-border); border-radius: 12px; }
-html .tool-btn.active { background: var(--ui-primary); border-color: var(--ui-primary-border); }
-
-/* Primary actions */
-html .export-pdf-btn, html .create-layout-btn, html .modal-actions .okay {
-  background: var(--ui-primary); border: 1px solid var(--ui-primary-border); color: #fff; border-radius: 12px;
-  box-shadow: 0 3px 6px #0c4ca626, inset 0 1px 0 #ffffff30; }
-html .stepper button { background: var(--ui-primary); border-radius: 8px; box-shadow: 0 2px 5px #0c4ca626; }
-
-/* Secondary actions */
+html body, html .app-shell { background: var(--ui-cream); color: var(--ui-text); font-weight: 550; }
+html :is(.left-toolbar, .main-stage, .rectangle-modal, .text-modal, .door-type-selector) {
+  color: var(--ui-ink);
+  background: var(--ui-paper);
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+  box-shadow: var(--ui-shadow);
+}
+html .stage-header, html .floor-tabs {
+  color: var(--ui-ink);
+  background: var(--ui-paper);
+  border-color: var(--ui-border);
+}
+html .stage-header-title { min-width: 0; }
+html .stage-header h1 {
+  font-size: clamp(17px, 2.3vw, 24px);
+  font-weight: 800;
+  letter-spacing: -1px;
+  white-space: nowrap;
+}
+html .stage-header-level, html .stage-header-title button span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ui-muted);
+  font-weight: 650;
+}
+html .stage-header-level { font-size: 13px; }
+html .stage-header-title button span[role="status"] { color: var(--ui-pine); font-size: 11px; }
+html .tool-group h3, html .details-panel h3, html .dev-controls h3 {
+  color: var(--ui-ink); font-size: 12px; letter-spacing: .04em; font-weight: 800;
+}
+html .details-panel, html .details-card {
+  background: var(--ui-panel); border-color: var(--ui-border); box-shadow: none;
+}
+html .details-project-name, html .details-card-title, html .details-section h3,
+html .details-modal-project-name, html .details-breakdown-row strong {
+  color: var(--ui-ink); letter-spacing: -.02em;
+}
+html .stats-row, html .details-breakdown-row span, html .details-breakdown-note {
+  font-size: 13px; color: var(--ui-muted); font-weight: 600;
+}
+html .stats-row strong { font: 500 13px var(--ui-mono); color: var(--ui-text); }
+html .left-toolbar .tool-btn, html .door-type-option, html .sidebar-collapse-btn {
+  color: var(--ui-pine); background: var(--ui-paper); border-color: var(--ui-border);
+  border-radius: 9px; box-shadow: 0 2px 4px #172e2908;
+}
+html .sidebar-collapse-btn { border-radius: 0 12px 12px 0; }
+html .tool-btn .label { font-weight: 750; letter-spacing: 0; }
+html .tool-btn-has-options::after { background: linear-gradient(135deg, transparent 49%, var(--ui-pine) 50%); }
+html .tool-btn-has-options.active::after { background: linear-gradient(135deg, transparent 49%, var(--ui-gold) 50%); }
+html .left-toolbar .tool-btn.active, html .door-type-option.active, html .modal-size-chip.is-active,
+html .export-pdf-btn, html .create-layout-btn, html .modal-actions .okay, html .stepper button,
+html .floor-tab.active, html .floor-tab.add, html .hz-zones-button {
+  color: white; background: var(--ui-primary); border-color: var(--ui-primary-border);
+  border-radius: var(--ui-control-radius); box-shadow: var(--ui-shadow);
+}
+html .hz-zones-button { font: 750 13px var(--ui-font); letter-spacing: 0; }
+html .hz-count, html .hz-notice { background: var(--ui-ink); }
+html .hz-panel, html .hz-panel .hz-zone-tabs .hz-new { color: var(--ui-ink); }
+html .tool-btn:not(.active):hover, html .floor-tab:not(.active, .add):hover { background: var(--ui-light); }
 html .save-load-btn, html .return-btn, html .modal-actions .cancel, html .header-actions button,
-html .header-orientation-btn, html .modal-panel-collapse-btn {
-  background: var(--ui-secondary); border: 1px solid var(--ui-secondary-border); color: var(--ui-secondary-text);
-  border-radius: 12px; box-shadow: 0 3px 6px #0c4ca618, inset 0 1px 0 #fff; }
-html .header-actions button.danger { color: var(--ui-danger); border-color: #f1d5da; background: #fff; }
-html .modal-actions .danger { border-radius: 12px; }
+html .header-orientation-btn, html .modal-panel-collapse-btn, html .view-all-details-btn,
+html .details-modal-rename-btn, html .floor-tab:not(.active, .add), html .workspace-edit-btn,
+html .workspace-floorplan-btn, html .workspace-eye-btn, html .workspace-frame-btn {
+  background: var(--ui-secondary); color: var(--ui-secondary-text);
+  border-color: var(--ui-secondary-border); border-radius: var(--ui-control-radius); box-shadow: var(--ui-shadow);
+}
+html .save-load-btn, html .return-btn, html .view-all-details-btn, html .export-pdf-btn,
+html .floor-tabs .floor-tab, html .create-layout-btn, html .header-actions button {
+  font-weight: 750; letter-spacing: 0;
+}
+html .floor-tabs .floor-tab.unconditioned { color: #9d472d; border-color: #d8a58f; }
+html .floor-tabs .floor-tab.unconditioned.active { color: white; background: #a94f32; }
+html .header-actions button.danger { color: var(--ui-danger); border-color: #e8c7bb; }
+html .modal-actions .danger { background: var(--ui-danger); border-radius: var(--ui-control-radius); }
+html .workspace-camera-controls, html .workspace-bumpout-angle-control {
+  background: var(--ui-paper); border-color: var(--ui-border); box-shadow: var(--ui-shadow);
+}
+html .workspace-floorplan-btn.is-active, html .workspace-eye-btn.is-active { background: var(--ui-light); }
+html .workspace-compass-label { color: white; text-shadow: 0 1px 2px #193f37; }
+html .workspace-compass-icon { filter: brightness(0) invert(1); }
+html :is(.workspace-zoom-slider, .workspace-bumpout-angle-slider)::-webkit-slider-runnable-track {
+  background: #c5d4cc; box-shadow: none;
+}
+html :is(.workspace-zoom-slider, .workspace-bumpout-angle-slider)::-webkit-slider-thumb {
+  background: var(--ui-pine); border: 2px solid var(--ui-paper); box-shadow: var(--ui-shadow);
+}
+html :is(.workspace-zoom-slider, .workspace-bumpout-angle-slider)::-moz-range-track { background: #c5d4cc; }
+html :is(.workspace-zoom-slider, .workspace-bumpout-angle-slider)::-moz-range-thumb { background: var(--ui-pine); }
+
+html .layout-lock-overlay { background: #1a3d331a; }
 
 /* Touch target sizes */
 html .save-load-btn, html .export-pdf-btn, html .header-actions button,
@@ -36,14 +107,71 @@ html .stepper button, html .modal-backdrop-docked .stepper button { min-height: 
 html .stepper input, html .modal-backdrop-docked .stepper input { min-height: 40px; }
 
 /* Modals and fields */
-html .rectangle-modal, html .text-modal { border-radius: var(--ui-radius); border-color: var(--ui-border); }
-html .modal-panel-docked { border-color: var(--ui-border); }
-html .rectangle-modal h2, html .text-modal h2 { color: var(--ui-navy); border-bottom-color: var(--ui-border); }
-html .modal-row label { color: var(--ui-muted); }
-html .modal-row select, html .modal-row input:not([type="checkbox"]):not([type="radio"]), html .modal-inline-button,
-html .stepper { border-color: var(--ui-border); border-radius: var(--ui-control-radius); }
-html .modal-row select, html .modal-row input:not([type="checkbox"]):not([type="radio"]), html .modal-inline-button { color: var(--ui-ink); }
+html .modal-backdrop:not(.modal-backdrop-docked) { background: #19302b47; }
+html .modal-backdrop-docked .modal-panel-docked, html .modal-panel-docked::before {
+  background: var(--ui-paper); border-color: var(--ui-border); box-shadow: var(--ui-shadow);
+}
+html .rectangle-modal h2, html .text-modal h2 {
+  color: var(--ui-ink); border-bottom-color: var(--ui-border); font-size: 18px; font-weight: 800; letter-spacing: -.03em;
+}
+html .modal-row label, html .modal-checkbox, html .stepper .unit { color: var(--ui-text); }
+html .modal-row select, html .modal-row input:not([type="checkbox"]):not([type="radio"]),
+html .modal-inline-button, html .stepper, html .text-content-input, html .modal-size-chip:not(.is-active) {
+  color: var(--ui-ink); font-family: var(--ui-font);
+  border-color: var(--ui-border); background: var(--ui-panel); border-radius: var(--ui-control-radius);
+}
+html .stepper input { color: var(--ui-text); font-family: var(--ui-mono); }
 html .modal-row select:focus, html .modal-row input:not([type="checkbox"]):not([type="radio"]):focus, html .modal-inline-button:focus {
-  border-color: var(--ui-focus); box-shadow: 0 0 0 3px #1671d933; }
-html .modal-checkbox input { width: 22px; height: 22px; }
+  border-color: var(--ui-pine); box-shadow: 0 0 0 3px #17584924;
+}
+html .modal-checkbox input { width: 22px; height: 22px; accent-color: var(--ui-pine); }
 html button:focus-visible, html .tool-btn:focus-visible { outline: 3px solid var(--ui-focus); outline-offset: 2px; }
+
+html .export-pdf-preview-panel {
+  border-color: var(--ui-border); background: var(--ui-panel);
+}
+html .export-pdf-preview-frame { border-color: var(--ui-border); }
+html .export-pdf-preview-panel h3, html .export-pdf-preview-placeholder { color: var(--ui-pine); }
+
+/* 3D is a modal read-only view. The editor and its session stay mounted. */
+html .header-actions .model-toggle {
+  display:inline-flex; align-items:center; justify-content:center; color:white; background:#175849;
+  border-color:#175849; font-weight:750; white-space:nowrap; box-shadow:none;
+}
+.model-toggle svg {margin-right:6px}
+.model-toggle span {margin-left:3px}
+/* A modal dialog is in the browser's top layer, outside #root's tablet
+   transform. Match the editor orientation and the available viewport. */
+dialog.model-view {
+  position:fixed; inset:0 auto auto 0; margin:0; border:0; padding:0;
+  width:100vw; width:100dvw; height:100vh; height:100dvh;
+  min-width:0; min-height:0; max-height:none; max-width:none; overflow:hidden;
+  background:#f5f6f0; color:#1c302d;
+}
+/* Match EditorShell's touch query in CSS so rotation takes effect before
+   the frame is measured, even during a live device switch. */
+@media (hover: none) and (pointer: coarse) and (max-width: 1366px) and (orientation: portrait) {
+  dialog.model-view {
+    width:100vh; width:100dvh; height:100vw; height:100dvw;
+    transform-origin:top left; transform:rotate(90deg) translateY(-100%);
+  }
+}
+.model-view iframe {
+  display:block; position:absolute; inset:0; width:100%; height:100%; border:0;
+  min-width:0; min-height:0; max-width:none; max-height:none;
+}
+.model-loading {height:100%; display:grid; place-content:center; justify-items:center; text-align:center; padding:20px}
+.model-loading button {border:0; padding:12px 18px; border-radius:8px; background:#175849; color:white; cursor:pointer}
+@media (max-width:1000px) { .model-toggle span {display:none} }
+
+@media (max-width: 900px), (max-height: 520px) {
+  html .stage-header-title { gap: 4px; }
+  html .header-actions { gap: 4px; }
+  html .header-actions button { padding-inline: 8px; font-size: 13px; }
+  html .stage-header { padding-inline: 8px; }
+}
+@media (max-width: 760px) {
+  html .header-actions button { padding-inline: 5px; font-size: 12px; }
+  html .stage-header h1 { font-size: 16px; }
+  html .model-toggle svg { display: none; }
+}

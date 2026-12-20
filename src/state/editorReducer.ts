@@ -18,6 +18,7 @@ import {
   sortFloorsByPresetOrder,
 } from "../constants/floors";
 import { MAX_ZOOM, MIN_ZOOM, clamp, normalize } from "../utils/geometry";
+import { atticPresetFor } from "../utils/rectanglePresets";
 
 function uid(prefix: string): string {
   return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
@@ -151,19 +152,25 @@ function cloneRectanglesForLevelCopyAsBasic(
 
   return sourceFloor.entities
     .filter((entity) => entity.type === "rectangle")
-    .map((entity) => ({
-      ...entity,
-      id: uid("ent"),
-      label: isAtticTarget ? "FLAT" : isBasementTarget ? "BASEMENT" : "",
-      metadata: {
-        color: isAtticTarget ? "RED" : isBasementTarget && targetFloorUnconditioned ? "RED" : "BLUE",
-        unconditioned: false,
-        ceilingType: "standard",
-        standardHeightFt: 8,
-        lowHeightFt: 8,
-        highHeightFt: 12,
-      },
-    }));
+    .map((entity) => {
+      const label = isAtticTarget ? atticPresetFor(entity) : isBasementTarget ? "BASEMENT" : "";
+      const pitched = isAtticTarget && label !== "FLAT";
+      return {
+        ...entity,
+        id: uid("ent"),
+        label,
+        metadata: {
+          color: pitched ? "YELLOW" : isAtticTarget || (isBasementTarget && targetFloorUnconditioned) ? "RED" : "BLUE",
+          unconditioned: false,
+          ceilingType: pitched ? entity.metadata.ceilingType : "standard",
+          standardHeightFt: 8,
+          lowHeightFt: pitched ? entity.metadata.lowHeightFt ?? 8 : 8,
+          highHeightFt: pitched ? entity.metadata.highHeightFt ?? 12 : 12,
+          ...(pitched && entity.metadata.capeCodCenterRatio !== undefined
+            ? { capeCodCenterRatio: entity.metadata.capeCodCenterRatio } : {}),
+        },
+      };
+    });
 }
 
 function conditionedRectangleBaselineForFloor(floor: FloorData): RectBounds[] {

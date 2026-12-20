@@ -1,4 +1,4 @@
-const CACHE_NAME = "audit-app-v11";
+const CACHE_NAME = "audit-app-v14";
 const APP_SHELL = [
   "./",
   "./audit.html",
@@ -43,16 +43,20 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (request.mode === "navigate") {
+    // The 3D shortcut opens the same cached editor, including when offline.
+    if (url.pathname.endsWith("/index.html") && url.searchParams.get("view") === "3d") {
+      url.searchParams.delete("view");
+    }
     event.respondWith(
       fetch(request, { cache: "no-store" })
         .then((response) => {
           if (response && response.status === 200 && response.type === "basic") {
             const responseClone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, responseClone));
+            caches.open(CACHE_NAME).then((cache) => cache.put(url.href, responseClone));
           }
           return response;
         })
-        .catch(() => caches.open(CACHE_NAME).then((cache) => cache.match(request))
+        .catch(() => caches.open(CACHE_NAME).then((cache) => cache.match(url.href))
           .then((cached) => cached || Response.error())),
     );
     return;

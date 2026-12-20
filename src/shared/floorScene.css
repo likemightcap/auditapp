@@ -1,0 +1,48 @@
+/* This stylesheet travels with each exported SVG. Keep it self-contained
+   so standalone Plans, the PDF rasterizer and the editor agree. */
+svg.workspace {
+  --plan-paper: #91bcae;
+  --plan-grid: #a6cabe;
+  --plan-ink: #fffefa;
+  --plan-badge: #174d41;
+  --plan-opacity: .78;
+  --plan-blue: #386e91;
+  --plan-green: #288667;
+  --plan-red: #a65941;
+  --plan-yellow: #bd8638;
+  --plan-cross: #f5bc9e;
+  --plan-glass: #87e0e5;
+  --plan-door: #efb270;
+}
+svg.workspace[data-plan-theme="dark"] {
+  --plan-paper: #1b3530;
+  --plan-grid: #345149;
+  --plan-opacity: .65;
+}
+svg.workspace[data-plan-theme="light"] {
+  --plan-paper: #fffefa;
+  --plan-grid: #d5e1da;
+  --plan-ink: #254c42;
+  --plan-cross: #ac4c35;
+  --plan-opacity: .32;
+  --plan-glass: #65bdc3;
+  --plan-door: #da9963;
+}
+svg.workspace #workspace-bg stop { stop-color: var(--plan-paper); }
+svg.workspace > g > line:is([stroke="#a8c8ee"],[data-export-grid]) { stroke: var(--plan-grid); }
+svg.workspace [stroke="#edf5ff"], svg.workspace [stroke="#ffffff"] { stroke: var(--plan-ink); }
+svg.workspace [fill="#edf5ff"] { fill: var(--plan-ink); }
+svg.workspace [stroke="#c53d3d"] { stroke: var(--plan-cross); }
+svg.workspace [stroke="#ffe59a"], svg.workspace [stroke="#ffec9a"] { stroke: #ffdc86; }
+svg.workspace .map-entity-rectangle :is(rect,path)[fill^="rgba(56, 142"] { fill: var(--plan-blue); fill-opacity: var(--plan-opacity); }
+svg.workspace .map-entity-rectangle :is(rect,path)[fill^="rgba(42, 181"] { fill: var(--plan-green); fill-opacity: var(--plan-opacity); }
+svg.workspace .map-entity-rectangle :is(rect,path)[fill^="rgba(217, 74"] { fill: var(--plan-red); fill-opacity: var(--plan-opacity); }
+svg.workspace .map-entity-rectangle :is(rect,path)[fill^="rgba(242, 202"] { fill: var(--plan-yellow); fill-opacity: var(--plan-opacity); }
+svg.workspace [fill="#00dbff"] { fill: var(--plan-glass); }
+svg.workspace [fill="#ffaa00"] { fill: var(--plan-door); }
+svg.workspace :is(.dim-label,.object-label,.rect-outside-labels text),
+svg.workspace .map-labels-layer text:not(.ceiling-number,.ceiling-caption,.ceiling-label,.ceiling-value) {
+  fill: var(--plan-ink); stroke: #193f37; paint-order: stroke; stroke-width: .065; stroke-linejoin: round;
+}
+svg.workspace :is(.ceiling-height-box,.ceiling-height-badge) { fill: var(--plan-badge); }
+svg.workspace :is(.ceiling-number,.ceiling-caption,.ceiling-label,.ceiling-value) { fill: white; stroke: none; }

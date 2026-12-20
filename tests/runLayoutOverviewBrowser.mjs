@@ -61,14 +61,16 @@ try {
   assert.deepEqual(await titles(), ['Main Floor', 'Lower Level', 'Guest Suite / Addition', 'Loft Studio', 'Attic Storage (Empty)', 'Partial Upper Level'])
   await wait(`document.querySelectorAll('.audit-floor-image[src^="blob:"]').length>=2 &&
     [...document.querySelectorAll('.audit-floor-image[src^="blob:"]')].every(img=>img.complete&&img.naturalWidth>0)`)
+  await wait(`document.querySelector('img.audit-model-image')?.naturalWidth > 0`)
+  assert.equal(await evaluate(`document.querySelector('.audit-layout-actions button:nth-child(2):enabled')?.textContent.trim()`), 'Open 3D Model')
   const initialUrl = await evaluate(`document.querySelector('.audit-floor-image').src`)
   const svg = await evaluate(`(async()=>{
     const text=await (await fetch(document.querySelector('.audit-floor-image').src)).text();
     const svg=new DOMParser().parseFromString(text,'image/svg+xml');
-    return {white:!!svg.querySelector('rect[fill="#ffffff"]'),grid:!!svg.querySelector('line[data-export-grid]'),
+    return {theme:svg.documentElement.dataset.planTheme, white:!!svg.querySelector('rect[fill="#ffffff"]'),grid:!!svg.querySelector('line[data-export-grid]'),
       label:text.toLowerCase().includes('living area'),utility:!!svg.querySelector('.map-entity-heater image'), dimensions:!!svg.querySelector('.rect-guides')};
   })()`)
-  assert.deepEqual(svg, { white: true, grid: false, label: true, utility: true, dimensions: true })
+  assert.deepEqual(svg, { theme: 'light', white: true, grid: false, label: true, utility: true, dimensions: true })
   for (const [w, h] of [[1180,820], [1024,768], [768,1024], [820,1180]]) {
     await viewport(w, h)
     for (const collapsed of [false, true]) {
@@ -185,6 +187,10 @@ try {
   await wait(`document.querySelector('.export-pdf-preview-image')?.naturalWidth>0`)
   assert.equal(await evaluate(`document.querySelector('.export-pdf-preview-image').src.startsWith('data:image/png')`), true)
   assert.equal(await evaluate(`document.querySelector('.export-pdf-preview-image').naturalWidth / document.querySelector('.export-pdf-preview-image').naturalHeight`), 4 / 3)
+  assert.deepEqual(await evaluate(`(async()=>{
+    const svg=new DOMParser().parseFromString(await window.floorExportRenders[0].image.text(),'image/svg+xml');
+    return [svg.documentElement.dataset.planTheme,svg.querySelector('style').textContent.includes('#91bcae')];
+  })()`), ['default', true])
   await screenshot('uniform-pdf-live-preview.png')
   await evaluate(`(()=>{
     const modal=document.querySelector('.export-pdf-modal');
@@ -199,7 +205,7 @@ try {
   assert.deepEqual(await evaluate(`(async()=>{
     const svg=new DOMParser().parseFromString(await window.floorExportRenders[1].image.text(),'image/svg+xml');
     return {
-      dark: Boolean(svg.querySelector('rect[fill="#172733"]')),
+      dark: Boolean(svg.querySelector('rect[fill="#1b3530"]')),
       grid: svg.querySelectorAll('line[data-export-grid]').length>30,
       guides: Boolean(svg.querySelector('.rect-guides, text.dim-label')),
       labels: Boolean(svg.querySelector('text')),
@@ -238,14 +244,16 @@ try {
   await click('.return-btn')
   await wait(`location.hash===${JSON.stringify(href(job))} && document.querySelector('.audit-floor-name')?.textContent==='Updated Main'`)
   assert.deepEqual(await titles(), ['Updated Main', 'Lower Level', 'Guest Suite / Addition', 'Loft Studio', 'Attic Storage (Empty)', 'New Roof Deck'])
-  await wait(`!!document.querySelectorAll('img.audit-floor-image')[1] && !!document.querySelector('.audit-floor-grid > :first-child img')`)
-  assert.equal(await evaluate(`fetch(document.querySelector('.audit-floor-grid > :first-child img').src).then(r=>r.text()).then(t=>t.toLowerCase().includes('updated drawing'))`), true)
+  await wait(`!!document.querySelectorAll('img.audit-floor-image')[1] && !!document.querySelector('.audit-floor-grid > .audit-floor-tile img')`)
+  assert.equal(await evaluate(`fetch(document.querySelector('.audit-floor-grid > .audit-floor-tile img').src).then(r=>r.text()).then(t=>t.toLowerCase().includes('updated drawing'))`), true)
   const refreshed = await floorScenes()
   assert.notEqual(refreshed[1].transform, scenes[1].transform, 'A change on the roof deck must reframe the unchanged basement')
   assert.equal(refreshed[0].transform, refreshed[1].transform)
   await go(href(empty))
   await wait(`document.querySelector('.audit-layout-empty')?.textContent.includes('No Home Layout Yet')`)
   assert.deepEqual(await titles(), [])
+  assert.equal(await evaluate(`document.querySelector('.audit-layout-actions button:nth-child(2)').disabled`), true)
+  assert.equal(await evaluate(`document.querySelector('.audit-model-tile') === null`), true)
   assert.equal(await evaluate(`document.querySelectorAll('iframe.audit-floor-render-frame').length`), 0)
   await repo(`const p=structuredClone((await r.getLayout('${job}')).project);p.floors=[];p.activeFloorId='';await r.saveLayout('${empty}',null,p);`)
   await send('Page.reload', { ignoreCache: true })
@@ -266,6 +274,8 @@ try {
   await send('Page.reload', { ignoreCache: true })
   await wait(`document.querySelector('.audit-layout-empty')?.textContent.includes('Home Layout could not be loaded')`)
   assert.deepEqual(await titles(), [])
+  assert.equal(await evaluate(`document.querySelector('.audit-layout-actions button:nth-child(2)').disabled`), true)
+  assert.equal(await evaluate(`document.querySelector('.audit-model-tile') === null`), true)
   assert.deepEqual(failures, [])
   console.log('PASS: saved floor previews, export style, navigation, revision refresh, isolation, enlargement and eight tablet layouts.')
 } finally { await close() }

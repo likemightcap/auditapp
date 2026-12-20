@@ -92,7 +92,7 @@ type ShellRepository = AuditRepository & Partial<Pick<LayoutRepository, 'getLayo
 
 function RouteContent({ route, repository, jobState, onRetry, recordsVersion, onOpenLayout, openingLayout }: {
   route: AuditRoute; repository: ShellRepository; jobState: ReadState<AuditJob | null>; onRetry: () => void; recordsVersion: number
-  onOpenLayout: () => void; openingLayout: boolean
+  onOpenLayout: (view?: '3d') => void; openingLayout: boolean
 }) {
   const sectionContent = (jobId: string, section: SectionId) => section === 'layout'
     ? <LayoutWorkspace key={jobId} jobId={jobId} repository={repository}
@@ -255,7 +255,7 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
       setLayoutError('Audit location could not be remembered. Navigation still works in this tab.')
     }
   }, [activeJobId, restoredJob, currentSection, snapshot.section, snapshot.buildingSection])
-  const openLayout = async () => {
+  const openLayout = async (view?: '3d') => {
     if (openingLayout) return
     if (document.querySelector('dialog[open]')) return
     if (!activeJobId || jobState.status !== 'ready' || !jobState.data || jobState.data.id !== activeJobId) {
@@ -279,7 +279,9 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
         scrollTop: (document.querySelector('.audit-info-body') ?? workspace.current)?.scrollTop ?? 0,
       })
       sessionStorage.setItem(RETURN_KEY, JSON.stringify(context))
-      window.location.assign(mapHref(activeJobId))
+      const target = new URL(mapHref(activeJobId), window.location.href)
+      if (view) target.searchParams.set('view', view)
+      window.location.assign(target.href)
     } catch (error) {
       setLayoutError(error instanceof Error ? error.message : 'Unable to save and open Layout. Your audit remains open.')
       setOpeningLayout(false)
@@ -360,7 +362,7 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
       editingDiagnostics && attic.session && attic.snapshot ? <DiagnosticsInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
       editingMeasuredWorkspace ? <section role="alert">Editing requires an audit repository with measurement support. No changes were saved.</section> :
       <RouteContent recordsVersion={createdVersion} route={route} repository={repository} jobState={jobState} onRetry={refreshJob}
-        onOpenLayout={() => { void openLayout() }} openingLayout={openingLayout} />}
+        onOpenLayout={view => { void openLayout(view) }} openingLayout={openingLayout} />}
   </ReviewContext.Provider>
   return <div className="audit-shell" ref={shell} data-job-workspace={hasWorkspace} data-sidebar-collapsed={sidebar.collapsed}
     onClickCapture={(event) => {

@@ -8,6 +8,7 @@ import { parseLayoutProject } from '../layout/layoutDocument'
 import { fitProjectFrame, floorViewport, frameFloorScene, type FloorBounds } from './projectFrame'
 import type { FloorRenderRequest } from './renderClient'
 import { zoneOverlayMarkup } from '../domain/hvac/zones'
+import floorScene from '../shared/floorScene.css?inline'
 import '../index.css'
 
 const boundsStyle: ExportPdfStyleOptions = {
@@ -111,8 +112,9 @@ export function startPreviewFrame(host: HTMLElement) {
       }
       await inlineImages(clone)
       const style = document.createElementNS('http://www.w3.org/2000/svg', 'style')
-      // Serialize the existing scene CSS, as the PDF preview does.
-      style.textContent = Array.from(document.styleSheets).flatMap(sheet => Array.from(sheet.cssRules, rule => rule.cssText)).join('\n')
+      // The saved SVG has no editor parent, including when opened offline.
+      clone.dataset.planTheme = options.themePreset
+      style.textContent = Array.from(document.styleSheets).flatMap(sheet => Array.from(sheet.cssRules, rule => rule.cssText)).join('\n') + '\n' + floorScene
       clone.prepend(style)
       image = new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml' })
     } catch (error) {

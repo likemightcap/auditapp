@@ -1,3 +1,4 @@
+import { ModelSwitch } from "./model3d/ModelSwitch";
 import { useEffect, useRef, useState } from "react";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { FloorTabs } from "./components/FloorTabs";
@@ -159,18 +160,13 @@ function EditorShell() {
   }, []);
 
   useEffect(() => {
-    const isCoarsePointer = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
-    const isSmallViewport = window.matchMedia("(max-width: 1366px)").matches;
-    if (!isCoarsePointer || !isSmallViewport) {
-      return;
-    }
-
+    const touchViewport = window.matchMedia("(hover: none) and (pointer: coarse) and (max-width: 1366px)");
     const body = document.body;
     const portraitQuery = window.matchMedia("(orientation: portrait)");
 
     const applyForcedLandscapeClasses = () => {
-      body.classList.add("force-landscape-device");
-      body.classList.toggle("force-landscape-portrait", portraitQuery.matches);
+      body.classList.toggle("force-landscape-device", touchViewport.matches);
+      body.classList.toggle("force-landscape-portrait", touchViewport.matches && portraitQuery.matches);
     };
 
     const orientationApi = screen.orientation as (ScreenOrientation & {
@@ -178,6 +174,7 @@ function EditorShell() {
     }) | null;
 
     const attemptLandscapeLock = () => {
+      if (!touchViewport.matches) return;
       orientationApi?.lock?.("landscape").catch(() => {
         // Some browsers only allow locking under specific contexts/user gestures.
       });
@@ -203,6 +200,7 @@ function EditorShell() {
     document.addEventListener("visibilitychange", onVisibilityChange);
     document.addEventListener("pointerdown", onPointerDown, { passive: true });
     portraitQuery.addEventListener("change", onResize);
+    touchViewport.addEventListener("change", onResize);
 
     return () => {
       body.classList.remove("force-landscape-device", "force-landscape-portrait");
@@ -211,6 +209,7 @@ function EditorShell() {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       document.removeEventListener("pointerdown", onPointerDown);
       portraitQuery.removeEventListener("change", onResize);
+      touchViewport.removeEventListener("change", onResize);
     };
   }, []);
 
@@ -388,11 +387,12 @@ function EditorShell() {
       <main className="main-stage">
         <header className="stage-header">
           <div className="stage-header-title">
-            <h1>HOME LAYOUT</h1>
+            <h1>Home Layout</h1>
             {integration ? <LayoutSaveStatus session={integration} level={activeFloor?.name} /> :
               activeFloor && <span className="stage-header-level">{activeFloor.name}</span>}
           </div>
           <div className="header-actions">
+            <ModelSwitch />
             <button type="button" disabled={!canUndo} onClick={() => dispatch({ type: "UNDO" })}>
               Undo
             </button>

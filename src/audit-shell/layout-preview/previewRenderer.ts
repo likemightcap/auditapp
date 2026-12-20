@@ -2,11 +2,7 @@ import type { LayoutDocument } from '../../layout/layoutDocument'
 import { FloorSceneClient } from '../../layout-export/renderClient'
 import type { ProjectFrame } from '../../layout-export/projectFrame'
 import type { ZoneOverlay } from '../../domain/hvac/zones'
-
-export const previewStyle = {
-  themePreset: 'light', hueColor: null, hideGrid: true, hideLabels: false,
-  hideLinearFeetMarkers: false, hideUtilities: false, hideZones: false,
-} as const
+import { previewStyle } from '../../layout-export/previewStyle'
 
 export function previewKey(layout: LayoutDocument, floorId: string, zones: readonly ZoneOverlay[] = []) {
   return JSON.stringify([layout.jobId, layout.id, layout.revision, floorId, previewStyle, zones])

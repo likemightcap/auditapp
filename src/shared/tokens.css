@@ -1,30 +1,60 @@
-/* Single source for design values shared by the audit shell and the Layout tool. */
+/* Home Layout, the audit shell and the portable 3D viewer use the same local fonts. */
+@font-face {
+  font-family: Manrope;
+  src: url('@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: Plex;
+  src: url('@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
 :root {
-  --ui-ink: #101d43;
-  --ui-muted: #496184;
-  --ui-blue: #0751c3;
-  --ui-navy: #072856;
-  --ui-border: #ccdcf5;
-  --ui-panel: #f8fbff;
-  --ui-gold: #ffbd19;
-  --ui-success: #147d35;
-  --ui-danger: #b0232c;
-  --ui-radius: 18px;
-  --ui-control-radius: 10px;
+  --ui-font: Manrope, Arial, sans-serif;
+  --ui-mono: Plex, monospace;
+  --ui-ink: #1c302d;
+  --ui-text: #243633;
+  --ui-muted: #64736f;
+  --ui-pine: #175849;
+  --ui-light: #e3eee8;
+  --ui-cream: #eff0eb;
+  --ui-paper: #fffefa;
+  --ui-border: #dedfda;
+  --ui-panel: #f5f6f1;
+  --ui-accent: #bc653f;
+  --ui-gold: #d18a52;
+  --ui-success: #247350;
+  --ui-danger: #a5392f;
+  --ui-radius: 12px;
+  --ui-control-radius: 7px;
   --ui-control-height: 44px;
-  --ui-shadow: 0 4px 12px #174e9420, 0 1px 2px #174e9410;
+  --ui-shadow: 0 2px 4px #172e2910, 0 10px 18px #36483e06;
   --ui-space: 16px;
-  --ui-focus: #1671d9;
-  --ui-primary: linear-gradient(165deg, #1879e4 0%, #0753c6 45%, #00327f 100%);
-  --ui-primary-border: #0d62cf;
-  --ui-secondary: linear-gradient(#fff, #eaf3ff);
-  --ui-secondary-border: #c0d7fa;
-  --ui-secondary-text: #0645aa;
+  --ui-focus: #d58b5c;
+  --ui-primary: var(--ui-pine);
+  --ui-primary-border: var(--ui-pine);
+  --ui-secondary: var(--ui-paper);
+  --ui-secondary-border: #d3dad3;
+  --ui-secondary-text: var(--ui-pine);
 }
 
-/* Layout tool aliases; html:root outranks index.css regardless of load order. */
+/* The editor's base stylesheet is shared with the PDF renderer. */
 html:root {
+  --font-main: var(--ui-font);
+  --font-title: var(--ui-font);
+  --font-ui: var(--ui-font);
+  --font-mono: var(--ui-mono);
   --text-main: var(--ui-ink);
   --text-dim: var(--ui-muted);
+  --bg-accent: var(--ui-pine);
+  --bg-toolbar: var(--ui-paper);
   --bg-panel: var(--ui-panel);
+  --bg-tab: var(--ui-cream);
+  --bg-app: var(--ui-cream);
 }
+
+html [data-touch-entry-bar] { background: var(--ui-paper); border-color: var(--ui-border); box-shadow: var(--ui-shadow); }
+html [data-touch-entry-bar] span { color: var(--ui-text); }
+html [data-touch-entry-bar] button { background: var(--ui-pine); border-radius: var(--ui-control-radius); }

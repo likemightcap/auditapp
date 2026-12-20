@@ -178,8 +178,8 @@ function applyExportThemePreset(svg: SVGSVGElement, preset: ExportPdfThemePreset
       line.setAttribute("opacity", "0.22");
     }
 
-    recolorVisibleStrokes(svg, "#55606b");
-    recolorAllText(svg, "#4e5760", "none");
+    recolorVisibleStrokes(svg, "#35584f");
+    recolorAllText(svg, "#243e37", "none");
 
     for (const ceilingText of Array.from(svg.querySelectorAll<SVGTextElement>("text.ceiling-number, text.ceiling-caption"))) {
       ceilingText.setAttribute("fill", "#ffffff");
@@ -192,17 +192,17 @@ function applyExportThemePreset(svg: SVGSVGElement, preset: ExportPdfThemePreset
     }
 
     for (const marker of Array.from(svg.querySelectorAll<SVGElement>(".rect-guides polygon, .rect-drag-size-cue polygon, .ceiling-overlay polygon"))) {
-      marker.setAttribute("fill", "#55606b");
+      marker.setAttribute("fill", "#35584f");
     }
     return;
   }
 
   if (preset === "dark") {
     if (backgroundRect) {
-      backgroundRect.setAttribute("fill", "#172733");
+      backgroundRect.setAttribute("fill", "#1b3530");
     }
     for (const line of gridLines) {
-      line.setAttribute("stroke", "#223848");
+      line.setAttribute("stroke", "#345149");
       line.setAttribute("opacity", "0.78");
     }
 
@@ -591,7 +591,7 @@ async function downloadLevelsPdf(
   const textFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const pageWidth = 612;
   const pageHeight = 792;
-  const navy = rgb(0.13, 0.22, 0.37);
+  const pine = rgb(0.09, 0.345, 0.286);
   const compassPngDataUrl = await createCompassIconPngDataUrl(120);
   const compassIconImage = await pdfDoc.embedPng(compassPngDataUrl);
 
@@ -603,7 +603,7 @@ async function downloadLevelsPdf(
       y: pageHeight - 62,
       size: 40,
       font: headerFont,
-      color: navy,
+      color: pine,
     });
 
     const titleRight = (projectName || "NEW ASSESSMENT").toUpperCase();
@@ -614,7 +614,7 @@ async function downloadLevelsPdf(
       y: pageHeight - 52,
       size: titleRightSize,
       font: textFont,
-      color: navy,
+      color: pine,
     });
 
     const x = 44;
@@ -629,7 +629,7 @@ async function downloadLevelsPdf(
       size: labelSize,
       rotate: degrees(90),
       font: textFont,
-      color: navy,
+      color: pine,
     });
     page.drawImage(await pdfDoc.embedPng(level.pngDataUrl), { x, y, width, height });
     drawPdfCompass(page, {
@@ -639,11 +639,11 @@ async function downloadLevelsPdf(
       orientation: details.totals.frontDoorOrientation,
       font: textFont,
       icon: compassIconImage,
-      color: navy,
+      color: pine,
     });
   }
 
-  appendDetailsPages(pdfDoc, details, projectName, headerFont, textFont, pageWidth, pageHeight, navy);
+  appendDetailsPages(pdfDoc, details, projectName, headerFont, textFont, pageWidth, pageHeight, pine);
 
   const bytes = await pdfDoc.save();
   const pdfBytes = new Uint8Array(bytes);

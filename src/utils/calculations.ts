@@ -1,3 +1,4 @@
+import { isOpenSpace } from "./rectanglePresets.ts";
 import type { FloorData, FloorPreset, MapEntity, Orientation, Project, WallPoint } from "../types";
 import { inferFloorPresetFromName, isAtticPreset, isBasementPreset, sortFloorsByPresetOrder } from "../constants/floors.ts";
 import { capeCodAverageHeight, getCapeCodGeometry, isCapeCodCeiling } from "./capeCodCeiling.ts";
@@ -170,7 +171,13 @@ function inferSingleLoopArea(floor: FloorData): number {
     return 0;
   }
 
-  return polygonArea(ordered);
+  const openings = openSpaceCells(floor.entities);
+  let removed = 0;
+  for (const key of openings) {
+    const [x, y] = key.split(",").map(Number);
+    if (pointInPolygon({ x: x + 0.5, y: y + 0.5 }, ordered)) removed++;
+  }
+  return Math.max(0, polygonArea(ordered) - removed);
 }
 
 function rectBounds(entity: MapEntity) {
@@ -629,6 +636,23 @@ function getDuplicateBaselineStateForFloor(
   };
 }
 
+// A void can be drawn on top of a copied floor. Subtract its grid cells
+// even when a larger, conditioned rectangle is still underneath it.
+function openSpaceCells(rectangles: MapEntity[]): Set<string> {
+  const cells = new Set<string>();
+  for (const entity of rectangles) {
+    if (!isOpenSpace(entity)) continue;
+    const { x1, y1, x2, y2 } = rectBounds(entity);
+    const polygon = isBumpOutRectangle(entity) ? bumpOutWorldPolygon(entity) : null;
+    for (let x = x1; x < x2; x++) {
+      for (let y = y1; y < y2; y++) {
+        if (!polygon || pointInPolygon({ x: x + 0.5, y: y + 0.5 }, polygon)) cells.add(`${x},${y}`);
+      }
+    }
+  }
+  return cells;
+}
+
 function collectOverflowCellsForFloor(floor: FloorData, baselineState: DuplicateBaselineState): {
   overhangCells: Set<string>;
   overUnconditionedCells: Set<string>;
@@ -670,6 +694,10 @@ function collectOverflowCellsForFloor(floor: FloorData, baselineState: Duplicate
     }
   }
 
+  for (const key of openSpaceCells(rectangles)) {
+    overhangCells.delete(key);
+    overUnconditionedCells.delete(key);
+  }
   return { overhangCells, overUnconditionedCells };
 }
 
@@ -796,6 +824,7 @@ export function conditionedRectangleCells(floor: FloorData): Set<string> {
     }
   }
 
+  for (const key of openSpaceCells(rectangles)) cells.delete(key);
   return cells;
 }
 
@@ -866,6 +895,10 @@ function computeFloorMetrics(floor: FloorData, previewEntity: MapEntity | null =
     }
   }
 
+  for (const key of openSpaceCells(rectangles)) {
+    coveredCells.delete(key);
+    cellCeilingHeights.delete(key);
+  }
   let ceilingVolumeFt3 = 0;
   for (const height of cellCeilingHeights.values()) {
     ceilingVolumeFt3 += height;
@@ -990,9 +1023,17 @@ export function calculateProjectDetailsReport(project: Project): ProjectDetailsR
     let unnamedRectangleCount = 0;
     let unnamedBumpOutCount = 0;
     let floorTotalAreaFt2 = 0;
+    const voidCenters = [...openSpaceCells(rectangles)].map((key) => {
+      const [x, y] = key.split(",").map(Number);
+      return { x: x + 0.5, y: y + 0.5 };
+    });
 
     const rectangleDetails: RectangleDetails[] = rectangles.map((entity) => {
-      const areaFt2 = rectangleAreaFt2(entity);
+      const polygon = voidCenters.length && isBumpOutRectangle(entity) ? bumpOutWorldPolygon(entity) : null;
+      const cutout = voidCenters.filter((center) =>
+        polygon ? pointInPolygon(center, polygon) : rectContainsPoint(entity, center),
+      ).length;
+      const areaFt2 = isOpenSpace(entity) ? 0 : Math.max(0, rectangleAreaFt2(entity) - cutout);
       floorTotalAreaFt2 += areaFt2;
 
       const normalizedLabel = String(entity.label ?? "").trim();
@@ -1025,7 +1066,7 @@ export function calculateProjectDetailsReport(project: Project): ProjectDetailsR
         label: normalizedLabel,
         shape: isBumpOut ? "bumpout" : "rectangle",
         areaFt2,
-        conditioned: !Boolean(entity.metadata.unconditioned),
+        conditioned: !entity.metadata.unconditioned && !isOpenSpace(entity),
       };
     });
 

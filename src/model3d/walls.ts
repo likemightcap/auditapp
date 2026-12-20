@@ -1,0 +1,397 @@
+import {
+  add,
+  area,
+  bounds,
+  clip,
+  courses,
+  cross,
+  edges,
+  eps,
+  merge,
+  minus,
+  point,
+  polygon,
+  rect,
+  scale,
+  unit,
+  z,
+  sub,
+  type Material,
+  type Mesh,
+  type Point,
+  type Shape,
+  type Vector,
+} from './geometry.ts'
+import { openSides } from './specialSpaces.ts'
+import type { Cell } from './plan.ts'
+import type { MapEntity } from '../types.ts'
+
+export type Side = { cell: Cell; a: Point; b: Point; length: number; dx: number; dy: number }
+export function perimeter(cells: Cell[]) {
+  const out: Side[] = []
+  for (const cell of cells)
+    edges(cell.shape, (a, b) => {
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1])
+      out.push({ a, b, length, dx: (b[0] - a[0]) / length, dy: (b[1] - a[1]) / length, cell })
+    })
+  return out
+}
+const contact = (cell: Cell): Material =>
+  cell.role === 'garage'
+    ? 'ToGarage'
+    : cell.role === 'attic' || cell.role === 'knee'
+      ? 'ToAtticWall'
+      : cell.role === 'crawl' || cell.role === 'basement'
+        ? 'ToCrawl'
+        : cell.role === 'slab'
+          ? 'ToGround'
+          : 'OuterWall'
+
+export interface Pin {
+  position: Vector
+  layer: string
+  title: string
+  detail: string
+  mode: 'front' | 'rear' | 'exploded' | 'top' | 'below' | 'underside' | 'layer' | 'left' | 'right'
+}
+export type BuildState = {
+  house: Mesh
+  shell: Mesh
+  pins: Pin[]
+  used: Map<MapEntity, string>
+  warnings: Set<string>
+  assumedBays: number
+  shared: number
+  overGarage: number
+  overCrawl: number
+  exposed: number
+  flat: number
+  contacts: Map<string, { overGarage: number; exposed: number }>
+}
+export function walls(state: BuildState, cells: Cell[]) {
+  const { house, shell, pins, used } = state
+  const sides = perimeter(cells.filter((c) => !openSides(c.role) && !c.seat))
+  const garages = new Set<string>()
+  for (const edge of sides) {
+    const { a, b, cell: c, length, dx, dy } = edge
+    const { role, layer, source, base, conditioned } = c
+    const below = c.order < 0,
+      attic = role === 'attic',
+      garage = role === 'garage'
+    const depth = below ? 0.58 : Math.min(0.37, length / 4)
+    const u = unit([dx, dy, 0]),
+      n = cross(u, z(1)),
+      o = point(a, 0)
+    const local = (x: number, h: number, d = 0): Vector => add(add(o, scale(u, x)), add(z(h), scale(n, d)))
+    const along = (x: number, y: number) => (x - a[0]) * dx + (y - a[1]) * dy
+    const offset = (x: number, y: number) => (x - a[0]) * dy - (y - a[1]) * dx
+    const top = (p: Point) => c.height(...p)
+    const full = merge(
+      polygon([
+        [0, c.bottom],
+        [length, c.bottom],
+        [length, top(b)],
+        [0, top(a)],
+      ]),
+    )
+    let surface = full,
+      boundary = conditioned ? full : []
+    const adjacent: { shape: Shape; m: Material }[] = []
+    // Compare vertical polygons on opposing collinear edges across *all*
+    // stories. This cancels interior faces beside a two-story vaulted wing.
+    for (const other of sides) {
+      if (dx * other.dx + dy * other.dy > -0.999999 || Math.abs(offset(...other.a)) > eps) continue
+      const s = along(...other.b),
+        t = along(...other.a)
+      if (t < eps || s > length - eps) continue
+      const d = other.cell
+      const section = polygon([
+        [s, d.bottom],
+        [t, d.bottom],
+        [t, d.height(...other.a)],
+        [s, d.height(...other.b)],
+      ])
+      const common = clip(full, section)
+      if (!common.length || area(common) < eps) continue
+      if (d.conditioned || (!conditioned && d.order === c.order)) surface = minus(surface, common)
+      if (conditioned) {
+        boundary = minus(boundary, common)
+        if (!d.conditioned) {
+          const m = contact(d)
+          if (m === 'ToGarage') state.shared += area(common)
+          adjacent.push({ shape: common, m })
+        }
+      }
+    }
+    if (!surface.length && !boundary.length && !adjacent.length) continue
+    // The deck already fills the band below a finished upper floor.
+    if (role !== 'open' && !below && base > c.bottom)
+      surface = minus(surface, rect(-1, c.bottom - 1, length + 1, base))
+    if (below) surface = clip(surface, rect(-1, c.bottom, length + 1, -0.63))
+    const key = garage
+      ? 'Garage walls'
+      : below
+        ? 'Foundation wall'
+        : attic
+          ? 'Gable and eaves'
+          : 'Exterior walls'
+    const box = (mat: Material, x: number, h: number, X: number, H: number, d: number, D: number) => {
+      if (X - x > eps && H - h > eps)
+        house.box(mat, local(x, h, d), scale(u, X - x), z(H - h), scale(n, D - d))
+    }
+    // Inferred gables inherit the story's source, not another set of openings.
+    const openings =
+      layer === 'Roof'
+        ? []
+        : c.floor.entities.filter(
+            (e) =>
+              (e.type === 'door' || e.type === 'window') &&
+              Math.abs(offset(e.x, e.y)) < 0.025 &&
+              along(e.x, e.y) > -Math.abs(e.width) / 2 &&
+              along(e.x, e.y) < length + Math.abs(e.width) / 2,
+          )
+    const holes: Shape[] = [],
+      trim: Shape[] = []
+    for (const e of openings) {
+      const center = along(e.x, e.y),
+        wdw = e.type === 'window',
+        w = Math.abs(e.width),
+        h = Math.abs(e.height)
+      if (w < 0.1 || h < 0.1 || c.role === 'slab') continue
+      const l = center - w / 2,
+        r = center + w / 2,
+        head = Math.min(7, c.height(e.x, e.y) - base - 0.35)
+      const sill = base + (wdw ? Math.max(0.06, head - h) : 0),
+        j = sill + h
+      const hole = rect(l, sill, r, j)
+      const cut = clip(hole, surface)
+      if (!cut.length) continue
+      holes.push(hole)
+      trim.push(rect(l - 0.15, sill - 0.14, r + 0.15, j + 0.15))
+      const name =
+        (wdw
+          ? 'Window'
+          : e.metadata.doorKind === 'double'
+            ? 'Double door'
+            : e.metadata.doorKind === 'sliding'
+              ? 'Sliding door'
+              : 'Door') +
+        ' · ' +
+        w +
+        ' × ' +
+        h +
+        ' ft'
+      if (conditioned) {
+        const path = clip(cut, merge(boundary, ...adjacent.map((r) => r.shape)))
+        shell.group(layer, name).plate(wdw ? 'BoundaryGlass' : 'BoundaryDoor', path, local)
+        if (wdw && w >= 5) {
+          shell
+            .group(layer, 'Sashes')
+            .plate('Frame', clip(path, rect(center - 0.05, sill, center + 0.05, j)), (x, y) =>
+              local(x, y, 0.01),
+            )
+        }
+      }
+      if (used.has(e) || center < -0.01 || center > length + 0.01) continue
+      used.set(e, layer)
+      if (j > c.height(e.x, e.y) + 0.005)
+        state.warnings.add('An opening is taller than its wall. Verify the opening and ceiling heights.')
+      house.group(layer, name)
+      box('Fascia', l - 0.14, sill, l, j + 0.12, -0.11, 0.13)
+      box('Fascia', r, sill, r + 0.14, j + 0.12, -0.11, 0.13)
+      box('Fascia', l - 0.18, j, r + 0.18, j + 0.14, -0.08, 0.16)
+      if (wdw) box('Fascia', l - 0.18, sill - 0.15, r + 0.18, sill, -0.11, 0.22)
+      const frame = (mat: Material, x: number, X: number, y: number, Y: number, t: number) => {
+        for (const q of [x, X - t]) box(mat, q, y, q + t, Y, -depth, 0.055)
+        for (const q of [y, Y - t]) box(mat, x + t, q, X - t, q + t, -depth, 0.055)
+      }
+      frame('Frame', l, r, sill, j, 0.115)
+      if (wdw || e.metadata.doorKind === 'double' || e.metadata.doorKind === 'sliding') {
+        const count = w >= 5 || !wdw ? 2 : 1
+        for (let i = 0; i < count; i++) {
+          const x = l + 0.115 + (i * (w - 0.23)) / count,
+            X = x + (w - 0.23) / count,
+            t = wdw ? 0.058 : 0.175
+          frame(wdw ? 'Frame' : 'Oak', x, X, sill + 0.115, j - 0.115, t)
+          box(
+            role === 'sunroom' ? 'Screen' : 'Glass',
+            x + t,
+            sill + 0.115 + t,
+            X - t,
+            j - 0.115 - t,
+            -0.17,
+            -0.094,
+          )
+          if (wdw && h >= 3.9) box('Frame', x, j - 1.49, X, j - 1.42, -0.2, 0.045)
+          if (!wdw)
+            for (let q = 1; q <= 2; q++)
+              box('Oak', x, sill + (q * h) / 3, X, sill + (q * h) / 3 + 0.065, -0.18, 0.01)
+        }
+      } else {
+        box('Oak', l + 0.1, sill + 0.1, r - 0.1, j - 0.1, -0.2, -0.03)
+        for (let i = 1; i < 6; i++)
+          box('Walnut', l + 0.1, sill + (h * i) / 6, r - 0.1, sill + (h * i) / 6 + 0.03, -0.05, -0.01)
+        box('Brass', l + 0.32, sill + h * 0.36, l + 0.39, sill + h * 0.54, -0.03, 0.11)
+      }
+      const facing = Math.abs(dx) > 0.7 ? (dx < 0 ? 'front' : 'rear') : dy < 0 ? 'left' : 'right'
+      if (!wdw || facing === 'left' || facing === 'right') {
+        const title = wdw
+          ? c.order > 0
+            ? 'Upper window'
+            : 'Window'
+          : facing === 'front'
+            ? 'Entry door'
+            : name.split(' · ')[0]
+        pins.push({
+          layer,
+          mode: facing,
+          position: local(center, sill + h * 0.5),
+          title,
+          detail: w + ' × ' + h + ' ft',
+        })
+      }
+    }
+    // A short paved walk is context only. Stop before any other footprint.
+    if (c.order === 0 && dx < -0.999 && !garage) {
+      const door = openings.find((e) => e.type === 'door' && used.has(e))
+      if (door) {
+        const x = door.x,
+          y = door.y,
+          r = Math.max(1.7, Math.min(3, door.width * 0.63))
+        const outline = merge(...cells.filter((v) => v.order === 0).map((v) => v.shape))
+        const site = house.group('Site', 'Illustrative entry')
+        for (let k = 0; k < 6; k++) {
+          const p = rect(x - r, y + k * 2 + 0.05, x + r, y + k * 2 + 1.98)
+          if (clip(p, outline).length) break
+          site.slab('Stone', p, -0.45, k ? -0.225 : -0.08)
+        }
+      }
+    }
+    // A large unobstructed front garage edge can carry an illustrative
+    // overhead door. Never overwrite a mapped opening or a party wall.
+    if (
+      garage &&
+      dx < -0.999 &&
+      length >= 9 &&
+      !openings.length &&
+      !garages.has(source.id) &&
+      !c.floor.entities.some((e) => e.type === 'door' && e.metadata.hostRectId === source.id && e.width > 7)
+    ) {
+      const w = length >= 19 ? 16 : Math.min(9, length - 1.5),
+        h = Math.min(7, c.top - base - 0.5)
+      const l = (length - w) / 2,
+        r = l + w,
+        hole = rect(l, base, r, base + h)
+      if (h > 4 && area(clip(surface, hole)) >= w * h - eps) {
+        garages.add(source.id)
+        state.assumedBays++
+        holes.push(hole)
+        trim.push(rect(l - 0.2, base, r + 0.2, base + h + 0.2))
+        house.group(layer, 'Assumed overhead door · ' + w + ' × ' + h + ' ft')
+        box('Walnut', l, base, r, base + h, -0.22, -0.14)
+        for (let i = 0; i < 7; i++) {
+          const from = base + (i * h) / 7
+          box('Spruce', l + 0.04, from + 0.028, r - 0.04, from + h / 7, -0.16, -0.08)
+          for (let k = 0; k < 4; k++)
+            box(
+              'Larch',
+              l + 0.1 + (k * w) / 4,
+              from + 0.09,
+              l + ((k + 1) * w) / 4 - 0.1,
+              from + h / 7 - 0.055,
+              -0.09,
+              -0.06,
+            )
+        }
+        for (const q of [l - 0.2, r]) box('Fascia', q, base, q + 0.2, base + h, -0.17, 0.14)
+        box('Fascia', l - 0.2, base + h, r + 0.2, base + h + 0.2, -0.16, 0.14)
+        if (conditioned) shell.group(layer, 'Garage door').plate('BoundaryDoor', hole, local)
+        if (c.order === 0)
+          for (let k = 0; k < 3; k++) {
+            house
+              .group('Site', 'Illustrative driveway')
+              .slab(
+                'Stone',
+                rect(b[0] + 0.5, b[1] + k * 3 + 0.033, a[0] - 0.5, b[1] + (k + 1) * 3),
+                -0.42,
+                -0.19,
+              )
+          }
+      }
+    }
+    const punched = minus(surface, ...holes)
+    if (conditioned) {
+      shell
+        .group(layer, key)
+        .plate(
+          below ? 'ToGround' : role === 'sunroom' ? 'BoundaryGlass' : 'OuterWall',
+          minus(boundary, ...holes),
+          local,
+        )
+      for (const part of adjacent)
+        shell.group(layer, 'Shared wall').plate(part.m, minus(part.shape, ...holes), local)
+    }
+    if (!punched.length) continue
+    if (role === 'sunroom') {
+      const panels = house.group(layer, 'Glazed enclosure')
+      panels.plate('Screen', punched, (x, h) => local(x, h, -0.08))
+      // Framing terminates at actual mapped windows and doors.
+      const framing = (shape: Shape) =>
+        panels.plate('Frame', clip(punched, shape), (x, h) => local(x, h, -0.17), scale(n, 0.2))
+      const count = Math.min(80, Math.ceil(length / 3.5))
+      for (let i = 0; i <= count; i++) {
+        const x = (i * length) / count
+        framing(rect(x - 0.065, c.bottom, x + 0.065, Math.max(top(a), top(b))))
+      }
+      for (const h of [base, base + 2.6]) framing(rect(0, h, length, h + 0.105))
+      framing(
+        polygon([
+          [0, top(a) - 0.2],
+          [length, top(b) - 0.2],
+          [length, top(b)],
+          [0, top(a)],
+        ]),
+      )
+      continue
+    }
+    const bay = source.metadata.shapeType === 'bumpout' || Math.min(source.width, source.height) <= 1.2
+    const oak =
+      bay ||
+      (!below &&
+        !garage &&
+        dx < -0.99 &&
+        ((c.order > 0 && source.height < source.width * 1.4 && length <= 14 && source.width <= 15) ||
+          openings.some((e) => e.type === 'door')))
+    const wallColor = below ? 'Concrete' : oak ? 'Larch' : 'Chalk'
+    house
+      .group(layer, key)
+      .plate(
+        wallColor,
+        punched,
+        (x, h) => local(x, h, -depth),
+        scale(n, depth),
+        below ? 'Concrete' : 'Reveal',
+        below ? 'Concrete' : 'Limewash',
+      )
+    if (below) {
+      const lo = bounds(punched).y
+      box('Footing', 0, lo - 0.35, length, lo, -depth - 0.22, 0.22)
+      continue
+    }
+    const visible = minus(punched, ...trim, ...adjacent.map((p) => p.shape))
+    if (!visible.length) continue
+    house.group(layer, 'Exterior trim')
+    const vertical = oak || attic || c.order > 0
+    courses(visible, vertical, oak ? 0.52 : vertical ? 1.04 : 0.54, (l, r) => {
+      const w = oak ? 0.024 : vertical ? 0.085 : 0.026
+      const a = local(...l, 0.012),
+        b = local(...r, 0.012)
+      if (Math.hypot(...sub(a, b)) > 0.05)
+        house.beam(oak ? 'Spruce' : vertical ? 'Limewash' : 'Reveal', a, b, w, w)
+    })
+    for (const s of [0.08, length - 0.08]) {
+      const corner = clip(visible, rect(s - 0.078, base, s + 0.078, Math.min(top(a), top(b))))
+      if (corner.length) house.plate('Fascia', corner, local, scale(n, 0.078))
+    }
+  }
+}

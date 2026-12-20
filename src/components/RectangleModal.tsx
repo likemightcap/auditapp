@@ -38,6 +38,7 @@ const STANDARD_LABEL_OPTIONS = [
   "Sunroom",
   "Porch/Patio",
   "Car Port",
+  "Open Space",
   "Garage (conditioned)",
   "Custom",
 ] as const;
@@ -94,15 +95,15 @@ function defaultRectangleColorForOptions(unconditioned: boolean, ceilingType: Ce
 function colorSwatch(color: string): { fill: string; border: string } {
   switch (color.toUpperCase()) {
     case "BLUE":
-      return { fill: "#2f8eff", border: "#2a62a8" };
+      return { fill: "#386e91", border: "#275572" };
     case "GREEN":
-      return { fill: "#2ab56a", border: "#2a8a58" };
+      return { fill: "#288667", border: "#175849" };
     case "RED":
-      return { fill: "#d94a43", border: "#9f4945" };
+      return { fill: "#a65941", border: "#864633" };
     case "YELLOW":
-      return { fill: "#f2ca45", border: "#b28d2d" };
+      return { fill: "#bd8638", border: "#93672c" };
     default:
-      return { fill: "#2f8eff", border: "#2a62a8" };
+      return { fill: "#386e91", border: "#275572" };
   }
 }
 
@@ -216,8 +217,9 @@ export function RectangleModal({
   const isBasementCrawlspace = isBasementFloor && labelOption === "Crawlspace";
   const isBasementSlab = isBasementFloor && labelOption === "Slab";
   const showBasementCrawlspaceUnconditioned = isBasementCrawlspace && !floorUnconditioned;
-  const effectiveUnconditioned = isBasementSlab ? true : unconditioned;
-  const effectiveCeilingType: CeilingType = isBasementSlab ? "none" : ceilingType;
+  const isOpenSpace = labelOption === "Open Space";
+  const effectiveUnconditioned = isBasementSlab || isOpenSpace || unconditioned;
+  const effectiveCeilingType: CeilingType = isBasementSlab || isOpenSpace ? "none" : ceilingType;
   const capeCodSpanFt = effectiveCeilingType === "cape-cod-horizontal" ? heightFt : widthFt;
   const capeCodSizeError = isCapeCodCeiling(effectiveCeilingType) && capeCodSpanFt < CAPE_COD_MIN_SPAN_FT;
 
@@ -412,6 +414,23 @@ export function RectangleModal({
                 setCustomLabel("");
               }
 
+              if (labelOption === "Open Space" && nextOption !== "Open Space") {
+                setCeilingType("standard");
+                setUnconditioned(false);
+                setColor("BLUE");
+                setColorManuallySet(false);
+              }
+              if (nextOption === "Open Space") {
+                setCeilingType("none");
+                setUnconditioned(true);
+                setColor("YELLOW");
+                setColorManuallySet(false);
+              }
+              if (nextOption === "Garage (conditioned)") {
+                setUnconditioned(false);
+                setColor(defaultRectangleColorForOptions(false, ceilingType));
+                setColorManuallySet(false);
+              }
               if (
                 nextOption === "Garage" ||
                 nextOption === "Sunroom" ||
@@ -519,7 +538,8 @@ export function RectangleModal({
               <input
                 id="rectUnconditioned"
                 type="checkbox"
-                checked={unconditioned}
+                checked={effectiveUnconditioned}
+                disabled={isOpenSpace}
                 onChange={(event) => {
                   const nextUnconditioned = event.target.checked;
                   setUnconditioned(nextUnconditioned);
@@ -528,7 +548,7 @@ export function RectangleModal({
                   }
                 }}
               />
-              <span>Exclude from area and volume</span>
+              <span>{isOpenSpace ? "Open to below. Place upper windows here. Set room height below." : "Exclude from area and volume"}</span>
             </label>
           </div>
         )}
@@ -548,7 +568,7 @@ export function RectangleModal({
           </div>
         )}
 
-        {!isAtticFloor && (
+        {!isAtticFloor && !isOpenSpace && (
           <>
             <div className="modal-row ceiling-row">
               <label>CEILING TYPE:</label>

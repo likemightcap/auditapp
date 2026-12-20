@@ -9,25 +9,31 @@ const mapBaseline = {
 }
 const baseline = '23c3342151817a595e49f36919ad01fccabd897c'
 const approvedMapSeams = new Set([
-  'src/main.tsx', 'src/App.tsx', 'src/state/EditorContext.tsx',
+  'vite.config.ts', 'src/main.tsx', 'src/App.tsx', 'src/state/EditorContext.tsx',
   'src/components/Workspace.tsx', 'src/components/LeftToolbar.tsx', 'src/components/LevelModal.tsx', 'src/components/ExportPdfModal.tsx',
   'src/components/WindowModal.tsx', 'src/components/DoorModal.tsx', 'src/components/SlidingGlassDoorModal.tsx',
-  'src/types.ts', 'src/state/editorReducer.ts',
+  'src/types.ts', 'src/state/editorReducer.ts', 'src/components/RectangleModal.tsx', 'src/utils/calculations.ts',
 ])
 const phase5Checkpoint = '56005a47336d80fe592f673e6ed1b15842458e51'
 // Pin the complete bytes of explicitly approved seams: the two Phase 9B export seams and the
 // Phase 11 HVAC zone layer mount in App.tsx and Hide Zones export option in ExportPdfModal.tsx, plus the Workspace.tsx rectangle label layout (dimensions, shrinking and outside boxes). None is exempted from subsequent protected-map checks.
+// Also pin the viewer integration and live tablet orientation handling, print palette, attic copy defaults,
+// Open Space option and void subtraction in the map totals.
 const approvedExportSources = {
+  'src/components/RectangleModal.tsx': '78c01142bb83defee196be755885ac47b51d17a09c5f61aa06c4a9da86a43ea0',
+  'src/components/LevelModal.tsx': 'da0b1ea61ba307b7bb3d8d692b8385a52fc1385c07fcc59b16d76deae6a8cf94',
+  'src/utils/calculations.ts': '773bf0c543142502794450e57c877b848e80f2f67fe2527e37cd661a2477c157',
+  'vite.config.ts': 'b2719c9fd5e825aea6bcd831724b05ca4d4e35090c2d5624ac1f448fa98e89c0',
   'src/main.tsx': '5bb343fb5549087781d645bb3ee8b8b3e8e4f0d4acbed9054a6ca8d1634e9e8b',
-  'src/components/LeftToolbar.tsx': 'a04278b17e0ecd83a4ad0a0e60691178b754a7842bf8bcaa48ae0035a695d4d7',
+  'src/components/LeftToolbar.tsx': 'cc5736903d54cdac5cd283d0b6bcd9120738d887597f3a834e8138214de5b842',
   'src/components/ExportPdfModal.tsx': 'e75455fd748090b241d228703edc78e28dff671d68a94daa53b0f48f29d365ed',
   'src/components/Workspace.tsx': '9b7fa4b98f1c518e259fe7141aa10d8fee423a57612ac39b949af27630f7d7f8',
   'src/components/WindowModal.tsx': '0f8b3bb9bcd6c0f47805c92a13032694894827ca23bdea3a8728c0b6ebedcb37',
   'src/components/DoorModal.tsx': 'a4c778581ebd59ddb224eaaa0836dc9d873818fefd58335587450d82ea6a40d5',
   'src/components/SlidingGlassDoorModal.tsx': '5f607334ac90a00cfa3ebf1bc296ad18d9f6b2c6711d73f3c6362095a3aef1db',
   'src/types.ts': '1c44e6b1c08304aeca421db60a48ae33550fe74cdcdd5ffffdae60d263a1af6b',
-  'src/state/editorReducer.ts': '3cb29c174e2863e2ebb17822e214e0a25f1ac67fd749c8321424402321652a49',
-  'src/App.tsx': '26777078c39c817b5730e2c9bd652229cdfcd0f630f7b6f81af0e66776ec6932',
+  'src/state/editorReducer.ts': '9b5d083c0b03099bbbcb39cd399307a3657f3320b0f6fa0d439ab2b995538402',
+  'src/App.tsx': '6d6994ec34b55eba823a22c1881a7444426faac7eb0fecd0e36f7b9871fa2128',
 }
 const approvedMeasurements = new Set(['src/measurements/model.ts', 'src/measurements/MapDataAdapter.ts', 'src/measurements/MeasurementBridge.ts'])
 const frozenIntegration = execFileSync('git', ['ls-tree', '-r', '--name-only', phase5Checkpoint, '--', 'src/layout', 'src/measurements'],
@@ -60,11 +66,7 @@ for (const file of protectedFiles) {
   const original = execFileSync('git', ['show', `${baseline}:${file}`])
   // These deployment files have explicit contracts below; map code, styles and assets stay pinned.
   if (['index.html', 'public/sw.js', 'public/manifest.webmanifest'].includes(file)) continue
-  // Only the conditioned-cell and bump-out outline helpers are exported for zone geometry; their logic is unchanged.
-  const expected = file === 'src/utils/calculations.ts'
-    ? Buffer.from(original.toString().replace('function conditionedRectangleCells(', 'export function conditionedRectangleCells(')
-      .replace('\nfunction bumpOutWorldPolygon(', '\nexport function bumpOutWorldPolygon(')) : original
-  assert.deepEqual(await readFile(new URL(`../${file}`, import.meta.url)), expected,
+  assert.deepEqual(await readFile(new URL(`../${file}`, import.meta.url)), original,
     `Protected source changed outside approved integration seams: ${file}`)
 }
 
