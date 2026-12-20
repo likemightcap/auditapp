@@ -1186,6 +1186,7 @@
         }
       }
 
+      #returnJob,
       #back {
         height: 37px;
         padding: 0 12px;
@@ -1194,6 +1195,14 @@
         background: #f4f8f2;
         flex-shrink: 0;
         font-size: 13px;
+      }
+      #returnJob {
+        background: var(--pine);
+        color: white;
+        white-space: nowrap;
+      }
+      #returnJob svg {
+        transform: rotate(180deg);
       }
       .brand {
         min-width: 0;
@@ -1223,7 +1232,7 @@
         max-width: min(190px, 40vw);
         overflow-wrap: anywhere;
       }
-      @media (max-width: 1140px) {
+      @media (max-width: 1340px) {
         header {
           gap: 9px;
           padding-inline: 12px;
@@ -1234,11 +1243,19 @@
         .brand h1 {
           font-size: 18px;
         }
+        #returnJob,
+        #back {
+          padding: 0 8px;
+        }
+      }
+      @media (max-width: 1140px) {
         .tools button span {
           display: none;
         }
-        #back {
-          padding: 0 8px;
+      }
+      @media (min-width: 841px) and (max-width: 999px), (max-width: 535px) {
+        #returnJob span {
+          display: none;
         }
       }
       @media (max-width: 840px) {
@@ -1328,6 +1345,9 @@
           data-i="download"
         ></button>
       </div>
+      <button id="returnJob" hidden aria-label="Return to Job" title="Return to Job" data-i="arrow">
+        <span>Return to Job</span>
+      </button>
     </header>
     <main>
       <aside>

@@ -1,7 +1,11 @@
 # Home Layout in 3D
 
-In a job, choose **Layout**. Draw a footprint or load a saved map, then choose
-**3D Model** in the editor header. Choose **2D Layout** to resume editing.
+In a job, choose **Layout**. When a saved footprint is available, select
+the **3D Exterior** snapshot or **Open 3D Model**. The snapshot uses the
+viewer's default three-quarter camera and refreshes with the saved revision.
+You can also choose **Open Home Layout**, draw a footprint or load a saved
+map, then choose **3D Model** in the editor header. Choose **2D Layout** to
+resume editing or **Return to Job** to save and return to the audit.
 Opening the viewer keeps the map, camera, floor selection, undo history and job
 session mounted. Reopening it rebuilds the model from the current project.
 
@@ -36,9 +40,9 @@ The HTML includes the job label and plans. Treat it like a copy of the drawing.
   labels. The 3D model matches the attic to ceiling planes by overlap.
   If an older Flat label covers a pitched room, Notes flags the mismatch.
   Edit that label in 2D to change the audit's insulation classification.
-- The editor, default PDF and **Plans** use the same palette. The audit
-  Layout overview uses its light variant with the grid hidden. On touch
-  tablets the viewer follows Home Layout's landscape orientation.
+- The editor, PDF preview and default PDF use a sage background. **Plans**
+  and the audit Layout overview share the light theme with the grid hidden.
+  On touch tablets the viewer follows Home Layout's landscape orientation.
 
 ## Interpretation
 
@@ -65,7 +69,7 @@ The HTML includes the job label and plans. Treat it like a copy of the drawing.
 The editor loads the viewer bundle on demand. A worker in `src/model3d`
 builds geometry in feet and writes the GLBs. The Vite plugin in
 `scripts/viewerDocument.ts` packages the same controller, fonts and Three.js
-for the embedded and downloaded viewer. Interactive viewing requires WebGL 2.
+for the embedded and downloaded viewer. Snapshots and interactive viewing require WebGL 2.
 Plans and downloads are available without WebGL. Generation runs locally.
 
 Run `npm test` for geometry and existing application tests. Run `npm run build`

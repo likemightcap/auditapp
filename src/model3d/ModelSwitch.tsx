@@ -1,20 +1,30 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useEditor } from '../state/EditorContext'
+import { canModel } from './canModel'
 
 export function ModelSwitch() {
   const {
     state: { project },
+    integration,
   } = useEditor()
-  const [open, setOpen] = useState(false)
+  const ready = canModel(project)
+  const [open, setOpen] = useState(() =>
+    Boolean(integration && ready && new URLSearchParams(window.location.search).get('view') === '3d'),
+  )
   const [html, setHtml] = useState('')
   const [error, setError] = useState('')
   const modal = useRef<HTMLDialogElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
-  const ready = project.floors.some(
-    (f) =>
-      f.wallSegments.length >= 3 || f.entities.some((e) => e.type === 'rectangle' && e.width && e.height),
-  )
+
+  useEffect(() => {
+    if (!integration) return
+    const url = new URL(window.location.href)
+    if (url.searchParams.get('view') !== '3d') return
+    // Consume the shortcut once. Reloading after switching to 2D stays in the editor.
+    url.searchParams.delete('view')
+    window.history.replaceState(window.history.state, '', url)
+  }, [integration])
 
   useEffect(() => {
     if (!open) return
@@ -22,8 +32,14 @@ export function ModelSwitch() {
     dialog.showModal()
     const task = new AbortController()
     const close = (event: MessageEvent) => {
-      if (event.source === frame.current?.contentWindow && event.data?.type === 'home-layout-close-3d')
+      if (event.source !== frame.current?.contentWindow) return
+      if (event.data?.type === 'home-layout-close-3d') setOpen(false)
+      if (event.data?.type === 'home-layout-return-job') {
+        // Uncover the editor so a failed save can offer its normal recovery actions.
         setOpen(false)
+        if (integration) integration.onReturn()
+        else window.history.back()
+      }
     }
     // Keep the underlying map's global Delete / undo shortcuts out of the dialog.
     const intercept = (event: KeyboardEvent) => {
@@ -48,7 +64,7 @@ export function ModelSwitch() {
       window.removeEventListener('keydown', intercept, true)
       dialog.close()
     }
-  }, [open, project])
+  }, [open, project, integration])
 
   return (
     <>

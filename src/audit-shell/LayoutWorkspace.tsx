@@ -6,6 +6,8 @@ import { zoneOverlays, type ZoneOverlay } from '../domain/hvac/zones'
 import { Icon } from './Icon'
 import { ModalHeading, PanelHeading } from './DesignSystem'
 import { useEditingDialog } from './useEditingDialog'
+import { canModel } from '../model3d/canModel'
+import { ModelPreview } from './layout-preview/ModelPreview'
 import { FloorPreviewRenderer } from './layout-preview/previewRenderer'
 import { SubsectionNavigation } from './SubsectionNavigation'
 import { AttachmentContext } from './attachments/AttachmentContext'
@@ -127,7 +129,9 @@ function FloorTile({ layout, zones, floor, renderer, enlarge }: {
   </article>
 }
 
-function Floors({ layout, zones }: { layout: LayoutDocument; zones: Zones }) {
+function Floors({ layout, zones, openModel, opening }: {
+  layout: LayoutDocument; zones: Zones; openModel: (() => void) | null; opening: boolean
+}) {
   const [renderer, setRenderer] = useState<FloorPreviewRenderer | null>(null)
   const [enlargedFloorId, setEnlargedFloorId] = useState<string | null>(null)
   useEffect(() => {
@@ -136,15 +140,18 @@ function Floors({ layout, zones }: { layout: LayoutDocument; zones: Zones }) {
     return () => instance.dispose()
   }, [])
   return <>
-    <div className="audit-floor-grid">{renderer && layout.project.floors.map(floor =>
-      <FloorTile key={floor.id} layout={layout} zones={zones} floor={floor} renderer={renderer} enlarge={setEnlargedFloorId} />)}</div>
+    <div className="audit-floor-grid">
+      {openModel && <ModelPreview layout={layout} open={openModel} opening={opening} />}
+      {renderer && layout.project.floors.map(floor =>
+        <FloorTile key={floor.id} layout={layout} zones={zones} floor={floor} renderer={renderer} enlarge={setEnlargedFloorId} />)}
+    </div>
     {renderer && enlargedFloorId && <EnlargedFloor layout={layout} zones={zones} renderer={renderer}
       floorId={enlargedFloorId} navigate={setEnlargedFloorId} close={() => setEnlargedFloorId(null)} />}
   </>
 }
 
 export function LayoutWorkspace({ jobId, repository, onOpen, opening }: {
-  jobId: string; repository: Partial<LayoutRepository> & { get?: (id: string) => Promise<AuditJob | null> }; onOpen: () => void; opening: boolean
+  jobId: string; repository: Partial<LayoutRepository> & { get?: (id: string) => Promise<AuditJob | null> }; onOpen: (view?: '3d') => void; opening: boolean
 }) {
   const [read, setRead] = useState<LayoutRead>({ status: 'loading' })
   const [attempt, retry] = useState(0)
@@ -177,6 +184,7 @@ export function LayoutWorkspace({ jobId, repository, onOpen, opening }: {
     return () => { active = false; window.removeEventListener('pageshow', onPageShow) }
   }, [attempt, jobId, repository])
   const layout = read.status === 'ready' ? read.layout : null
+  const openModel = layout && canModel(layout.project) ? () => onOpen('3d') : null
   const count = layout?.project.floors.length ?? 0
   const attachments = useContext(AttachmentContext)
   const registerFloors = attachments?.floors
@@ -196,15 +204,18 @@ export function LayoutWorkspace({ jobId, repository, onOpen, opening }: {
           <button type="button" className="audit-button audit-button-secondary"
             onClick={() => { setRead({ status: 'loading' }); retry(value => value + 1) }}>Retry loading</button></div> :
         layout && count ? <Floors key={JSON.stringify([layout.id, layout.revision, read.status === 'ready' ? read.zones : []])} layout={layout}
-          zones={read.status === 'ready' ? read.zones : []} /> :
+          openModel={openModel} opening={opening} zones={read.status === 'ready' ? read.zones : []} /> :
         <div className="audit-layout-empty"><span className="audit-icon-tile"><Icon name="layout" /></span>
           <h3>{layout ? 'No Saved Levels' : 'No Home Layout Yet'}</h3>
           <p>{layout ? 'Add a level in Home Layout to see its floorplan here.' : 'Create a layout to view individual floorplans for this property.'}</p>
         </div>}
     </div>
     <div className="audit-layout-actions">
-      <button type="button" className="audit-button" disabled={jobId === 'preview' || opening} onClick={onOpen}>
+      <button type="button" className="audit-button" disabled={jobId === 'preview' || opening} onClick={() => onOpen()}>
         <Icon name="layout" />Open Home Layout
+      </button>
+      <button type="button" className="audit-button" disabled={!openModel || opening} onClick={openModel ?? undefined}>
+        <Icon name="cube" />Open 3D Model
       </button>
       <button type="button" className="audit-button audit-button-secondary" disabled>
         <Icon name="scan" /><span>Scan Paper Layout<small>Coming later</small></span>

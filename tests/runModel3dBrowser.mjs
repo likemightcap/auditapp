@@ -40,9 +40,9 @@ async function openModel() {
       images:payload.plans.map(p=>p.startsWith('data:image/svg+xml')),
       palette:payload.plans.every(p=>{
         const svg = new DOMParser().parseFromString(atob(p.split(',')[1]),'image/svg+xml')
-        return svg.documentElement.dataset.planTheme==='standard' && svg.querySelector('style').textContent.includes('--plan-paper')
+        return svg.documentElement.dataset.planTheme==='light' && !svg.querySelector('line[data-export-grid]') && svg.querySelector('style').textContent.includes('--plan-paper')
       }),
-      controls:['world','modes','layerList','plans','notes','downloads'].every(id=>doc.getElementById(id)) }
+      controls:['returnJob','world','modes','layerList','plans','notes','downloads'].every(id=>doc.getElementById(id)) }
   })()`)
 }
 
@@ -68,7 +68,6 @@ try {
   await viewport(1024, 768)
   await visible('.audit-shell')
   await evaluate(`${fixture}.then(m=>m.seedLayoutJobs())`)
-  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
   await send('Page.navigate', { url: origin + '/audit.html#/jobs/phase5b-browser-a/job' })
   await visible('[data-subsection="property"]')
   await click('[aria-label="Open job layout"]')
@@ -82,14 +81,19 @@ try {
   const viewer = await openModel()
   assert.equal(viewer.controls, true)
   assert.equal(viewer.palette, true)
+  // Switch into tablet emulation with the viewer already open, as in DevTools.
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
   for (const [width, height] of [
     [768, 1024],
     [820, 1180],
     [1180, 820],
+    [1024, 1366],
+    [1366, 1024],
     [1024, 768],
   ]) {
-    await viewport(width, height)
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true })
     await wait(`document.body.classList.contains('force-landscape-portrait') === ${height > width}`)
+    await wait(`window.visualViewport.width===${width} && window.visualViewport.height===${height}`)
     const frame = await evaluate(`(() => {
       const f=document.querySelector('dialog.model-view iframe')
       const b=f.getBoundingClientRect()
@@ -97,6 +101,9 @@ try {
     })()`)
     assert.deepEqual(frame, [0, 0, width, height, Math.max(width, height), Math.min(width, height)])
   }
+  await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+  await viewport(1024, 768)
+  await wait(`!document.body.classList.contains('force-landscape-device')`)
   assert.deepEqual(viewer.groups, ['Roof', 'First floor'])
   assert.deepEqual(viewer.images, [true])
   assert.equal(viewer.house, 'Z2xUR')
@@ -114,9 +121,28 @@ try {
   await back()
   await click('.return-btn')
   await visible('[data-subsection="property"]')
+  await click('.audit-workflow-step[href$="/layout"]')
+  await visible('.audit-model-image[src^="blob:"]')
+  const savedLayout = await read()
+  await send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `document.addEventListener('load', event => {
+      if (event.target.matches?.('dialog.model-view iframe')) event.target.dataset.loaded = 'true'
+    }, true)`,
+  })
+  await click('.audit-layout-actions button:nth-child(2)')
+  await visible('dialog.model-view iframe[data-loaded="true"]')
+  // The sandbox runs in a separate process. Hit Return to Job in the
+  // top-right of the 1024 x 768 viewer using real input events.
+  assert.equal(await evaluate('location.search'), '')
+  const point = { x: 950, y: 34, button: 'left', clickCount: 1 }
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point })
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point })
+  await visible('.audit-model-open')
+  assert.equal(await evaluate('location.hash'), '#/jobs/phase5b-browser-a/layout')
+  assert.deepEqual(await read(), savedLayout)
   assert.deepEqual(failures, [])
   console.log(
-    'PASS: linked job, viewer, plans, model groups, GLBs, edits, undo, return and unchanged revision.',
+    'PASS: linked job, viewer, plans, model groups, GLBs, edits, undo, tablet switching, 3D shortcut, job return and unchanged revision.',
   )
 } finally {
   await evaluate(`${fixture}.then(m=>m.cleanupLayoutJobs())`).finally(close)

@@ -64,11 +64,12 @@ test('loading, error, missing, and preview contexts never present a loaded job',
   assert.ok(html.includes('No job record is selected.'))
 })
 
-test('Layout shows a read-only loading state and separate editor and unavailable scan actions', () => {
+test('Layout shows a read-only loading state and separate editor, model and scan actions', () => {
   const props = { repository: {}, opening: false, onOpen() {} }
   const html = render(LayoutWorkspace, { ...props, jobId: 'example-job' })
   assert.match(html, /Loading saved Home Layout/)
   assert.match(html, /<button[^>]*>.*Open Home Layout<\/button>/)
+  assert.match(html, /<button[^>]*disabled[^>]*>.*Open 3D Model<\/button>/)
   assert.match(html, /<button[^>]*disabled[^>]*>.*Scan Paper Layout.*Coming later/)
   assert.doesNotMatch(html, /<iframe|<img|href=|<canvas/)
   assert.match(render(LayoutWorkspace, { ...props, jobId: 'preview' }), /Choose a saved job first/)

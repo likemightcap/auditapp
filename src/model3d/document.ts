@@ -1,3 +1,4 @@
+import { previewStyle } from '../layout-export/previewStyle'
 import template from 'virtual:home-layout-viewer'
 import type { Project } from '../types'
 import { FloorSceneClient } from '../layout-export/renderClient'
@@ -49,20 +50,7 @@ async function renderPlans(project: Project, signal: AbortSignal) {
     for (const floor of sortFloorsByPresetOrder(project.floors)) {
       signal.throwIfAborted()
       try {
-        const output = await client.render(
-          project,
-          floor.id,
-          {
-            themePreset: 'standard',
-            hueColor: null,
-            hideGrid: false,
-            hideLabels: false,
-            hideLinearFeetMarkers: false,
-            hideUtilities: false,
-            hideZones: false,
-          },
-          frame,
-        )
+        const output = await client.render(project, floor.id, previewStyle, frame)
         frame = output.frame
         images.push(await encode(output.image))
       } catch {
@@ -78,18 +66,29 @@ async function renderPlans(project: Project, signal: AbortSignal) {
   return images
 }
 
-export async function modelDocument(project: Project, signal: AbortSignal) {
+export async function modelDocument(
+  project: Project,
+  signal: AbortSignal,
+  mode: 'viewer' | 'snapshot' = 'viewer',
+) {
+  const snapshot = mode === 'snapshot'
   signal.throwIfAborted()
   const [{ data, house, thermal }, plans] = await Promise.all([
     generate(project, signal),
-    renderPlans(project, signal),
+    snapshot ? ([] as string[]) : renderPlans(project, signal),
   ])
   if (plans.includes(''))
     data.warnings.push(
       'One or more plan previews were unavailable. Return to 2D to inspect the original drawing.',
     )
   const base64 = async (buffer: ArrayBuffer) => (await encode(new Blob([buffer]))).split(',')[1]
-  const payload = { data, plans, house: await base64(house), thermal: thermal ? await base64(thermal) : null }
+  const payload = {
+    mode,
+    data: snapshot ? { ...data, hasEnvelope: false } : data,
+    plans,
+    house: await base64(house),
+    thermal: !snapshot && thermal ? await base64(thermal) : null,
+  }
   // Names and labels are untrusted data, including in a standalone download.
   const json = JSON.stringify(payload).replaceAll('<', '\\u003c')
   return template.replace('__DATA__', () => json)

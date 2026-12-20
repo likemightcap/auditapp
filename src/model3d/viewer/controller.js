@@ -39,6 +39,7 @@ const views = [
   ['Thermal', 'heat'],
 ]
 // The downloadable document runs this same controller, without an editor or network.
+const snapshot = ASSETS.mode === 'snapshot'
 const data = ASSETS.data
 const bounds = data.box
 const safe = (str) => String(str).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
@@ -101,12 +102,14 @@ const dl = (binary, fn, txt, desc, icon = 'cube') => {
 }
 const gb = toBytes(ASSETS.house),
   hb = toBytes(ASSETS.thermal || '')
-const orig = '<!doctype html>\n' + document.documentElement.outerHTML
-const basename = data.title.replace(/[^a-z0-9_-]+/gi, '-').slice(0, 80) || 'layout'
-dl(gb, basename + '.glb', 'House model', 'GLB · separate story and roof groups')
-if (data.hasEnvelope)
-  dl(hb, basename + '-envelope.glb', 'Thermal boundary', 'GLB · color-coded contact surfaces', 'heat')
-dl(orig, basename + '.html', 'Offline viewer', 'HTML · interactive 3D models and source plans', 'file')
+if (!snapshot) {
+  const orig = '<!doctype html>\n' + document.documentElement.outerHTML
+  const basename = data.title.replace(/[^a-z0-9_-]+/gi, '-').slice(0, 80) || 'layout'
+  dl(gb, basename + '.glb', 'House model', 'GLB · separate story and roof groups')
+  if (data.hasEnvelope)
+    dl(hb, basename + '-envelope.glb', 'Thermal boundary', 'GLB · color-coded contact surfaces', 'heat')
+  dl(orig, basename + '.html', 'Offline viewer', 'HTML · interactive 3D models and source plans', 'file')
+}
 document.title = data.title + ' · Building model'
 document.querySelector('.brand h1').textContent = data.title
 document.querySelector('.brand .sub').textContent = data.area + ' conditioned'
@@ -116,7 +119,9 @@ $('measurements').innerHTML =
   '</dl>'
 $('warnings').innerHTML = data.warnings.map((w) => '<p>' + safe(w) + '</p>').join('')
 $('planCaption').textContent = 'Current 2D layout. The bottom edge faces ' + data.front + '.'
-if (parent !== window) {
+if (!snapshot && parent !== window) {
+  $('returnJob').hidden = false
+  $('returnJob').onclick = () => parent.postMessage({ type: 'home-layout-return-job' }, '*')
   $('back').hidden = false
   const close = () => parent.postMessage({ type: 'home-layout-close-3d' }, '*')
   $('back').onclick = close
@@ -258,6 +263,7 @@ function panel() {
   readout()
 }
 let scene, camera, controls, renderer, house, shell, ground, grid, sun, cap, site
+const tablet = matchMedia('(pointer: coarse) and (max-width: 1366px)')
 let width = 0,
   height = 0,
   dirty = false,
@@ -302,7 +308,7 @@ const layerOf = (o) => {
 }
 const load = (b) => new GLTFLoader().parseAsync(b.buffer, '').then((r) => r.scene)
 function invalidate() {
-  if (dirty || !canRender) return
+  if (snapshot || dirty || !canRender) return
   dirty = true
   requestAnimationFrame(draw)
 }
@@ -314,6 +320,20 @@ function draw() {
   $('scaleNumber').textContent = scaleLength() + ' ft'
   compass()
   labels()
+  renderScene()
+}
+function renderScene() {
+  // Changing canvas dimensions clears its pixels. Do it only once, immediately
+  // before drawing the new frame, even when rotation triggers several resizes.
+  const ratio = snapshot ? 1 : Math.min(window.devicePixelRatio || 1, 2)
+  const canvas = renderer.domElement
+  if (
+    canvas.width !== Math.floor(width * ratio) ||
+    canvas.height !== Math.floor(height * ratio) ||
+    renderer.getPixelRatio() !== ratio
+  ) {
+    renderer.setDrawingBufferSize(width, height, ratio)
+  }
   renderer.render(scene, camera)
 }
 function scaleLength() {
@@ -361,9 +381,13 @@ function fits() {
   const sz = r.getSize(vec()),
     ctr = r.getCenter(vec()).applyMatrix4(camera.matrixWorld)
   const mini = width < 625
-  const maxWidth = width * (mini ? 0.889 : tags ? 0.78 : 0.85)
-  const maxHeight =
-    height * (mode === 0 ? (mini ? 0.71 : 0.78) : mode === 1 || mode === 2 ? (mini ? 0.61 : 0.67) : 0.72)
+  const fill = snapshot || (tablet.matches && (mode === 0 || mode === 3))
+  const maxWidth = width * (fill || mini ? 0.89 : tags ? 0.78 : 0.85)
+  // Leave clearance for the bottom slider in Exploded and Section views.
+  let heightFraction = mode === 0 ? (mini ? 0.71 : 0.78) : 0.72
+  if (mode === 1 || mode === 2) heightFraction = mini ? 0.61 : 0.67
+  if (fill && !mini) heightFraction = 0.82
+  const maxHeight = height * heightFraction
   const scale = Math.min(maxWidth / sz.x, maxHeight / sz.y)
   const off = axisVector().multiplyScalar(distance)
   const yShift = mode === 1 || mode === 2 ? (mini ? 32 : 43) : 0
@@ -377,10 +401,8 @@ function fits() {
 }
 function resize() {
   const rect = $('stage').getBoundingClientRect()
-  width = Math.max(1, rect.width)
-  height = Math.max(1, rect.height)
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-  renderer.setSize(width, height, false)
+  width = snapshot ? 800 : Math.max(1, rect.width)
+  height = snapshot ? 480 : Math.max(1, rect.height)
   camera.left = (-50 * width) / height
   camera.right = -camera.left
   camera.top = 50
@@ -1025,11 +1047,18 @@ function setUpPicking() {
     sect.scrollIntoView({ block: 'nearest' })
   })
 }
+function finishSnapshot(image) {
+  controls?.dispose()
+  renderer?.dispose()
+  renderer?.forceContextLoss()
+  parent.postMessage({ type: 'home-layout-snapshot', image }, '*')
+}
 async function startViewer() {
   startButtons()
   panel()
   const cvs = $('world')
   if (!cvs.getContext('webgl2', { antialias: true, alpha: true })) {
+    if (snapshot) return finishSnapshot(null)
     $('fallback').hidden = false
     $('still').src = ASSETS.plans[data.active]
     $('loading').hidden = true
@@ -1167,11 +1196,19 @@ async function startViewer() {
   await document.fonts.ready
   canRender = true
   $('loading').hidden = true
-  setUpPicking()
   setMode(0)
+  if (snapshot) {
+    // Capture only the default exterior canvas, without viewer controls or callouts.
+    renderScene()
+    cvs.toBlob(finishSnapshot, 'image/png')
+    return
+  }
+  setUpPicking()
   new ResizeObserver(resize).observe($('stage'))
+  tablet.addEventListener('change', resize)
 }
 startViewer().catch((e) => {
+  if (snapshot) return finishSnapshot(null)
   console.error(e)
   statusText('Unable to load the model. Open the GLB from Downloads.')
 })

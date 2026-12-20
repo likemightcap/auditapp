@@ -1,8 +1,8 @@
 /* This stylesheet travels with each exported SVG. Keep it self-contained
    so standalone Plans, the PDF rasterizer and the editor agree. */
 svg.workspace {
-  --plan-paper: #57786f;
-  --plan-grid: #6a8980;
+  --plan-paper: #91bcae;
+  --plan-grid: #a6cabe;
   --plan-ink: #fffefa;
   --plan-badge: #174d41;
   --plan-opacity: .78;
@@ -42,7 +42,7 @@ svg.workspace [fill="#00dbff"] { fill: var(--plan-glass); }
 svg.workspace [fill="#ffaa00"] { fill: var(--plan-door); }
 svg.workspace :is(.dim-label,.object-label,.rect-outside-labels text),
 svg.workspace .map-labels-layer text:not(.ceiling-number,.ceiling-caption,.ceiling-label,.ceiling-value) {
-  fill: var(--plan-ink); stroke: #193f37; paint-order: stroke; stroke-width: .04;
+  fill: var(--plan-ink); stroke: #193f37; paint-order: stroke; stroke-width: .065; stroke-linejoin: round;
 }
 svg.workspace :is(.ceiling-height-box,.ceiling-height-badge) { fill: var(--plan-badge); }
 svg.workspace :is(.ceiling-number,.ceiling-caption,.ceiling-label,.ceiling-value) { fill: white; stroke: none; }
