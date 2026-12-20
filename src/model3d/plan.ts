@@ -1,5 +1,7 @@
 import type { Project, FloorData, MapEntity } from '../types.ts'
 import { inferFloorPresetFromName, sortFloorsByPresetOrder } from '../constants/floors.ts'
+import { kneeWall, linkOpenSpaces, openSides, roomRole } from './specialSpaces.ts'
+import { isOpenSpace } from '../utils/rectanglePresets.ts'
 import { bumpOutWorldPolygon } from '../utils/calculations.ts'
 import { getCapeCodGeometry, isCapeCodCeiling } from '../utils/capeCodCeiling.ts'
 import {
@@ -20,7 +22,18 @@ export interface Zone {
   floor: FloorData
   source: MapEntity
   layer: string
-  role: 'garage' | 'crawl' | 'basement' | 'slab' | 'attic' | 'story'
+  role:
+    | 'garage'
+    | 'crawl'
+    | 'basement'
+    | 'slab'
+    | 'attic'
+    | 'story'
+    | 'open'
+    | 'knee'
+    | 'sunroom'
+    | 'porch'
+    | 'carport'
   conditioned: boolean
   shape: Shape
   base: number
@@ -30,6 +43,9 @@ export interface Zone {
 }
 export interface Cell extends Zone {
   height: Plane
+  // Bottom of a thin attic assembly that follows the room ceiling.
+  seat?: Plane
+  room?: Cell
 }
 export const levelType = (floor: FloorData) => floor.floorPreset ?? inferFloorPresetFromName(floor.name)
 export const standard = (e: MapEntity) => Math.max(1, Number(e.metadata.standardHeightFt ?? 8))
@@ -90,7 +106,8 @@ export function readPlan(project: Project, warnings: Set<string>) {
   const zones: Zone[] = []
   let story = 0,
     base = 0
-  for (const floor of sortFloorsByPresetOrder(project.floors)) {
+  const levels = sortFloorsByPresetOrder(project.floors)
+  for (const [index, floor] of levels.entries()) {
     const preset = levelType(floor),
       foundation = preset === 'BASEMENT_CRAWLSPACE',
       attic = preset === 'ATTIC'
@@ -118,20 +135,31 @@ export function readPlan(project: Project, warnings: Set<string>) {
       }
     }
     if (!rects.length) continue
-    const levelHeight = Math.max(
-      1,
-      ...rects.map((e) =>
-        e.metadata.ceilingType && e.metadata.ceilingType !== 'standard' && e.metadata.ceilingType !== 'none'
-          ? Number(e.metadata.lowHeightFt ?? 8)
-          : standard(e),
-      ),
+    // A double-height room is not the datum for the entire next floor.
+    const above = levels[index + 1]
+    const voids =
+      above && !foundation && levelType(above) !== 'ATTIC'
+        ? merge(...above.entities.filter(isOpenSpace).map(footprint))
+        : []
+    const main = rects.filter(
+      (e) => roomRole(e) === 'story' && (!voids.length || minus(footprint(e), voids).length),
     )
+    const heights = (main.length ? main : rects).map((e) =>
+      e.metadata.ceilingType && !['standard', 'none'].includes(e.metadata.ceilingType)
+        ? Number(e.metadata.lowHeightFt ?? 8)
+        : standard(e),
+    )
+    const levelHeight =
+      voids.length && !main.length
+        ? Math.max(1, Math.min(9, (Math.max(...heights) - 1) / 2))
+        : Math.max(1, ...heights)
     let covered: Shape = []
     const order = foundation ? -1 : story
     // A recently drawn area takes precedence over an overlapping earlier one.
     // Attic storage annotations are cut out of the insulation measurement by
     // the audit. They are not additional upper stories.
-    for (const e of [...rects].reverse()) {
+    const priority = [...rects].reverse().sort((a, b) => Number(isOpenSpace(b)) - Number(isOpenSpace(a)))
+    for (const e of priority) {
       if (attic && /storage/i.test(e.label) && rects.length > 1) continue
       const raw = e.id === 'wall-loop' ? wallShape : footprint(e)
       const shape = minus(raw, covered)
@@ -145,11 +173,15 @@ export function readPlan(project: Project, warnings: Set<string>) {
             : 'basement'
         : attic
           ? 'attic'
-          : /\bgarage\b/i.test(e.label)
-            ? 'garage'
-            : 'story'
+          : roomRole(e)
       const layer = role === 'story' ? 'Story' + story : role[0].toUpperCase() + role.slice(1)
-      const conditioned = !floor.unconditioned && !e.metadata.unconditioned && role !== 'slab'
+      const conditioned =
+        !floor.unconditioned &&
+        !e.metadata.unconditioned &&
+        role !== 'slab' &&
+        role !== 'open' &&
+        role !== 'knee' &&
+        !openSides(role)
       const floorZ = foundation
         ? role === 'slab'
           ? -0.63
@@ -160,9 +192,12 @@ export function readPlan(project: Project, warnings: Set<string>) {
       const bottom = foundation ? floorZ : story && !attic ? floorZ - 1 : floorZ
       const top = foundation ? 0 : floorZ + (e.metadata.ceilingType === 'none' ? levelHeight : standard(e))
       zones.push({ floor, source: e, role, layer, conditioned, base: floorZ, bottom, top, shape, order })
-      if (attic && e.label && !/^flat$/i.test(e.label))
+      if (role === 'knee')
+        warnings.add('Knee-wall height and eave direction are estimated from the adjoining room.')
+      if (openSides(role)) warnings.add('Open sides, beams and post spacing are illustrative.')
+      if (role === 'sunroom')
         warnings.add(
-          'Attic labels describe insulation areas. Outer roof slopes and heights are illustrative.',
+          'Sunroom glazing between mapped openings is illustrative and excluded from the window count.',
         )
       if (role === 'garage' && conditioned)
         warnings.add(
@@ -180,5 +215,6 @@ export function readPlan(project: Project, warnings: Set<string>) {
     box = bounds(shape)
   if (!Number.isFinite(area(shape)) || !area(shape))
     throw new Error('Check the floor dimensions and try again.')
-  return { zones, shape, box, parts: zones.flatMap(ceilingParts) }
+  const cells = zones.flatMap(ceilingParts).map((c) => (c.role === 'knee' ? kneeWall(c, zones) : c))
+  return { zones, shape, box, parts: linkOpenSpaces(cells, warnings) }
 }

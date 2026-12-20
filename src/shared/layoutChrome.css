@@ -1,5 +1,3 @@
-/* These rules live on the editor surface. Standalone plan renders and PDF
-   export use the original Workspace and its chosen print palette. */
 html body, html .app-shell { background: var(--ui-cream); color: var(--ui-text); font-weight: 550; }
 html :is(.left-toolbar, .main-stage, .rectangle-modal, .text-modal, .door-type-selector) {
   color: var(--ui-ink);
@@ -81,8 +79,8 @@ html .workspace-camera-controls, html .workspace-bumpout-angle-control {
   background: var(--ui-paper); border-color: var(--ui-border); box-shadow: var(--ui-shadow);
 }
 html .workspace-floorplan-btn.is-active, html .workspace-eye-btn.is-active { background: var(--ui-light); }
-html .workspace-compass-label { color: var(--ui-ink); text-shadow: 0 0 3px white; }
-html .workspace-compass-icon { filter: hue-rotate(-50deg) saturate(.5); }
+html .workspace-compass-label { color: white; text-shadow: 0 1px 2px #193f37; }
+html .workspace-compass-icon { filter: brightness(0) invert(1); }
 html :is(.workspace-zoom-slider, .workspace-bumpout-angle-slider)::-webkit-slider-runnable-track {
   background: #c5d4cc; box-shadow: none;
 }
@@ -92,22 +90,6 @@ html :is(.workspace-zoom-slider, .workspace-bumpout-angle-slider)::-webkit-slide
 html :is(.workspace-zoom-slider, .workspace-bumpout-angle-slider)::-moz-range-track { background: #c5d4cc; }
 html :is(.workspace-zoom-slider, .workspace-bumpout-angle-slider)::-moz-range-thumb { background: var(--ui-pine); }
 
-/* A light drafting surface retains the editor's zone hues, selection and mask colors. */
-.app-shell .workspace #workspace-bg stop { stop-color: #f4f5f0; }
-.app-shell .workspace line[stroke="#a8c8ee"] { stroke: #dfe4dc; }
-.app-shell .workspace [stroke="#ffffff"] { stroke: #35554e; }
-.app-shell .workspace [stroke="#edf5ff"] { stroke: #77988b; }
-.app-shell .workspace [stroke="#ffe59a"], .app-shell .workspace [stroke="#ffec9a"] { stroke: #c36335; }
-.app-shell .workspace .map-entity-rectangle :is(rect,path)[fill^="rgba"] { fill-opacity: .58; }
-.app-shell .workspace [fill="#00dbff"] { fill: #70bec4; }
-.app-shell .workspace [fill="#ffaa00"] { fill: #d29864; }
-.app-shell .workspace [fill="#edf5ff"] { fill: #57796e; }
-.app-shell .workspace :is(.dim-label,.object-label,.rect-outside-labels text),
-.app-shell .workspace .map-labels-layer text:not(.ceiling-number,.ceiling-caption,.ceiling-label,.ceiling-value) {
-  fill: var(--ui-ink); stroke: #fffefa8a; paint-order: stroke; stroke-width: .045;
-}
-.app-shell .workspace :is(.ceiling-height-box,.ceiling-height-badge) { fill: var(--ui-pine); }
-.app-shell .workspace :is(.ceiling-number,.ceiling-caption,.ceiling-label,.ceiling-value) { fill: white; stroke: none; }
 html .layout-lock-overlay { background: #1a3d331a; }
 
 /* Touch target sizes */
@@ -126,7 +108,9 @@ html .stepper input, html .modal-backdrop-docked .stepper input { min-height: 40
 
 /* Modals and fields */
 html .modal-backdrop:not(.modal-backdrop-docked) { background: #19302b47; }
-html .modal-panel-docked, html .modal-panel-docked::before { background: var(--ui-paper); border-color: var(--ui-border); }
+html .modal-backdrop-docked .modal-panel-docked, html .modal-panel-docked::before {
+  background: var(--ui-paper); border-color: var(--ui-border); box-shadow: var(--ui-shadow);
+}
 html .rectangle-modal h2, html .text-modal h2 {
   color: var(--ui-ink); border-bottom-color: var(--ui-border); font-size: 18px; font-weight: 800; letter-spacing: -.03em;
 }
@@ -150,7 +134,18 @@ html .header-actions .model-toggle {
 }
 .model-toggle svg {margin-right:6px}
 .model-toggle span {margin-left:3px}
-.model-view { position:fixed; inset:0; margin:0; border:0; padding:0; width:100%; height:100%; max-height:none; max-width:none; background:#f5f6f0; color:#1c302d; }
+/* A modal dialog is in the browser's top layer, outside #root's tablet
+   transform. Match the editor orientation and the available viewport. */
+dialog.model-view {
+  position:fixed; inset:0 auto auto 0; margin:0; border:0; padding:0;
+  width:100vw; width:100dvw; height:100vh; height:100dvh;
+  min-width:0; min-height:0; max-height:none; max-width:none; overflow:hidden;
+  background:#f5f6f0; color:#1c302d;
+}
+body.force-landscape-device.force-landscape-portrait dialog.model-view {
+  width:100vh; width:100dvh; height:100vw; height:100dvw;
+  transform-origin:top left; transform:rotate(90deg) translateY(-100%);
+}
 .model-view iframe {display:block; width:100%; height:100%; border:0}
 .model-loading {height:100%; display:grid; place-content:center; justify-items:center; text-align:center; padding:20px}
 .model-loading button {border:0; padding:12px 18px; border-radius:8px; background:#175849; color:white; cursor:pointer}

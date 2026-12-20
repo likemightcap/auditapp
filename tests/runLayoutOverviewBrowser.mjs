@@ -65,10 +65,10 @@ try {
   const svg = await evaluate(`(async()=>{
     const text=await (await fetch(document.querySelector('.audit-floor-image').src)).text();
     const svg=new DOMParser().parseFromString(text,'image/svg+xml');
-    return {white:!!svg.querySelector('rect[fill="#ffffff"]'),grid:!!svg.querySelector('line[data-export-grid]'),
+    return {theme:svg.documentElement.dataset.planTheme, white:!!svg.querySelector('rect[fill="#ffffff"]'),grid:!!svg.querySelector('line[data-export-grid]'),
       label:text.toLowerCase().includes('living area'),utility:!!svg.querySelector('.map-entity-heater image'), dimensions:!!svg.querySelector('.rect-guides')};
   })()`)
-  assert.deepEqual(svg, { white: true, grid: false, label: true, utility: true, dimensions: true })
+  assert.deepEqual(svg, { theme: 'light', white: true, grid: false, label: true, utility: true, dimensions: true })
   for (const [w, h] of [[1180,820], [1024,768], [768,1024], [820,1180]]) {
     await viewport(w, h)
     for (const collapsed of [false, true]) {
@@ -185,6 +185,10 @@ try {
   await wait(`document.querySelector('.export-pdf-preview-image')?.naturalWidth>0`)
   assert.equal(await evaluate(`document.querySelector('.export-pdf-preview-image').src.startsWith('data:image/png')`), true)
   assert.equal(await evaluate(`document.querySelector('.export-pdf-preview-image').naturalWidth / document.querySelector('.export-pdf-preview-image').naturalHeight`), 4 / 3)
+  assert.deepEqual(await evaluate(`(async()=>{
+    const svg=new DOMParser().parseFromString(await window.floorExportRenders[0].image.text(),'image/svg+xml');
+    return [svg.documentElement.dataset.planTheme,svg.querySelector('style').textContent.includes('--plan-paper')];
+  })()`), ['default', true])
   await screenshot('uniform-pdf-live-preview.png')
   await evaluate(`(()=>{
     const modal=document.querySelector('.export-pdf-modal');
@@ -199,7 +203,7 @@ try {
   assert.deepEqual(await evaluate(`(async()=>{
     const svg=new DOMParser().parseFromString(await window.floorExportRenders[1].image.text(),'image/svg+xml');
     return {
-      dark: Boolean(svg.querySelector('rect[fill="#172733"]')),
+      dark: Boolean(svg.querySelector('rect[fill="#1b3530"]')),
       grid: svg.querySelectorAll('line[data-export-grid]').length>30,
       guides: Boolean(svg.querySelector('.rect-guides, text.dim-label')),
       labels: Boolean(svg.querySelector('text')),

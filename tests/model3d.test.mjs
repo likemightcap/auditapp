@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { buildModel } from '../src/model3d/model.ts'
 import { area } from '../src/model3d/geometry.ts'
 import { readPlan } from '../src/model3d/plan.ts'
-import { calculateProjectMetrics } from '../src/utils/calculations.ts'
+import { calculateProjectMetrics, calculateProjectDetailsReport } from '../src/utils/calculations.ts'
 
 const rect = (id, x, y, width, height, label = '', metadata = {}) => ({
   type: 'rectangle',
@@ -195,4 +195,170 @@ test('empty layouts and layouts without conditioned space do not yield fabricate
   assert.equal(result.thermal, null)
   assert.equal(result.data.hasEnvelope, false)
   assert.ok(result.data.warnings.some((note) => note.includes('overhead')))
+})
+
+test('porches, patios and both spellings of carport have supports and no enclosure', () => {
+  for (const label of ['PORCH/PATIO', 'Porch', 'Patio', 'Car Port', 'Carport']) {
+    const p = project(floor('1st floor', [rect('one', 0, 0, 16, 10, label, { unconditioned: true })]))
+    const { house, thermal, data } = buildModel(p)
+    const { scene } = inspect(house)
+    const names = scene.meshes.map((m) => m.name)
+    assert.ok(names.includes('Support posts') && names.includes('Canopy beams'))
+    assert.ok(names.includes('Roof cap'))
+    assert.ok(!names.includes('Exterior walls'))
+    assert.equal(thermal, null)
+    assert.equal(data.area, '0 ft²')
+  }
+  const p = project(
+    floor('1st floor', [
+      rect('house', 0, 0, 12, 12),
+      rect('patio', 0, 12, 12, 8, 'Porch/Patio', { unconditioned: true }),
+      { ...rect('entry', 5, 12, 3, 7), type: 'door' },
+    ]),
+  )
+  const { surfaces, volume } = inspect(buildModel(p).thermal)
+  close(surfaces.OuterWall, 48 * 8 - 21)
+  close(surfaces.BoundaryDoor, 21)
+  close(volume, 12 * 12 * 8)
+})
+
+test('a knee wall makes a low eave wedge and a sunroom gets see-through panels', () => {
+  const p = project(
+    floor('1st floor', [
+      rect('main', 0, 0, 14, 12),
+      rect('low', 14, 0, 6, 12, 'Knee Wall', { unconditioned: true }),
+      rect('glass', -10, 0, 10, 12, 'Sunroom', { unconditioned: true }),
+    ]),
+  )
+  const { house, data, thermal } = buildModel(p)
+  const { scene } = inspect(house)
+  const knee = data.sections.find((c) => c.role === 'knee')
+  const h = (x) => knee.top[0] + knee.top[1] * x
+  close(h(14), 4)
+  close(h(20), 0.5)
+  assert.ok(scene.meshes.some((m) => m.name === 'Glazed enclosure'))
+  const panel = scene.materials.find((m) => m.name === 'Screen')
+  assert.equal(panel.alphaMode, 'BLEND')
+  assert.ok(panel.pbrMetallicRoughness.baseColorFactor[3] < 0.5)
+  assert.deepEqual(data.counts, [0, 0, 0])
+  close(inspect(thermal).volume, 14 * 12 * 8)
+})
+
+test('Open Space leaves a double-height room continuous, with upper glass and no extra deck or floor area', () => {
+  for (const copied of [false, true]) {
+    const p = project(
+      floor('1st floor', [
+        rect('great room', 0, 0, 16, 18, '', { standardHeightFt: 17 }),
+        rect('main', 16, 0, 14, 18),
+      ]),
+      floor('2nd floor', [
+        copied ? rect('copy', 0, 0, 30, 18) : rect('floor', 16, 0, 14, 18),
+        rect('void', 0, 0, 16, 18, 'OPEN SPACE', { unconditioned: true, ceilingType: 'none' }),
+        { ...rect('high window', 7, 18, 4, 5, '', { hostRectId: 'void' }), type: 'window' },
+      ]),
+      floor('Attic', [rect('roof', 0, 0, 30, 18, 'Flat')], true),
+    )
+    const { data, house, thermal } = buildModel(p)
+    assert.equal(data.area, '792 ft²')
+    const upper = calculateProjectDetailsReport(p).floorBreakdown[1]
+    assert.equal(upper.totalAreaFt2, 252)
+    assert.equal(upper.conditionedAreaFt2, 252)
+    assert.equal(upper.rectangles.find((r) => r.id === 'void').areaFt2, 0)
+    assert.equal(data.volume, '8,928 ft³')
+    assert.equal(data.flat, '540 ft²')
+    assert.equal(data.exposed, '0 ft²')
+    assert.equal(data.layers.find((l) => l.id === 'Story1').size, '252')
+    const section = data.sections.find((l) => l.role === 'open')
+    assert.equal(section.h, 9)
+    assert.equal(section.top[0], 17)
+    const { scene } = inspect(house)
+    const children = scene.nodes.find((n) => n.name === 'Open').children.map((i) => scene.nodes[i])
+    assert.ok(!children.some((n) => n.name === 'Floor structure'))
+    const w = children.find((n) => n.name.startsWith('Window'))
+    const sill = scene.accessors[scene.meshes[w.mesh].primitives[0].attributes.POSITION].min[1] / 0.3048
+    assert.ok(sill > 9)
+    const { surfaces, volume } = inspect(thermal)
+    close(surfaces.BoundaryGlass, 20)
+    close(volume, 30 * 18 * 17)
+  }
+})
+
+test('pitched and legacy flat attic labels follow the measured profile without a horizontal attic deck', () => {
+  for (const [ceilingType, label] of [
+    ['sloped', 'Flat'],
+    ['sloped-horizontal', 'Slope'],
+    ['cathedral', 'Vault'],
+    ['cathedral-horizontal', 'Vault'],
+    ['cape-cod', 'Vault'],
+  ]) {
+    const p = project(
+      floor('1st floor', [rect('zone', 0, 0, 16, 12, '', { ceilingType, lowHeightFt: 7, highHeightFt: 10 })]),
+      floor('ATTIC', [rect('label', 0, 0, 16, 12, label)], true),
+    )
+    const input = structuredClone(p)
+    const { data, house, thermal } = buildModel(p)
+    assert.deepEqual(p, input)
+    const attics = data.sections.filter((s) => s.role === 'attic')
+    assert.ok(attics.length && attics.every((s) => s.followsCeiling))
+    const levels = attics.flatMap((s) =>
+      s.shape.flat(2).map(([x, y]) => s.top[0] + x * s.top[1] + y * s.top[2] - 0.24),
+    )
+    close(Math.min(...levels), 7)
+    close(Math.max(...levels), 10)
+    const { scene } = inspect(house)
+    const children = scene.nodes.find((n) => n.name === 'Attic').children.map((i) => scene.nodes[i].name)
+    assert.deepEqual(children, ['Ceiling-following attic'])
+    const { surfaces, volume } = inspect(thermal)
+    close(volume, calculateProjectMetrics(p).volumeFt3)
+    assert.ok(surfaces.Vault > 0)
+    if (ceilingType !== 'cape-cod') assert.equal(surfaces.ToAttic, undefined)
+  }
+})
+
+test('one attic outline can span flat and sloped rooms, including a rooflight on the slope', () => {
+  const p = project(
+    floor('1st floor', [
+      rect('flat', 0, 0, 15, 11),
+      rect('shed', 15, 0, 13, 11, '', { ceilingType: 'sloped', lowHeightFt: 7, highHeightFt: 10 }),
+      { ...rect('light', 20, 5, 2, 3), type: 'skylight' },
+    ]),
+    floor('ATTIC', [rect('cap', 0, 0, 28, 11, 'Flat')], true),
+  )
+  const { data, thermal } = buildModel(p)
+  assert.equal(data.flat, '165 ft²')
+  assert.ok(data.warnings.some((w) => w.includes('Flat attic area')))
+  const { surfaces, volume } = inspect(thermal)
+  close(volume, calculateProjectMetrics(p).volumeFt3)
+  close(surfaces.ToAttic, 165)
+  assert.ok(surfaces.ToAtticWall > 0)
+  close(surfaces.Vault, 13 * Math.hypot(11, 3) - 6)
+  close(surfaces.BoundaryGlass, 6)
+})
+
+test('an explicit attic-only pitch produces distinct slope and vault sections', () => {
+  for (const label of ['Slope', 'Vault']) {
+    const { data } = buildModel(
+      project(
+        floor('1st floor', [rect('room', 0, 0, 12, 16)]),
+        floor('Attic', [rect('attic', 0, 0, 12, 16, label)], true),
+      ),
+    )
+    const attic = data.sections.filter((c) => c.role === 'attic')
+    assert.equal(attic.length, label === 'Vault' ? 2 : 1)
+    assert.ok(attic.every((c) => c.followsCeiling && Math.hypot(c.top[1], c.top[2]) > 0))
+    assert.ok(data.warnings.some((w) => w.includes('estimated')))
+  }
+})
+
+test('a garage ceiling below the neighboring room still meets the insulated upper deck', () => {
+  const p = project(
+    floor('1st floor', [
+      rect('room', 0, 0, 14, 11, '', { standardHeightFt: 9 }),
+      rect('bay', 14, 0, 12, 11, 'Garage', { unconditioned: true }),
+    ]),
+    floor('2nd floor', [rect('top', 0, 0, 26, 11)]),
+  )
+  const { data } = buildModel(p)
+  assert.equal(data.overGarage, '132 ft²')
+  assert.equal(data.exposed, '0 ft²')
 })

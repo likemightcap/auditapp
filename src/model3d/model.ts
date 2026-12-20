@@ -17,6 +17,8 @@ import {
 } from './geometry.ts'
 import { glb } from './glb.ts'
 import { readPlan, type Cell } from './plan.ts'
+import { alignAttics } from './attic.ts'
+import { openSides, supports } from './specialSpaces.ts'
 import { gables, roof } from './roof.ts'
 import { walls, type BuildState } from './walls.ts'
 
@@ -31,6 +33,11 @@ const flat = (c: Cell) => Math.max(...span(c)) - Math.min(...span(c)) < eps
 const shapeOf = (cells: Cell[]) => merge(...cells.map((c) => c.shape))
 const names: Record<string, string> = {
   Attic: 'Attic',
+  Porch: 'Porch / patio',
+  Carport: 'Carport',
+  Sunroom: 'Sunroom',
+  Knee: 'Knee wall',
+  Open: 'Open space',
   Garage: 'Garage',
   Crawl: 'Crawlspace',
   Slab: 'Slab',
@@ -38,6 +45,11 @@ const names: Record<string, string> = {
 }
 const icons: Record<string, string> = {
   Attic: 'attic',
+  Porch: 'roof',
+  Carport: 'garage',
+  Sunroom: 'floor',
+  Knee: 'attic',
+  Open: 'layers',
   Garage: 'garage',
   Crawl: 'foundation',
   Slab: 'foundation',
@@ -73,7 +85,12 @@ function horizontal(state: BuildState, parts: Cell[], outline: Shape) {
     const basement = c.order < 0,
       garage = role === 'garage',
       attic = role === 'attic'
-    let floor = conditioned ? shape : []
+    // A profiled attic is a thin assembly directly over the mapped ceiling.
+    if (c.seat) {
+      roof(state, c, shape, outline, c.room?.conditioned ? shape : [])
+      continue
+    }
+    let floor = conditioned && role !== 'open' ? shape : []
     const contact = state.contacts.get(layer) ?? { overGarage: 0, exposed: 0 }
     state.contacts.set(layer, contact)
     const baseSurface = (mat: Material, p: Shape, label: string) => {
@@ -85,7 +102,13 @@ function horizontal(state: BuildState, parts: Cell[], outline: Shape) {
         )
     }
     for (const d of parts) {
-      if (!floor.length || d.order !== c.order - 1 || !flat(d) || Math.abs(d.height(0, 0) - bottom) > eps)
+      if (
+        openSides(d.role) ||
+        !floor.length ||
+        d.order !== c.order - 1 ||
+        !flat(d) ||
+        Math.abs(d.height(0, 0) - bottom) > eps
+      )
         continue
       const common = clip(floor, d.shape)
       if (!common.length) continue
@@ -118,10 +141,18 @@ function horizontal(state: BuildState, parts: Cell[], outline: Shape) {
           })
       }
     }
-    const above = parts.filter((p) => p.order === c.order + 1)
+    const above = parts.filter(
+      (p) => p.order === c.order + 1 || (p.role === 'attic' && p.order > c.order + 1),
+    )
     let surface = shape,
       skin = conditioned ? shape : []
     for (const d of above) {
+      if (d.seat) {
+        if (d.seat !== c.height) continue
+        surface = minus(surface, d.shape)
+        skin = minus(skin, d.shape)
+        continue
+      }
       if (!flat(c) || Math.abs(d.bottom - c.height(0, 0)) > eps) continue
       const covered = clip(surface, d.shape)
       surface = minus(surface, covered)
@@ -185,10 +216,30 @@ function horizontal(state: BuildState, parts: Cell[], outline: Shape) {
   }
 }
 
+// A garage can have a lower ceiling than the house beside it. Extend the
+// joist band down to that ceiling only within the actual overlap.
+function fitDecks(cells: Cell[]) {
+  return cells.flatMap((c) => {
+    if (c.order <= 0 || c.role === 'attic' || c.role === 'open') return [c]
+    let rest = c.shape
+    const steps: Cell[] = []
+    for (const lower of cells) {
+      if (lower.order !== c.order - 1 || !flat(lower) || openSides(lower.role)) continue
+      const bottom = lower.height(0, 0)
+      if (bottom >= c.bottom - eps || c.bottom - bottom > 3) continue
+      const shared = clip(rest, lower.shape)
+      if (!shared.length) continue
+      rest = minus(rest, shared)
+      steps.push({ ...c, shape: shared, bottom })
+    }
+    return [...steps, ...(rest.length ? [{ ...c, shape: rest }] : [])]
+  })
+}
+
 function floorDecks(state: BuildState, cells: Cell[]) {
   const { house } = state
   for (const layer of new Set(cells.map((c) => c.layer))) {
-    const parts = cells.filter((c) => c.layer === layer)
+    const parts = cells.filter((c) => c.layer === layer && !c.seat && c.role !== 'open')
     for (const base of new Set(parts.map((c) => c.base))) {
       const at = parts.filter((c) => c.base === base)
       const c = at[0],
@@ -199,10 +250,20 @@ function floorDecks(state: BuildState, cells: Cell[]) {
         if (role === 'slab') h.slab('Concrete', shape, -0.64, -0.005)
         else h.slab(role === 'crawl' ? 'Gravel' : 'Concrete', shape, base - 0.22, base)
       } else if (role === 'attic') h.slab('Ash', shape, base, base + 0.43, 'Fascia', 'Limewash')
+      else if (openSides(role)) h.slab('Stone', shape, c.base - 0.46, c.base, 'Concrete')
       else if (role === 'garage') {
         h.slab('Garage', shape, base - 0.63, base - 0.01, 'Concrete')
       } else {
-        h.slab('Floor', shape, order === 0 ? base - 0.63 : c.bottom, base, 'Chalk', 'Limewash')
+        for (const bottom of new Set(at.map((p) => p.bottom))) {
+          h.slab(
+            'Floor',
+            shapeOf(at.filter((p) => p.bottom === bottom)),
+            order === 0 ? base - 0.63 : bottom,
+            base,
+            'Chalk',
+            'Limewash',
+          )
+        }
         edges(shape, (a, b) => h.beam('Fascia', point(a, base - 0.1), point(b, base - 0.1), 0.12, 0.18))
       }
     }
@@ -219,6 +280,7 @@ export function buildModel(project: Project) {
       !flat(c) &&
       plan.parts.some(
         (other) =>
+          other.role !== 'attic' &&
           other.order === c.order + 1 &&
           clip(c.shape, other.shape).length &&
           Math.max(...span(c)) > other.bottom + eps,
@@ -243,10 +305,11 @@ export function buildModel(project: Project) {
     exposed: 0,
   }
   const { house, shell, pins } = state
-  const attic = plan.parts.filter((c) => c.role === 'attic')
-  const parts = plan.parts.filter((c) => c.role !== 'attic').concat(gables(attic))
+  const parts = fitDecks(alignAttics(plan.parts, warnings))
+  const attic = parts.filter((c) => c.role === 'attic')
   if (!parts.length) throw new Error('Draw a floor before switching to 3D.')
   floorDecks(state, parts)
+  supports(state, parts)
   walls(state, parts)
   horizontal(state, parts, shape)
   const openings = project.floors
@@ -296,8 +359,8 @@ export function buildModel(project: Project) {
     const pin = {
       layer: 'roof',
       title: 'Attic roof',
-      detail: 'Illustrative profile',
-      position: center(main.shape, main.bottom + Math.min(8, Math.min(b.w, b.d) * 0.385) + 1),
+      detail: main.seat ? 'Follows ceiling' : 'Illustrative profile',
+      position: center(main.shape, main.height(b.cx, b.cy) + 0.42),
     }
     pins.push({ ...pin, mode: 'layer' }, { ...pin, mode: 'rear' })
   }
@@ -335,7 +398,12 @@ export function buildModel(project: Project) {
           : title
     const heated = area(shapeOf(zones.filter((a) => a.conditioned)))
     const rows = [['Footprint', size]]
-    if (heated || role === 'story') rows.push(['Conditioned', sqft(heated)])
+    if (role === 'open') rows.push(['Added floor area', '0 ft²'])
+    else if (heated || role === 'story') rows.push(['Conditioned', sqft(heated)])
+    if (role === 'attic') {
+      const matched = area(shapeOf(zones.filter((d) => d.seat)))
+      if (matched) rows.push(['Follows ceiling', sqft(matched)])
+    }
     const contact = state.contacts.get(key)
     if (contact?.overGarage) rows.push(['Above garage', sqft(contact.overGarage)])
     if (contact?.exposed) rows.push(['Exposed floor', sqft(contact.exposed)])
@@ -347,7 +415,12 @@ export function buildModel(project: Project) {
       if (count) rows.push([kind === 'window' ? 'Windows' : 'Doors', String(count)])
     }
     const footprints = plan.zones.filter((v) => v.layer === key).sort((a, b) => area(b.shape) - area(a.shape))
-    if (role === 'attic' && footprints.length > 1) {
+    if (
+      role === 'attic' &&
+      footprints.length > 1 &&
+      !zones.some((d) => d.seat) &&
+      area(footprints[0].shape) <= area(p)
+    ) {
       rows.push(
         ['Main attic', sqft(area(footprints[0].shape))],
         ['Extensions', sqft(area(p) - area(footprints[0].shape))],
@@ -365,23 +438,32 @@ export function buildModel(project: Project) {
       id: key,
       name: label,
       icon: icons[key] ?? 'layers',
-      size: num(area(p)),
+      size: role === 'open' ? '' : num(area(p)),
       groups: [key],
       order: c.order,
       rows,
       plan: n,
       detail:
-        role === 'attic'
-          ? 'The attic footprint comes from the plan. Its exterior roof profile is inferred.'
-          : garage
-            ? 'The garage floor and exterior finish are illustrative. See the thermal view for its shared surfaces.'
-            : below
-              ? 'Foundation depths follow the plan. Footings, wall thickness and grade are illustrative.'
-              : 'Use Plans to compare this layer with the 2D layout. Shared edges between adjoining areas are open.',
+        role === 'open'
+          ? 'Open to the room below. Upper windows stay on this level. The floor below supplies the measured height and volume.'
+          : openSides(role)
+            ? 'Open sides with illustrative supports. The adjoining house wall remains exposed to outdoors.'
+            : role === 'knee'
+              ? 'A low cavity beyond the knee wall. The higher edge faces the adjoining room where possible.'
+              : role === 'sunroom'
+                ? 'Glazed enclosure. Only openings placed on the plan count as measured windows.'
+                : role === 'attic'
+                  ? 'Slopes and vaults follow the ceiling below where available. Gables over flat ceilings are illustrative.'
+                  : garage
+                    ? 'The garage floor and exterior finish are illustrative. See the thermal view for its shared surfaces.'
+                    : below
+                      ? 'Foundation depths follow the plan. Footings, wall thickness and grade are illustrative.'
+                      : 'Use Plans to compare this layer with the 2D layout. Shared edges between adjoining areas are open.',
     })
     shifts[key] = below ? -8 : c.order * 12
     const pos: Vector = [b.cx, b.Y, (c.base + top) / 2]
-    pins.push({ layer: key, mode: 'exploded', position: pos, title: label, detail: size })
+    const labelDetail = role === 'open' ? 'Open to below' : size
+    pins.push({ layer: key, mode: 'exploded', position: pos, title: label, detail: labelDetail })
     if (!below && !garage && footprints.length > 1) {
       for (const [i, f] of footprints.slice(0, 6).entries()) {
         const { w, d } = bounds(f.shape)
@@ -404,7 +486,8 @@ export function buildModel(project: Project) {
             Math.abs(w * d - area(f.shape)) < eps ? num(w) + ' × ' + num(d) + ' ft' : sqft(area(f.shape)),
         })
       }
-    } else pins.push({ layer: key, mode: 'layer', position: center(p, c.base), title: label, detail: size })
+    } else
+      pins.push({ layer: key, mode: 'layer', position: center(p, c.base), title: label, detail: labelDetail })
     if (garage)
       pins.push({
         layer: key,
@@ -414,7 +497,7 @@ export function buildModel(project: Project) {
         detail: size + (heated ? '' : ' · unconditioned'),
       })
     if (below)
-      pins.push({ layer: key, mode: 'below', position: center(p, c.base), title: label, detail: size })
+      pins.push({ layer: key, mode: 'below', position: center(p, c.base), title: label, detail: labelDetail })
     if (role === 'crawl' && state.overCrawl)
       pins.push({
         layer: key,
@@ -468,6 +551,7 @@ export function buildModel(project: Project) {
           (c) =>
             !c.conditioned &&
             c.role !== 'story' &&
+            c.role !== 'open' &&
             c.role !== 'slab' &&
             !parts.some((o) => o.role === c.role && o.conditioned),
         )
@@ -520,6 +604,7 @@ export function buildModel(project: Project) {
       h: c.base,
       order: c.order,
       role: c.role,
+      followsCeiling: Boolean(c.seat),
       top: [c.height(0, 0), c.height(1, 0) - c.height(0, 0), c.height(0, 1) - c.height(0, 0)],
     })),
     hasEnvelope: shell.batches.size > 0,

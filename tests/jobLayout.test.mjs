@@ -246,3 +246,23 @@ test('navigation is internal, job-bound, source-independent, and service-worker 
   job.property.city = { state: 'unknown', reason: '' }
   assert.equal(jobLayoutLabel(job), '123 Test St-NJ')
 })
+
+test('copying an attic classifies the source ceilings, keeps their profiles, and supports undo', () => {
+  let state = addFloor(initial())
+  const types = ['standard', 'sloped', 'sloped-horizontal', 'cathedral', 'cathedral-horizontal', 'cape-cod']
+  for (const [i, ceilingType] of types.entries()) {
+    state = reducer(state, { type: 'UPSERT_ENTITY', entity: {
+      ...rect, x: i * 10, id: 'room' + i, metadata: { ceilingType, standardHeightFt: 9, lowHeightFt: 7, highHeightFt: 13 }
+    } })
+  }
+  const before = structuredClone(state.project)
+  const next = reducer(state, { type: 'ADD_LEVEL', floorName: 'ATTIC', floorPreset: 'ATTIC', unconditioned: true,
+    copyFromFloorId: state.project.activeFloorId })
+  const attic = next.project.floors.find(f=>f.floorPreset==='ATTIC')
+  assert.deepEqual(attic.entities.map(e => e.label), ['FLAT','SLOPE','SLOPE','VAULT','VAULT','VAULT'])
+  assert.deepEqual(attic.entities.map(e => e.metadata.ceilingType), types)
+  assert.ok(attic.entities.slice(1).every(e=>e.metadata.color==='YELLOW' && e.metadata.lowHeightFt===7 && e.metadata.highHeightFt===13))
+  assert.equal(attic.unconditioned,true)
+  assert.deepEqual(parseLayoutProject(next.project).floors.at(-1).entities,attic.entities)
+  assert.deepEqual(reducer(next, {type:'UNDO'}).project,before)
+})

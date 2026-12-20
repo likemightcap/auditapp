@@ -92,7 +92,10 @@ function extend(shape: Shape, limit: Shape, amount: number) {
 
 export function roof(state: BuildState, c: Cell, shape: Shape, limit: Shape, skin: Shape, underside?: Plane) {
   const { house, shell, used, pins, warnings } = state
-  const { role, source } = c
+  const { role } = c
+  const target = c.room ?? c
+  const source = target.source
+  const ceiling = c.seat ?? c.height
   const garage = role === 'garage',
     attic = role === 'attic'
   const h = underside ?? c.height
@@ -103,7 +106,7 @@ export function roof(state: BuildState, c: Cell, shape: Shape, limit: Shape, ski
   const thick = garage ? 0.29 : attic ? 0.42 : sloping ? 0.58 : 0.32
   const body = (x: number, y: number): Vector => [x, y, h(x, y)]
   const holes: Shape[] = []
-  for (const e of c.floor.entities) {
+  for (const e of c.room ? [...c.room.floor.entities, ...c.floor.entities] : c.floor.entities) {
     if (e.type !== 'skylight' || used.has(e) || !contains(shape, e.x, e.y)) continue
     const { x, y } = e
     const w = Math.abs(e.width) / 2 / Math.hypot(1, sx),
@@ -129,8 +132,15 @@ export function roof(state: BuildState, c: Cell, shape: Shape, limit: Shape, ski
     house.plate('Verge', minus(pane(0.16), pane(0)), (u, v) => [u, v, h(u, v) + thick - 0.01], z(0.08))
     house.plate('Frame', minus(pane(0), pane(-border)), body, z(thick + 0.23))
     house.plate('Rooflight', pane(-border), (u, v) => [u, v, h(u, v) + thick + 0.1], z(0.085))
-    if (c.conditioned)
-      shell.group(c.layer, name).plate('BoundaryGlass', clip(skin, pane(0)), (u, v) => [u, v, c.height(u, v)])
+    if (target.conditioned)
+      shell
+        .group(target.layer, name)
+        .plate('BoundaryGlass', clip(skin, pane(0)), (u, v) => [u, v, ceiling(u, v)])
+  }
+  if (c.seat) {
+    house
+      .group(c.layer, 'Ceiling-following attic')
+      .plate('Ash', minus(shape, ...holes), (x, y) => [x, y, ceiling(x, y)], z(0.24), 'Fascia', 'Limewash')
   }
   const exposed = minus(extend(shape, limit, garage ? 0.53 : attic ? 0.78 : sloping ? 0.7 : 0.32), ...holes)
   house.group(layer, garage ? 'Garage roof' : attic ? 'Main roof' : sloping ? 'Sloped roof' : 'Roof cap')
@@ -142,35 +152,45 @@ export function roof(state: BuildState, c: Cell, shape: Shape, limit: Shape, ski
   )
   if (skin.length) {
     shell
-      .group(c.layer, 'Exposed ceiling')
-      .plate(sloping ? 'Vault' : 'OuterWall', minus(skin, ...holes), (u, v) => [u, v, c.height(u, v)])
+      .group(target.layer, 'Exposed ceiling')
+      .plate(sloping ? 'Vault' : c.seat ? 'ToAttic' : 'OuterWall', minus(skin, ...holes), (u, v) => [
+        u,
+        v,
+        ceiling(u, v),
+      ])
   }
-  if (sloping && !attic && !garage) {
+  if (sloping && (!attic || c.room) && !garage && (target.role === 'story' || target.role === 'open')) {
     const { cx, cy } = bounds(shape)
     const type = String(source.metadata.ceilingType ?? '')
     if (!pins.some((p) => p.layer === layer && p.mode === 'front') && sy <= 0) {
-      const title = type.startsWith('cathedral')
-        ? 'Cathedral wing'
-        : type.startsWith('cape-cod')
-          ? 'Cape Cod ceiling'
-          : 'Sloped ceiling'
-      const count = c.floor.entities.filter(
+      const title =
+        type.startsWith('cathedral') || (c.seat && /^vault/i.test(c.source.label))
+          ? 'Cathedral wing'
+          : type.startsWith('cape-cod')
+            ? 'Cape Cod ceiling'
+            : 'Sloped ceiling'
+      const count = target.floor.entities.filter(
         (e) => e.type === 'skylight' && e.metadata.hostRectId === source.id,
       ).length
+      const heights = shape.flat(2).map((p) => ceiling(...p) - target.base)
+      const low = Math.round(Math.min(...heights) * 10) / 10
+      const high = Math.round(Math.max(...heights) * 10) / 10
       const detail =
-        (source.metadata.lowHeightFt ?? 8) +
-        '–' +
-        (source.metadata.highHeightFt ?? 12) +
-        ' ft' +
-        (count ? ' · ' + count + ' skylight' + (count === 1 ? '' : 's') : '')
+        low + '–' + high + ' ft' + (count ? ' · ' + count + ' skylight' + (count === 1 ? '' : 's') : '')
       pins.push({ layer, mode: 'front', title, detail, position: point([cx, cy], h(cx, cy) + thick) })
-      pins.push({ layer: c.layer, mode: 'top', title, detail, position: point([cx, cy], c.height(cx, cy)) })
+      pins.push({
+        layer: target.layer,
+        mode: 'top',
+        title,
+        detail,
+        position: point([cx, cy], ceiling(cx, cy)),
+      })
       const peak = shape.flat(2).sort((a, b) => h(...b) - h(...a))[0]
       pins.push({
         layer,
         mode: peak[0] >= bounds(limit).cx ? 'right' : 'left',
         title: title.replace('wing', 'peak'),
-        detail: (source.metadata.highHeightFt ?? 12) + ' ft above floor',
+        detail: high + ' ft above floor',
         position: point(peak, h(...peak)),
       })
     }

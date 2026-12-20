@@ -179,6 +179,9 @@ export function LevelModal({
             value={preset}
             onChange={(event) => {
               const nextPreset = event.target.value as FloorPreset;
+              if (mode === "create" && isAtticPreset(nextPreset)) {
+                setCopyFromFloorId(getDefaultCopyFromFloorId(nextPreset));
+              }
               setPreset(nextPreset);
             }}
           >

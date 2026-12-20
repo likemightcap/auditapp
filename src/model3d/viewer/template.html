@@ -32,6 +32,13 @@
       * {
         box-sizing: border-box;
       }
+      html, body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+      }
       body {
         margin: 0;
         color: var(--text);
@@ -42,7 +49,6 @@
         background: var(--background);
         font-weight: 550;
         height: 100dvh;
-        overflow: hidden;
         display: flex;
         flex-direction: column;
       }
@@ -1417,14 +1423,14 @@
         </p>
         <h3>What is inferred</h3>
         <p>
-          Ceiling profiles follow the map. Flat attic areas define a ceiling footprint. The outer roof, eaves,
-          framing, grade, finishes, window sill heights and foundation details are illustrative. Typical flat
-          ceilings use the layout's 8 ft default where unspecified. The model allows 1 ft between stories for
-          floor framing.
+          Measured slopes and vaults guide the attic above them. Flat ceilings use the layout's 8 ft default
+          when unspecified. Roof details, grade, finishes, sill heights and foundations are illustrative.
+          Floor framing typically takes 1 ft and may deepen over a lower garage ceiling.
         </p>
         <p>
-          Adjoining areas are open to one another unless their conditioning differs. Newer overlapping shapes
-          take priority. A single closed wall loop can define a floor. Text, utilities, HVAC zones and line
+          Open Space carries the room below up to its ceiling, with no upper floor. The marker cuts through
+          overlapping floor rectangles. Otherwise, newer shapes take priority. A single closed wall loop
+          can define a floor. Text, utilities, HVAC zones and line
           annotations remain in the plan. Stairs, room partitions and actual insulation are not inferred.
         </p>
         <div id="warnings"></div>

@@ -54,11 +54,19 @@ export function glb(mesh: Mesh, center: Point, title: string): ArrayBuffer {
     if (!pos.length) continue
     if (!materialIds.has(mat)) {
       const pbrMetallicRoughness = {
-        baseColorFactor: [...linearRGB(colors[mat]), 1],
+        baseColorFactor: [...linearRGB(colors[mat]), mat === 'Screen' ? 0.28 : 1],
         metallicFactor: 0,
         roughnessFactor: mat === 'Glass' || mat === 'Rooflight' ? 0.25 : 0.84,
       }
-      materialIds.set(mat, materials.push({ name: mat, doubleSided: true, pbrMetallicRoughness }) - 1)
+      materialIds.set(
+        mat,
+        materials.push({
+          name: mat,
+          doubleSided: true,
+          ...(mat === 'Screen' ? { alphaMode: 'BLEND' } : {}),
+          pbrMetallicRoughness,
+        }) - 1,
+      )
     }
     let group = groups.get(layer)
     if (!group) {

@@ -198,6 +198,7 @@ function panel() {
       ['OuterWall', 'f3c880', 'Exterior surfaces'],
       ['ToAttic', 'ef943a', 'Flat ceiling', data.flat],
       ['Vault', 'e5984b', 'Sloped ceiling'],
+      ['ToAtticWall', 'bd7256', 'Attic & knee walls'],
       ['ToGarage', 'd75a36', 'Garage contact'],
       ['ToCrawl', '248f89', 'Below floor'],
       ['ToGround', '9e8862', 'Base / ground'],
@@ -792,14 +793,19 @@ function cutPins() {
           y = k ? cut : m
         const top = part.top[0] + x * part.top[1] + y * part.top[2]
         const layer = data.layers.find((l) => l.id === part.layer)
-        const detail =
-          part.role === 'garage' ? layer.size + ' ft²' : Math.round((top - part.h) * 10) / 10 + ' ft to top'
+        const detail = part.followsCeiling
+          ? 'Follows ceiling'
+          : part.role === 'open'
+            ? 'Open to below'
+            : part.role === 'garage'
+              ? layer.size + ' ft²'
+              : Math.round((top - part.h) * 10) / 10 + ' ft to top'
         longest.set(part.layer, {
           size,
           layer: part.layer,
           title: layer.name,
           detail,
-          position: [x, y, (part.h + top) / 2],
+          position: [x, y, part.followsCeiling ? top - 0.12 : (part.h + top) / 2],
         })
       }
     }
@@ -1118,14 +1124,19 @@ async function startViewer() {
   for (const obj of [house, shell])
     obj.traverse((o) => {
       if (!o.isMesh) return
-      o.castShadow = o.receiveShadow = true
       const m = o.material
+      o.castShadow = m.name !== 'Screen'
+      o.receiveShadow = true
       if (!converted.has(m)) {
+        const screen = m.name === 'Screen'
         const glass = ['Glass', 'Rooflight'].includes(m.name)
         const t = new T.MeshStandardMaterial({
           name: m.name,
           side: T.DoubleSide,
           color: m.color.clone(),
+          transparent: screen,
+          depthWrite: !screen,
+          opacity: screen ? m.opacity : 1,
           roughness: glass ? 0.28 : 0.87,
           metalness: glass ? 0.22 : 0.025,
         })

@@ -18,20 +18,43 @@ house GLB, a thermal GLB when there is conditioned space, and a standalone HTML
 viewer with the drawings embedded. The GLBs use metres and share an origin.
 The HTML includes the job label and plans. Treat it like a copy of the drawing.
 
+## Drawing special areas
+
+- Choose **Porch/Patio** or **Car Port** for an open canopy with posts.
+  The house wall beside it remains exterior. **Sunroom** adds translucent
+  framed panels. Only individually placed openings enter the window count.
+  **Kneewall** makes a low space that tapers toward the eave.
+- For a double-height room, set the full ceiling height on the lower floor.
+  On the upper floor, draw **Open Space** over the void and place the
+  upper windows on its outside edges. Its unconditioned flag keeps it out
+  of floor area and volume. The marker cuts through a copied rectangle too.
+  The model continues the thermal boundary of the room below through the
+  opening and omits the upper deck there.
+- **+ New** → **Attic** defaults to copying the highest floor below.
+  Sloped rooms copy as **Slope**. Cathedral and Cape Cod rooms copy as
+  **Vault**. Other rooms copy as **Flat**. These are editable insulation
+  labels. The 3D model matches the attic to ceiling planes by overlap.
+  If an older Flat label covers a pitched room, Notes flags the mismatch.
+  Edit that label in 2D to change the audit's insulation classification.
+- The editor, default PDF and **Plans** use the same palette. The audit
+  Layout overview uses its light variant with the grid hidden. On touch
+  tablets the viewer follows Home Layout's landscape orientation.
+
 ## Interpretation
 
 - The model stacks footprints in the editor's floor order. Overlaps within a
-  floor favor the last drawn area. Rectangles, bump-outs and a single closed
-  wall loop are supported. Open wall lines, text and utility symbols stay in
-  the plans. Adjacent conditioned areas share an open interior.
+  floor favor the last drawn area except for Open Space cutouts. Rectangles,
+  bump-outs and a single closed wall loop are supported. Open wall lines,
+  text and utility symbols stay in the plans. Adjacent conditioned areas share an open interior.
 - Ceiling heights and slope directions come from the drawing. Mapped flat
   attic footprints sit above the upper story. Without sufficient roof data,
   exterior roof shapes, valleys, eaves and overhangs are estimates. The
-  illustrative floor assembly between stories is one foot thick.
+  floor assembly is typically one foot thick and can deepen over a garage.
 - The thermal surface follows floor and rectangle conditioning flags. It
-  omits common faces between conditioned volumes. Opening sizes and positions
-  follow the map where they fit. Window sill heights, some garage overhead
-  doors, foundation details, paving and finishes are inferred.
+  omits common faces between conditioned volumes and follows the room
+  below an Open Space. Opening sizes and positions follow the map where they
+  fit. Window sill heights, some garage overhead doors, foundation details,
+  paving and finishes are inferred.
 - The summary uses Home Layout's own area and air-volume calculations. Model
   contact areas use the continuous polygons. Those can differ from rounded
   grid measurements. The viewer never writes measurements back to the audit.

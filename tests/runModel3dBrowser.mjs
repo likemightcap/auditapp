@@ -38,6 +38,10 @@ async function openModel() {
     return { area:payload.data.area, groups:payload.data.layers.map(l=>l.name),
       house:payload.house.slice(0,5), thermal:payload.thermal.slice(0,5),
       images:payload.plans.map(p=>p.startsWith('data:image/svg+xml')),
+      palette:payload.plans.every(p=>{
+        const svg = new DOMParser().parseFromString(atob(p.split(',')[1]),'image/svg+xml')
+        return svg.documentElement.dataset.planTheme==='standard' && svg.querySelector('style').textContent.includes('--plan-paper')
+      }),
       controls:['world','modes','layerList','plans','notes','downloads'].every(id=>doc.getElementById(id)) }
   })()`)
 }
@@ -64,6 +68,7 @@ try {
   await viewport(1024, 768)
   await visible('.audit-shell')
   await evaluate(`${fixture}.then(m=>m.seedLayoutJobs())`)
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
   await send('Page.navigate', { url: origin + '/audit.html#/jobs/phase5b-browser-a/job' })
   await visible('[data-subsection="property"]')
   await click('[aria-label="Open job layout"]')
@@ -76,6 +81,22 @@ try {
   const first = await read()
   const viewer = await openModel()
   assert.equal(viewer.controls, true)
+  assert.equal(viewer.palette, true)
+  for (const [width, height] of [
+    [768, 1024],
+    [820, 1180],
+    [1180, 820],
+    [1024, 768],
+  ]) {
+    await viewport(width, height)
+    await wait(`document.body.classList.contains('force-landscape-portrait') === ${height > width}`)
+    const frame = await evaluate(`(() => {
+      const f=document.querySelector('dialog.model-view iframe')
+      const b=f.getBoundingClientRect()
+      return [b.x,b.y,b.width,b.height,f.clientWidth,f.clientHeight]
+    })()`)
+    assert.deepEqual(frame, [0, 0, width, height, Math.max(width, height), Math.min(width, height)])
+  }
   assert.deepEqual(viewer.groups, ['Roof', 'First floor'])
   assert.deepEqual(viewer.images, [true])
   assert.equal(viewer.house, 'Z2xUR')

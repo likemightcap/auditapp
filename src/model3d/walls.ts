@@ -22,6 +22,7 @@ import {
   type Shape,
   type Vector,
 } from './geometry.ts'
+import { openSides } from './specialSpaces.ts'
 import type { Cell } from './plan.ts'
 import type { MapEntity } from '../types.ts'
 
@@ -38,8 +39,8 @@ export function perimeter(cells: Cell[]) {
 const contact = (cell: Cell): Material =>
   cell.role === 'garage'
     ? 'ToGarage'
-    : cell.role === 'attic'
-      ? 'ToAttic'
+    : cell.role === 'attic' || cell.role === 'knee'
+      ? 'ToAtticWall'
       : cell.role === 'crawl' || cell.role === 'basement'
         ? 'ToCrawl'
         : cell.role === 'slab'
@@ -69,7 +70,7 @@ export type BuildState = {
 }
 export function walls(state: BuildState, cells: Cell[]) {
   const { house, shell, pins, used } = state
-  const sides = perimeter(cells)
+  const sides = perimeter(cells.filter((c) => !openSides(c.role) && !c.seat))
   const garages = new Set<string>()
   for (const edge of sides) {
     const { a, b, cell: c, length, dx, dy } = edge
@@ -124,7 +125,8 @@ export function walls(state: BuildState, cells: Cell[]) {
     }
     if (!surface.length && !boundary.length && !adjacent.length) continue
     // The deck already fills the band below a finished upper floor.
-    if (!below && base > c.bottom) surface = minus(surface, rect(-1, c.bottom - 1, length + 1, base))
+    if (role !== 'open' && !below && base > c.bottom)
+      surface = minus(surface, rect(-1, c.bottom - 1, length + 1, base))
     if (below) surface = clip(surface, rect(-1, c.bottom, length + 1, -0.63))
     const key = garage
       ? 'Garage walls'
@@ -211,7 +213,15 @@ export function walls(state: BuildState, cells: Cell[]) {
             X = x + (w - 0.23) / count,
             t = wdw ? 0.058 : 0.175
           frame(wdw ? 'Frame' : 'Oak', x, X, sill + 0.115, j - 0.115, t)
-          box('Glass', x + t, sill + 0.115 + t, X - t, j - 0.115 - t, -0.17, -0.094)
+          box(
+            role === 'sunroom' ? 'Screen' : 'Glass',
+            x + t,
+            sill + 0.115 + t,
+            X - t,
+            j - 0.115 - t,
+            -0.17,
+            -0.094,
+          )
           if (wdw && h >= 3.9) box('Frame', x, j - 1.49, X, j - 1.42, -0.2, 0.045)
           if (!wdw)
             for (let q = 1; q <= 2; q++)
@@ -311,11 +321,39 @@ export function walls(state: BuildState, cells: Cell[]) {
     }
     const punched = minus(surface, ...holes)
     if (conditioned) {
-      shell.group(layer, key).plate(below ? 'ToGround' : 'OuterWall', minus(boundary, ...holes), local)
+      shell
+        .group(layer, key)
+        .plate(
+          below ? 'ToGround' : role === 'sunroom' ? 'BoundaryGlass' : 'OuterWall',
+          minus(boundary, ...holes),
+          local,
+        )
       for (const part of adjacent)
         shell.group(layer, 'Shared wall').plate(part.m, minus(part.shape, ...holes), local)
     }
     if (!punched.length) continue
+    if (role === 'sunroom') {
+      const panels = house.group(layer, 'Glazed enclosure')
+      panels.plate('Screen', punched, (x, h) => local(x, h, -0.08))
+      // Framing terminates at actual mapped windows and doors.
+      const framing = (shape: Shape) =>
+        panels.plate('Frame', clip(punched, shape), (x, h) => local(x, h, -0.17), scale(n, 0.2))
+      const count = Math.min(80, Math.ceil(length / 3.5))
+      for (let i = 0; i <= count; i++) {
+        const x = (i * length) / count
+        framing(rect(x - 0.065, c.bottom, x + 0.065, Math.max(top(a), top(b))))
+      }
+      for (const h of [base, base + 2.6]) framing(rect(0, h, length, h + 0.105))
+      framing(
+        polygon([
+          [0, top(a) - 0.2],
+          [length, top(b) - 0.2],
+          [length, top(b)],
+          [0, top(a)],
+        ]),
+      )
+      continue
+    }
     const bay = source.metadata.shapeType === 'bumpout' || Math.min(source.width, source.height) <= 1.2
     const oak =
       bay ||
