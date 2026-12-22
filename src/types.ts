@@ -151,6 +151,7 @@ export type EditorAction =
   | { type: "SET_ACTIVE_FLOOR"; floorId: string }
   | { type: "UPDATE_LEVEL"; floorId: string; name: string; floorPreset: FloorPreset; unconditioned: boolean }
   | { type: "DUPLICATE_LEVEL_RECTANGLES"; floorId: string; floorName: string; unconditioned: boolean }
+  | { type: "SET_ZONE_LINKS"; assignments: {floorId:string;objectId:string;zoneId:string}[]; standaloneZones?: string }
   | { type: "UPSERT_ENTITY"; entity: MapEntity }
   | {
       type: "APPLY_RECT_RESIZE_WITH_PUSH";

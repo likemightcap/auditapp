@@ -266,3 +266,36 @@ test('copying an attic classifies the source ceilings, keeps their profiles, and
   assert.deepEqual(parseLayoutProject(next.project).floors.at(-1).entities,attic.entities)
   assert.deepEqual(reducer(next, {type:'UNDO'}).project,before)
 })
+
+test('equipment and condenser zone links share one undo step and preserve old labels', () => {
+  let state = addFloor(initial())
+  const floorId = state.project.activeFloorId
+  const links = ['heater', 'condenser'].map((objectId, i) => {
+    const entity = { ...rect, id: objectId, type: objectId, width: 2, height: 2, x: 4 + i * 5, y: 4, label: 'ZONE 3', metadata: { color: 'BLUE' } }
+    state = reducer(state, { type: 'UPSERT_ENTITY', entity })
+    return { objectId, floorId, zoneId: 'stable-zone' }
+  })
+  const before = state.project
+  state = reducer(state, { type: 'SET_ZONE_LINKS', assignments: links })
+  const saved = parseLayoutProject(JSON.parse(JSON.stringify(state.project)))
+  const markers = saved.floors.find(floor => floor.id === floorId).entities
+  assert.equal(markers.length, 2)
+  for (const marker of markers) {
+    assert.equal(marker.label, 'ZONE 3')
+    assert.deepEqual(marker.metadata, { color: 'BLUE', hvacZoneId: 'stable-zone' })
+  }
+  assert.deepEqual(reducer(state, { type: 'UNDO' }).project, before)
+})
+
+test('stairs stay inside a room through move, resize, room deletion and undo', () => {
+  let state = reducer(addFloor(initial()), { type: 'UPSERT_ENTITY', entity: rect })
+  const stair = { ...rect, type: 'stairs', id: 'stair', width: 3, height: 8, x: 5, y: 6 }
+  state = reducer(state, { type: 'UPSERT_ENTITY', entity: stair })
+  assert.equal(reducer(state, { type: 'MOVE_ENTITY', entityId: 'stair', x: 1, y: 6 }), state)
+  assert.equal(reducer(state, { type: 'UPSERT_ENTITY', entity: { ...stair, height: 13 } }), state)
+  state = reducer(state, { type: 'MOVE_ENTITY', entityId: 'rect', x: 8, y: 4 })
+  assert.equal(state.project.floors[0].entities.find(e => e.id === 'stair').x, 13)
+  const deleted = reducer(state, { type: 'REMOVE_ENTITY', entityId: 'rect' })
+  assert.equal(deleted.project.floors[0].entities.length, 0)
+  assert.deepEqual(reducer(deleted, { type: 'UNDO' }).project, state.project)
+})

@@ -1,3 +1,4 @@
+import { DeleteObject } from "./DeleteObject";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { doorTypeChoices, glassCoverageChoices } from "../shared/openings";
 
@@ -14,7 +15,7 @@ interface DoorModalProps {
   picker?:React.ReactNode;
   isOpen: boolean;
   variant?: "modal" | "docked";
-  onCollapse?: () => void;
+  onDelete?: () => void;
   title?: string;
   initialWidthFt: number;
   initialHeightFt: number;
@@ -38,7 +39,7 @@ export function DoorModal({
   picker,
   isOpen,
   variant = "modal",
-  onCollapse,
+  onDelete,
   title = "DOOR",
   initialWidthFt,
   initialHeightFt,
@@ -130,17 +131,7 @@ export function DoorModal({
         className={`text-modal ${isDocked ? "modal-panel-docked" : ""}`}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        {isDocked && onCollapse && (
-          <button
-            type="button"
-            className="modal-panel-collapse-btn"
-            aria-label="Collapse edit panel"
-            title="Collapse"
-            onClick={onCollapse}
-          >
-            ▼
-          </button>
-        )}
+        {isDocked && onDelete && <DeleteObject onDelete={onDelete} />}
         <h2>{title}</h2>
         {picker}
 

@@ -1,3 +1,4 @@
+import { stairHost } from './placement'
 import { useRef, useState, useEffect } from 'react'
 import type { PointerEvent } from 'react'
 import { useEditor } from '../state/EditorContext'
@@ -10,6 +11,9 @@ export function Drawing({ world }: { world: (p: PointEvent) => Point }) {
   const { state, dispatch, toolSettings: d, chain, setChain, completePlacement } = useEditor()
   const tool = state.activeTool
   const [cursor, move] = useState<Point>()
+  const entities = state.project.floors.find((f) => f.id === state.project.activeFloorId)?.entities ?? []
+  const ghost = cursor && isStair(tool) ? { ...d, ...cursor } : null
+  const allowed = ghost && stairHost(ghost, entities)
   const [stroke, draw] = useState<Point[]>([])
   const [error, warn] = useState('')
   const pen = useRef<Point[]>([])
@@ -43,7 +47,9 @@ export function Drawing({ world }: { world: (p: PointEvent) => Point }) {
       completePlacement()
     }
     if (isStair(tool)) {
-      save(configure(createEntityFromTool(tool, p.x, p.y), d))
+      const marker = configure(createEntityFromTool(tool, p.x, p.y), d)
+      if (stairHost(marker, entities)) save(marker)
+      else move(p)
       return
     }
     if (ink) {
@@ -94,13 +100,16 @@ export function Drawing({ world }: { world: (p: PointEvent) => Point }) {
           track(e)
         }}
         onPointerMove={(e) => {
-          if (active.current === e.pointerId || (!ink && e.pointerType === 'mouse' && !e.buttons)) track(e)
+          if (active.current === e.pointerId || (!ink && e.pointerType !== 'touch' && !e.buttons)) track(e)
         }}
         onPointerUp={(e) => {
           if (active.current !== e.pointerId) return
           e.stopPropagation()
           active.current = null
           commit(e)
+        }}
+        onPointerLeave={() => {
+          if (active.current === null) move(undefined)
         }}
         onPointerCancel={() => {
           active.current = null
@@ -109,7 +118,33 @@ export function Drawing({ world }: { world: (p: PointEvent) => Point }) {
         }}
       />
       <g pointerEvents="none">
-        {ink ? (
+        {isStair(tool) ? (
+          ghost && (
+            <g transform={`translate(${ghost.x},${ghost.y})`}>
+              <g opacity={allowed ? 0.65 : 0.32}>
+                <Mark e={ghost} selected={false} />
+              </g>
+              <rect
+                x={-d.width / 2}
+                y={-d.height / 2}
+                width={d.width}
+                height={d.height}
+                fill="none"
+                stroke={allowed ? '#fff' : '#a22c20'}
+                strokeWidth={2 / zoom}
+                strokeDasharray={`${6 / zoom} ${3 / zoom}`}
+              />
+              {!allowed && (
+                <g transform={`translate(0,${-d.height / 2}) scale(${1 / zoom})`}>
+                  <rect x="-89" y="-32" width="178" height="25" fill="#942e22" rx="5" />
+                  <text textAnchor="middle" y="-15" fontSize="12" fill="white">
+                    Fit inside one rectangle
+                  </text>
+                </g>
+              )}
+            </g>
+          )
+        ) : ink ? (
           <polyline
             points={stroke.map((p) => p.x + ',' + p.y).join(' ')}
             fill="none"

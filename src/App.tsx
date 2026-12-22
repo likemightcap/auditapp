@@ -1,3 +1,4 @@
+import { MarkerZones, useZoneSource } from "./hvac-zones/MarkerZones";
 import {calculateProjectMetrics} from "./utils/calculations";
 import { useEffect, useRef, useState } from "react";
 import { ConfirmModal } from "./components/ConfirmModal";
@@ -66,9 +67,9 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 function EditorShell() {
   const { dispatch, state, integration } = useEditor();
+  const zones = useZoneSource();
   const canUndo = state.historyPast.length > 0;
   const canRedo = state.historyFuture.length > 0;
-  const canDelete = state.selection.kind !== "none";
   const hasLayout = state.project.floors.length > 0;
   const activeFloor = state.project.floors.find((item) => item.id === state.project.activeFloorId) ?? state.project.floors[0] ?? null;
   const [levelModalState, setLevelModalState] = useState<LevelModalState | null>(null);
@@ -361,19 +362,13 @@ function EditorShell() {
             <button type="button" disabled={!canRedo} onClick={() => dispatch({ type: "REDO" })}>
               Redo
             </button>
-            <button
-              type="button"
-              className="danger"
-              disabled={!canDelete}
-              onClick={() => dispatch({ type: "DELETE_SELECTION" })}
-            >
-              Delete
-            </button>
           </div>
         </header>
 
-        <Workspace resetNavigationSignal={canvasResetSignal} />
-        {integration && <HvacZoneLayer />}
+        <MarkerZones.Provider value={zones}>
+          <Workspace resetNavigationSignal={canvasResetSignal} />
+          <HvacZoneLayer />
+        </MarkerZones.Provider>
         {!hasLayout && (
           <div className="layout-lock-overlay">
             <button type="button" className="create-layout-btn" onClick={openCreateLevelModal}>

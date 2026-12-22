@@ -99,3 +99,52 @@ test('Access elements and ink survive round trips without changing floor area, a
     /drawing path/,
   )
 })
+
+test('stairs must fit a single outline, including concave rooms', async () => {
+  const { stairHost } = await import('../src/tools/placement.ts')
+  const marker = { ...room, type: 'atticHatch', x: 3, y: 2, width: 2, height: 2 }
+  assert.equal(stairHost(marker, [shape]), shape)
+  assert.equal(stairHost({ ...marker, x: 6 }, [shape]), undefined)
+  const concave = pathEntity(
+    line,
+    [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+      [6, 10],
+      [6, 4],
+      [4, 4],
+      [4, 10],
+      [0, 10],
+    ].map(([x, y]) => ({ x, y })),
+    true,
+  )
+  assert.equal(stairHost({ ...marker, x: 5, y: 6, width: 6 }, [concave]), undefined)
+})
+
+test('a window tracks the connected wall run and changes host at a seam without crossing gaps', async () => {
+  const { windowRun, rehostWindow, windowAt } = await import('../src/tools/placement.ts')
+  for (const vertical of [false, true]) {
+    const wall = (id, pos) => ({
+      ...room,
+      id,
+      x: vertical ? 0 : pos,
+      y: vertical ? pos : 0,
+      width: 10,
+      height: 10,
+    })
+    const walls = [wall('a', 0), wall('c', 20), wall('b', 10), wall('d', 31)]
+    const win = {
+      ...room,
+      type: 'window',
+      x: vertical ? 0 : 15,
+      y: vertical ? 15 : 0,
+      width: 4,
+      rotation: vertical ? 90 : 0,
+      metadata: { hostRectId: 'a', edge: vertical ? 'left' : 'top' },
+    }
+    assert.equal(windowRun(win, walls).end, 30)
+    assert.equal(rehostWindow(win, walls).metadata.hostRectId, 'b')
+    assert.equal(windowAt({ x: win.x + 0.4, y: win.y + 0.4 }, [win], 0.5), win)
+  }
+})

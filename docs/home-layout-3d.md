@@ -107,3 +107,11 @@ details. **Files & Export** holds Save, Load and Export PDF.
   axis. Verify unusual roof intersections and cell-based overhang estimates
   against field measurements. Save copies of drawings with new entity types
   before opening them with older builds.
+
+## Editing objects and assigning equipment
+
+- The red trash button deletes the selected object. Undo restores it. Deleting a room also removes stairs or hatches that lose their only supporting outline.
+- **Equipment** uses the original heater marker ID so saved maps still work. Select Equipment or Condenser and choose a zone or **+ New zone**, then press **OKAY**. The optional label and its color are independent of the assignment. Legacy label text is preserved without guessing its zone.
+- In **Zones**, choose a zone and tap markers under **Map equipment** to assign, move, or unassign them. Save to apply. A marker can belong to one zone. Assigning a marker does not create a mechanical system or change loads. Linked layouts use the job's zones. Standalone layouts keep their zones in the map file.
+- Window placement and movement follow touching, collinear rectangle edges. Tapping near an existing window selects it. Gaps, corners and interior shared walls still limit placement.
+- The stair and hatch preview shows whether the entire footprint fits one outline. Regular stairs cut through a matching deck directly above them. Without a matching floor they remain illustrative.

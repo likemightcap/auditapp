@@ -1,3 +1,4 @@
+import { DeleteObject } from '../components/DeleteObject'
 import { useState } from 'react'
 import { useEditor } from '../state/EditorContext'
 import type { MapEntity } from '../types'
@@ -107,56 +108,37 @@ export function ExtraEdit({
   accessId,
   onOk,
   onCancel,
-  onCollapse,
+  onDelete,
 }: {
   accessId: string | null
   onOk: () => void
   onCancel: () => void
-  onCollapse: () => void
+  onDelete: () => void
 }) {
   const { state, dispatch } = useEditor()
   const s = state.selection
   const e = state.project.floors
     .find((f) => f.id === state.project.activeFloorId)
     ?.entities.find((e) => s.kind === 'entity' && e.id === s.id)
-  if (
-    !e ||
-    (isStair(e.type) && accessId !== e.id) ||
-    (!isStair(e.type) && !(e.type === 'line' && e.metadata.vertices))
-  )
-    return null
+  if (!e || accessId !== e.id) return null
   return (
     <div className="modal-backdrop modal-backdrop-docked">
       <section className="rectangle-modal modal-panel-docked">
+        <DeleteObject onDelete={onDelete} />
+        <h2>{isStair(e.type) ? stairNames[e.type] : e.type === 'pencil' ? 'Pencil' : 'Line'}</h2>
         {isStair(e.type) && (
-          <button className="modal-panel-collapse-btn" aria-label="Collapse edit panel" onClick={onCollapse}>
-            ▼
-          </button>
-        )}
-        <h2>{isStair(e.type) ? stairNames[e.type] : 'Line'}</h2>
-        {isStair(e.type) ? (
           <Size entity={e} apply={(entity) => dispatch({ type: 'UPSERT_ENTITY', entity })} />
-        ) : (
-          <PathControls key={e.id} e={e} />
         )}
+        {e.type === 'line' && e.metadata.vertices && <PathControls key={e.id} e={e} />}
         {e.type === 'stairs' && <small>Tap selected stairs to reverse the arrow.</small>}
-        {isStair(e.type) ? (
-          <div className="modal-actions">
-            <button className="okay" onClick={onOk}>
-              OKAY
-            </button>
-            <button className="cancel" onClick={onCancel}>
-              CANCEL
-            </button>
-          </div>
-        ) : (
-          <button
-            className="tool-action"
-            onClick={() => dispatch({ type: 'SET_SELECTION', selection: { kind: 'none' } })}
-          >
-            Done
+        <div className="modal-actions">
+          <button className="okay" onClick={onOk}>
+            OKAY
           </button>
-        )}
+          <button className="cancel" onClick={onCancel}>
+            CANCEL
+          </button>
+        </div>
       </section>
     </div>
   )

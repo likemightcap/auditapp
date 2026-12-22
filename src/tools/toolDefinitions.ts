@@ -21,7 +21,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   { id: "skylight", label: "Skylight", group: "BUILDING", icon: "⬒", entityType: "skylight" },
 
   { id: "condenser", label: "Condenser", group: "UTILITIES", icon: "C", entityType: "condenser" },
-  { id: "heater", label: "Heater", group: "UTILITIES", icon: "H", entityType: "heater" },
+  { id: "heater", label: "Equipment", group: "UTILITIES", icon: "E", entityType: "heater" },
   { id: "dhw", label: "DHW", group: "UTILITIES", icon: "W", entityType: "dhw" },
   { id: "gas", label: "Gas", group: "UTILITIES", icon: "G", entityType: "gas" },
   { id: "electric", label: "Electric", group: "UTILITIES", icon: "E", entityType: "electric" },

@@ -56,7 +56,10 @@ export function accessFeatures(state: BuildState, cells: Cell[]) {
           ? rect(x - w / 2 + a, y - h / 2, x - w / 2 + b, y + h / 2)
           : rect(x - w / 2, y - h / 2 + a, x + w / 2, y - h / 2 + b)
       if (e.type === 'stairs') {
-        const top = host.height(x, y) - 0.12
+        const landing = here.find(
+          (c) => c.order === host.order + 1 && c.role !== 'attic' && c.role !== 'open',
+        )
+        const top = landing?.base ?? host.height(x, y) - 0.12
         const n = Math.min(30, Math.max(3, Math.round(run * 1.3)))
         const mesh = house.group(host.layer, stairNames[e.type])
         for (let i = 0; i < n; i++) {
@@ -64,7 +67,7 @@ export function accessFeatures(state: BuildState, cells: Cell[]) {
           const k = e.metadata.reverse ? n - i - 1 : i
           mesh.slab('Oak', strip((k * run) / n, ((k + 1) * run) / n), dz - 0.1, dz)
         }
-        continue
+        if (!landing) continue
       }
       const onAttic = host.role === 'attic'
       const lower = onAttic
@@ -107,6 +110,7 @@ export function accessFeatures(state: BuildState, cells: Cell[]) {
               .group(a.conditioned ? a.layer : layer, name)
               .plate('Access', patch, at, undefined, 'Access', 'Access', !a.conditioned)
         }
+      if (e.type === 'stairs') continue
       const rim = Math.min(0.13, width * 0.1)
       const inset = rect(x - w / 2 + rim, y - h / 2 + rim, x + w / 2 - rim, y + h / 2 - rim)
       const mesh = house.group(layer, name)

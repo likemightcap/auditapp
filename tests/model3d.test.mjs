@@ -424,3 +424,21 @@ test('paired doors reflect material and glazing, knee access replaces wall area'
   close(access.volume, 14 * 12 * 8)
   assert.equal(shared(false).surfaces.Access, undefined)
 })
+
+test('stairs remove their footprint from the next deck only, preserving conditioned volume', () => {
+  const stair = { ...rect('run', 9, 9, 3, 10), type: 'stairs' }
+  const build = (items, upper) =>
+    buildModel(
+      project(
+        floor('1st floor', [rect('room', 0, 0, 18, 18), ...items]),
+        ...(upper ? [floor('2nd floor', [rect('room2', 0, 0, 18, 18)])] : []),
+      ),
+    )
+  for (const upper of [false, true]) {
+    const base = build([], upper)
+    const model = build([stair], upper)
+    close(inspect(base.house).surfaces.Floor - inspect(model.house).surfaces.Floor, upper ? 30 : 0)
+    close(inspect(base.thermal).volume, inspect(model.thermal).volume)
+    assert.equal(inspect(model.thermal).surfaces.Access, undefined)
+  }
+})

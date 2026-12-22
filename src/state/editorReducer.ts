@@ -1,3 +1,5 @@
+import {stairHost, rehostWindow, windowRun} from '../tools/placement.ts'
+import {isStair} from '../utils/paths.ts'
 import {bilcoFits, worldVertices} from "../utils/paths.ts"
 import type {
   EditorAction,
@@ -344,7 +346,8 @@ function moveAttachedEntitiesWithRectangle(
       entity.type === "skylight" &&
       (entity.metadata.hostRectId === rectangleId || pointInsideRect({ x: entity.x, y: entity.y }, previousBounds));
 
-    if (!isHostedOpening && !isHostedSkylight) {
+    const hostedStair = isStair(entity.type) && stairHost(entity, entities)?.id === rectangleId;
+    if (!isHostedOpening && !isHostedSkylight && !hostedStair) {
       return entity;
     }
 
@@ -374,6 +377,11 @@ function alignOpeningsToRectangleEdges(
 
     const edge = String(entity.metadata.edge ?? "top") as "top" | "right" | "bottom" | "left";
     const half = Math.abs(entity.width) / 2;
+    const run = windowRun(entity,entities);
+    if (run) {
+      const axis = clamp(run.horizontal ? entity.x : entity.y, run.start+half, run.end-half);
+      return rehostWindow({...entity,x:run.horizontal?axis:run.members[0].line,y:run.horizontal?run.members[0].line:axis},entities);
+    }
 
     if (edge === "top" || edge === "bottom") {
       const minX = next.x + half;
@@ -487,7 +495,13 @@ function hasInvalidUtilityPlacement(entities: MapEntity[]): boolean {
   return false;
 }
 
-function hasInvalidEntityPlacement(entities: MapEntity[]): boolean {
+function hasInvalidEntityPlacement(entities: MapEntity[], before: MapEntity[]): boolean {
+  // Existing maps can contain unhosted markers. Allow unrelated edits and repairs.
+  if (entities.some(e => {
+    if (!isStair(e.type) || stairHost(e,entities)) return false;
+    const old=before.find(item=>item.id===e.id);
+    return !old || !!stairHost(old,before) || old.x!==e.x || old.y!==e.y || old.width!==e.width || old.height!==e.height;
+  })) return true;
   if(entities.some(e=>!bilcoFits(e,entities)))return true;
   return hasInvalidSkylightOverlap(entities) || hasInvalidUtilityPlacement(entities);
 }
@@ -574,6 +588,12 @@ function setWallSegmentLength(floor: FloorData, segmentId: string, lengthFt: num
   };
 }
 
+// Removing a room also removes access markers that lose their only support.
+function withoutEntity(entities:MapEntity[], id:string) {
+  const remaining=entities.filter(e=>e.id!==id && !(e.metadata.doorKind==="bilco" && e.metadata.hostRectId===id));
+  return remaining.filter(e=>!isStair(e.type) || stairHost(e,entities)?.id!==id || stairHost(e,remaining));
+}
+
 function deleteSelectionFromProject(project: Project, selection: Selection): Project {
   if (selection.kind === "none") {
     return project;
@@ -582,8 +602,7 @@ function deleteSelectionFromProject(project: Project, selection: Selection): Pro
   if (selection.kind === "entity") {
     return updateActiveFloor(project, (floor) => ({
       ...floor,
-      entities: floor.entities.filter((entity) => entity.id !== selection.id &&
-        !(entity.metadata.doorKind === "bilco" && entity.metadata.hostRectId === selection.id)),
+      entities: withoutEntity(floor.entities, selection.id),
     }));
   }
 
@@ -894,6 +913,20 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         activeFloorId: nextFloor.id,
       });
     }
+    case "SET_ZONE_LINKS": {
+      const metadata = action.standaloneZones === undefined ? state.project.metadata :
+        {...state.project.metadata, standaloneZones:action.standaloneZones};
+      const floors = state.project.floors.map(floor=>({...floor,entities:floor.entities.map(e=>{
+        if(e.type!=="heater"&&e.type!=="condenser")return e;
+        const assignment=action.assignments.find(a=>a.floorId===floor.id && a.objectId===e.id);
+        if(!assignment)return e;
+        const metadata={...e.metadata};
+        if(assignment.zoneId)metadata.hvacZoneId=assignment.zoneId;
+        else delete metadata.hvacZoneId;
+        return {...e,metadata};
+      })}));
+      return withHistory(state,{...state.project,metadata,floors});
+    }
     case "UPSERT_ENTITY": {
       const normalized = normalizeEntityForGrid(action.entity);
       const activeFloor = getActiveFloor(state.project);
@@ -901,9 +934,9 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         return state;
       }
 
-      const nextEntities = applyUpsertEntityWithRectangleEffects(activeFloor.entities, normalized);
+      const nextEntities = applyUpsertEntityWithRectangleEffects(activeFloor.entities, rehostWindow(normalized,activeFloor.entities));
 
-      if (hasInvalidEntityPlacement(nextEntities)) {
+      if (hasInvalidEntityPlacement(nextEntities,activeFloor.entities)) {
         return state;
       }
 
@@ -931,7 +964,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
 
       nextEntities = applyUpsertEntityWithRectangleEffects(nextEntities, normalized);
 
-      if (hasInvalidEntityPlacement(nextEntities)) {
+      if (hasInvalidEntityPlacement(nextEntities,activeFloor.entities)) {
         return state;
       }
 
@@ -964,8 +997,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case "REMOVE_ENTITY": {
       const nextProject = updateActiveFloor(state.project, (floor) => ({
         ...floor,
-        entities: floor.entities.filter((entity) => entity.id !== action.entityId &&
-        !(entity.metadata.doorKind === "bilco" && entity.metadata.hostRectId === action.entityId)),
+        entities: withoutEntity(floor.entities, action.entityId),
       }));
       return withHistory(state, nextProject);
     }
@@ -1000,13 +1032,13 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ...floor,
         entities: movedEntities.map((entity) =>
           entity.id === action.entityId
-            ? normalizedTarget
+            ? rehostWindow(normalizedTarget,activeFloor.entities)
             : entity,
         ),
       }));
 
       const nextFloor = getActiveFloor(nextProject);
-      if (!nextFloor || hasInvalidEntityPlacement(nextFloor.entities)) {
+      if (!nextFloor || hasInvalidEntityPlacement(nextFloor.entities,activeFloor.entities)) {
         return state;
       }
       return withHistory(state, nextProject);

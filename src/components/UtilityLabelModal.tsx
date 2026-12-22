@@ -1,328 +1,189 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { EntityType } from "../types";
+import { useState } from 'react'
+import { DeleteObject } from './DeleteObject'
+import { useMarkerZones } from '../hvac-zones/MarkerZones'
+import { zoneLabel } from '../domain/hvac/zones'
+import type { UtilityEntityType } from '../assets/utilityIcons'
 
-type UtilityEntityType = Extract<EntityType, "condenser" | "heater" | "dhw" | "gas" | "electric" | "other">;
-type HeaterZone = "Zone 1" | "Zone 2" | "Zone 3";
-
-const HEATER_ZONES: HeaterZone[] = ["Zone 1", "Zone 2", "Zone 3"];
-
-const UTILITY_PRESET_OPTIONS: Record<UtilityEntityType, string[]> = {
-  condenser: ["Zone 1", "Zone 2", "Zone 3", "Other"],
-  heater: ["Furnace", "Boiler", "Heat Pump", "Air Handler", "Other"],
-  dhw: ["Tank", "Tankless", "Heat Pump", "Indirect", "Other"],
-  gas: ["Natural Gas", "Propane", "Gas Meter", "Regulator", "Shutoff", "Other"],
-  electric: ["Main Panel", "Subpanel", "Meter", "Disconnect", "Other"],
-  other: [
-    "Fireplace",
-    "Mini Split",
-    "Generator",
-    "Well Pump",
-    "Sump Pump",
-    "Water Softener",
-    "Humidifier",
-    "Dehumidifier",
-    "HRV / ERV",
-    "Oil Tank",
-    "Propane Tank",
-    "Pool / Spa",
-    "Other",
-  ],
-};
-
-function normalizeUpper(value: string): string {
-  return String(value ?? "").trim().toUpperCase();
+const presets = [
+  'Fireplace',
+  'Mini Split',
+  'Generator',
+  'Well Pump',
+  'Sump Pump',
+  'Water Softener',
+  'Humidifier',
+  'Dehumidifier',
+  'HRV / ERV',
+  'Oil Tank',
+  'Propane Tank',
+  'Pool / Spa',
+  'Other',
+]
+const colors = { WHITE: '#ffffff', GREEN: '#00ff6a', RED: '#e00000', YELLOW: '#ffed00' }
+const titles = {
+  heater: 'Equipment',
+  condenser: 'Condenser',
+  gas: 'Gas',
+  electric: 'Electric',
+  dhw: 'DHW',
+  other: 'Other',
 }
-
-function parseHeaterZone(value: string): HeaterZone | "" {
-  const normalized = normalizeUpper(value);
-  if (normalized === "ZONE 1") {
-    return "Zone 1";
-  }
-  if (normalized === "ZONE 2") {
-    return "Zone 2";
-  }
-  if (normalized === "ZONE 3") {
-    return "Zone 3";
-  }
-  return "";
-}
-
-function inferInitialSelection(
-  utilityType: UtilityEntityType,
-  text: string,
-): { preset: string; customText: string; heaterZone: HeaterZone | "" } {
-  const presets = UTILITY_PRESET_OPTIONS[utilityType];
-  const source = normalizeUpper(text);
-
-  if (!source) {
-    return { preset: "", customText: "", heaterZone: "" };
-  }
-
-  if (utilityType === "heater") {
-    const match = source.match(/^(.*?)(?:\s*-\s*(ZONE\s*[123]))?$/);
-    const baseLabel = normalizeUpper(match?.[1] ?? source);
-    const heaterZone = parseHeaterZone(match?.[2] ?? "");
-    const matchedPreset = presets.find((preset) => normalizeUpper(preset) === baseLabel);
-
-    if (matchedPreset && matchedPreset !== "Other") {
-      return { preset: matchedPreset, customText: "", heaterZone };
-    }
-    if (matchedPreset === "Other") {
-      return { preset: "Other", customText: "", heaterZone };
-    }
-    return { preset: "Other", customText: baseLabel, heaterZone };
-  }
-
-  const matchedPreset = presets.find((preset) => normalizeUpper(preset) === source);
-  if (matchedPreset && matchedPreset !== "Other") {
-    return { preset: matchedPreset, customText: "", heaterZone: "" };
-  }
-  if (matchedPreset === "Other") {
-    return { preset: "Other", customText: "", heaterZone: "" };
-  }
-  return { preset: "Other", customText: source, heaterZone: "" };
-}
-
-function resolveLabel(
-  utilityType: UtilityEntityType,
-  preset: string,
-  customText: string,
-  heaterZone: HeaterZone | "",
-): string {
-  const base = preset === "Other" ? normalizeUpper(customText) : normalizeUpper(preset);
-  if (!base) {
-    return "";
-  }
-  if (utilityType === "heater" && heaterZone) {
-    return `${base} - ${heaterZone.toUpperCase()}`;
-  }
-  return base;
-}
-
 export interface UtilityLabelSubmit {
-  text: string;
-  color: string;
+  text: string
+  color: string
+  zoneId?: string
 }
-
 export interface UtilityLabelInitialValues extends UtilityLabelSubmit {
-  utilityType: UtilityEntityType;
+  utilityType: UtilityEntityType
 }
-
-interface UtilityLabelModalProps {
-  isOpen: boolean;
-  variant?: "modal" | "docked";
-  onCollapse?: () => void;
-  initialValues: UtilityLabelInitialValues;
-  onCancel: () => void;
-  onSubmit: (payload: UtilityLabelSubmit) => void;
-  onLiveChange?: (payload: UtilityLabelSubmit) => void;
+interface Props {
+  isOpen: boolean
+  variant?: 'modal' | 'docked'
+  onDelete?: () => void
+  zoneId?: string
+  initialValues: UtilityLabelInitialValues
+  onCancel: () => void
+  onSubmit: (v: UtilityLabelSubmit) => void
 }
-
-const COLORS = ["WHITE", "BLUE", "RED", "YELLOW"] as const;
-
-function colorSwatch(color: string): { fill: string; border: string } {
-  switch (color.toUpperCase()) {
-    case "BLUE":
-      return { fill: "#1117ff", border: "#2c3e9d" };
-    case "RED":
-      return { fill: "#e00000", border: "#8c3030" };
-    case "YELLOW":
-      return { fill: "#ffed00", border: "#b99f1d" };
-    case "WHITE":
-    default:
-      return { fill: "#ffffff", border: "#a9bfdc" };
+export function UtilityLabelModal(props: Props) {
+  if (!props.isOpen) return null
+  return <LabelEditor {...props} />
+}
+function LabelEditor({ initialValues, variant, zoneId = '', onDelete, onCancel, onSubmit }: Props) {
+  const source = useMarkerZones()
+  const { utilityType: type, text } = initialValues
+  const isMarker = type === 'heater' || type === 'condenser'
+  const zones = source?.job?.hvacZones ?? []
+  const [selected, setSelected] = useState(zoneId)
+  const [creating, setCreating] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [color, setColor] = useState(initialValues.color.toUpperCase())
+  const [label, setLabel] = useState(text)
+  const [preset, setPreset] = useState(
+    presets.find((p) => p.toUpperCase() === text.toUpperCase()) ?? (text ? 'Other' : ''),
+  )
+  const docked = variant === 'docked'
+  const save = async () => {
+    if (saving) return
+    setSaving(true)
+    try {
+      const id = creating && source ? await source.createZone() : selected
+      onSubmit({ text: label.trim().toUpperCase(), color, ...(isMarker ? { zoneId: id } : {}) })
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not create zone.')
+      setSaving(false)
+    }
   }
-}
-
-export function UtilityLabelModal({
-  isOpen,
-  variant = "modal",
-  onCollapse,
-  initialValues,
-  onCancel,
-  onSubmit,
-  onLiveChange,
-}: UtilityLabelModalProps) {
-  const [preset, setPreset] = useState("");
-  const [customText, setCustomText] = useState("");
-  const [heaterZone, setHeaterZone] = useState<HeaterZone | "">("");
-  const [color, setColor] = useState("WHITE");
-  const [isLiveChangeReady, setIsLiveChangeReady] = useState(false);
-  const textInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-    const initial = inferInitialSelection(initialValues.utilityType, initialValues.text ?? "");
-    setIsLiveChangeReady(false);
-    setPreset(initial.preset);
-    setCustomText(initial.customText);
-    setHeaterZone(initial.heaterZone);
-    setColor(initialValues.color.toUpperCase());
-  }, [initialValues.color, initialValues.text, initialValues.utilityType, isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) {
-      setIsLiveChangeReady(false);
-      return;
-    }
-    const frame = requestAnimationFrame(() => setIsLiveChangeReady(true));
-    return () => window.cancelAnimationFrame(frame);
-  }, [initialValues.color, initialValues.text, initialValues.utilityType, isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-    if (preset !== "Other") {
-      return;
-    }
-    requestAnimationFrame(() => {
-      textInputRef.current?.focus();
-      textInputRef.current?.select();
-    });
-  }, [isOpen, preset]);
-
-  const resolvedText = useMemo(
-    () => resolveLabel(initialValues.utilityType, preset, customText, heaterZone),
-    [customText, heaterZone, initialValues.utilityType, preset],
-  );
-  const canSubmit = useMemo(() => {
-    if (preset === "Other") {
-      return customText.trim().length > 0;
-    }
-    return true;
-  }, [customText, preset]);
-
-  useEffect(() => {
-    if (!isOpen || !onLiveChange || !canSubmit || !isLiveChangeReady) {
-      return;
-    }
-    onLiveChange({ text: resolvedText, color });
-  }, [canSubmit, color, isLiveChangeReady, isOpen, onLiveChange, resolvedText]);
-
-  if (!isOpen) {
-    return null;
-  }
-
-  const isDocked = variant === "docked";
-
   return (
     <div
-      className={`modal-backdrop ${isDocked ? "modal-backdrop-docked" : ""}`}
-      onPointerDown={isDocked ? undefined : onCancel}
+      className={'modal-backdrop' + (docked ? ' modal-backdrop-docked' : '')}
+      onPointerDown={docked ? undefined : onCancel}
     >
       <section
-        className={`text-modal ${isDocked ? "modal-panel-docked" : ""}`}
-        onPointerDown={(event) => event.stopPropagation()}
+        className={'text-modal' + (docked ? ' modal-panel-docked' : '')}
+        onPointerDown={(e) => e.stopPropagation()}
       >
-        {isDocked && onCollapse && (
-          <button
-            type="button"
-            className="modal-panel-collapse-btn"
-            aria-label="Collapse edit panel"
-            title="Collapse"
-            onClick={onCollapse}
-          >
-            ▼
-          </button>
-        )}
-        <h2>UTILITY LABEL</h2>
-
-        <div className="modal-row">
-          <label>PRESET:</label>
-          <select
-            className="text-content-input"
-            value={preset}
-            onChange={(event) => {
-              setPreset(event.target.value);
-              if (event.target.value !== "Other") {
-                setCustomText("");
-              }
-            }}
-          >
-            <option value="">(none)</option>
-            {UTILITY_PRESET_OPTIONS[initialValues.utilityType].map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {preset === "Other" && (
+        {onDelete && !saving && <DeleteObject onDelete={onDelete} />}
+        <h2>{titles[type]}</h2>
+        {isMarker && (
           <div className="modal-row">
-            <label>OTHER:</label>
+            <label>HVAC zone</label>
+            <div className="choices">
+              <button
+                aria-pressed={!creating && !selected}
+                onClick={() => {
+                  setCreating(false)
+                  setSelected('')
+                }}
+              >
+                Unassigned
+              </button>
+              {zones.map((zone, i) => (
+                <button
+                  key={zone.id}
+                  aria-pressed={!creating && zone.id === selected}
+                  onClick={() => {
+                    setCreating(false)
+                    setSelected(zone.id)
+                  }}
+                >
+                  {zoneLabel(i + 1)}
+                </button>
+              ))}
+              <button
+                disabled={!source?.job || saving}
+                aria-pressed={creating}
+                onClick={() => setCreating(true)}
+              >
+                {creating ? zoneLabel(zones.length + 1) + ' · New' : '+ New zone'}
+              </button>
+            </div>
+            {source?.job && selected && !creating && !zones.some((z) => z.id === selected) && (
+              <small>Previous zone unavailable. Choose a zone or Unassigned.</small>
+            )}
+            {creating && <small>OK creates this zone. Use Zones to assign rooms.</small>}
+          </div>
+        )}
+        {type === 'other' && (
+          <div className="modal-row">
+            <label htmlFor="utility-preset">Preset</label>
+            <select
+              id="utility-preset"
+              value={preset}
+              onChange={(e) => {
+                setPreset(e.target.value)
+                setLabel(e.target.value === 'Other' ? '' : e.target.value)
+              }}
+            >
+              <option value="">None</option>
+              {presets.map((p) => (
+                <option key={p}>{p}</option>
+              ))}
+            </select>
+          </div>
+        )}
+        {(type !== 'other' || preset === 'Other') && (
+          <div className="modal-row">
+            <label htmlFor="utility-label">Label</label>
             <input
-              ref={textInputRef}
+              id="utility-label"
               className="text-content-input"
-              type="text"
-              value={customText}
-              onChange={(event) => setCustomText(event.target.value.toUpperCase())}
-              placeholder="Enter custom utility label"
-              autoFocus
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder="Optional label"
             />
           </div>
         )}
-
-        {initialValues.utilityType === "heater" && (
-          <div className="modal-row">
-            <label>ZONES:</label>
-            <div className="modal-chip-row heater-zone-row" role="group" aria-label="Heater zones">
-              {HEATER_ZONES.map((zone) => {
-                const checked = heaterZone === zone;
-                return (
-                  <label key={zone} className="heater-zone-chip">
-                    <input
-                      className="heater-zone-checkbox"
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => setHeaterZone((current) => (current === zone ? "" : zone))}
-                    />
-                    <span className="heater-zone-label">{zone}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
         <div className="modal-row">
-          <label>COLOR:</label>
-          <div className="modal-chip-row" role="radiogroup" aria-label="Utility label color">
-            {COLORS.map((item) => {
-              const swatch = colorSwatch(item);
-              const active = color === item;
-              return (
-                <button
-                  key={item}
-                  type="button"
-                  className={`modal-color-chip ${active ? "is-active" : ""}`}
-                  style={{ backgroundColor: swatch.fill, borderColor: swatch.border }}
-                  onClick={() => setColor(item)}
-                  aria-label={item}
-                  aria-pressed={active}
-                />
-              );
-            })}
+          <label>Label color</label>
+          <div className="swatch-row" role="group" aria-label="Utility label color">
+            {Object.entries({
+              ...colors,
+              ...(initialValues.color === 'BLUE' ? { BLUE: '#1117ff' } : {}),
+            }).map(([name, fill]) => (
+              <button
+                key={name}
+                type="button"
+                title={name}
+                aria-label={name}
+                aria-pressed={name === color}
+                style={{ background: fill }}
+                onClick={() => setColor(name)}
+              />
+            ))}
           </div>
         </div>
-
+        {error && <p role="alert">{error}</p>}
         <div className="modal-actions">
-          <button
-            type="button"
-            className="okay"
-            disabled={!canSubmit}
-            onClick={() => onSubmit({ text: resolvedText, color })}
-          >
-            OKAY
+          <button type="button" className="okay" disabled={saving} onClick={save}>
+            {saving ? 'SAVING…' : 'OKAY'}
           </button>
-          <button type="button" className="cancel" onClick={onCancel}>
+          <button type="button" className="cancel" disabled={saving} onClick={onCancel}>
             CANCEL
           </button>
         </div>
       </section>
     </div>
-  );
+  )
 }

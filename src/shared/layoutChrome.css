@@ -257,3 +257,10 @@ html .swatch-row button[aria-pressed=true],html .modal-chip-row .modal-color-chi
 .weights button{display:grid;place-items:center}
 .modal-panel-docked select:disabled{opacity:.6;background:#e3e7e3}
 .vertex-handles{touch-action:none;cursor:grab}
+html .modal-panel-docked .delete-object {
+  position:absolute; right:12px; top:10px; display:grid; place-items:center;
+  width:44px; height:44px; padding:0; border-radius:10px;
+  color:#bb3227; border:1px solid #e9b5ac; background:#fff4f1;
+}
+html .modal-panel-docked .delete-object:hover { background:#ffe2da }
+html .modal-panel-docked .delete-object + h2 {padding-right:50px;min-height:40px}

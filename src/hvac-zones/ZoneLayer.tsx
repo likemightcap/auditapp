@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { valueOf } from '../domain/audit/fields'
-import type { AuditJob } from '../domain/audit/model'
+import { useMarkerZones } from './MarkerZones'
 import { applyZoneEquipment } from '../domain/hvac/equipment'
 import { catalogs } from '../domain/options/catalogs'
 import { applyZoneSpaces, layoutSpaces, spaceKey, spaceOutline, zoneAllocation, zoneLabel, zoneOverlayMarkup, zoneOverlays,
@@ -16,7 +16,8 @@ import styles from './zone-layer.css?inline'
 // Equipment rows are the same HVAC records the HVAC Zones subsection edits, limited to type and location here.
 interface DraftEquipment { id: string; type: string | undefined; location: string | undefined; isNew: boolean }
 interface DraftZone { id: string; spaces: SpaceRef[]; equipment: DraftEquipment[]; isNew: boolean }
-interface Draft { zones: DraftZone[]; activeId: string | null }
+interface Link { floorId:string;objectId:string;zoneId:string;label:string }
+interface Draft { links:Link[]; zones: DraftZone[]; activeId: string | null }
 type Point = { x: number; y: number }
 const points = (outline: Point[]) => outline.map(point => `${point.x},${point.y}`).join(' ')
 const area = (value: number) => `${Math.round(value).toLocaleString('en-US')} sq ft`
@@ -36,7 +37,7 @@ export function HvacZoneLayer() {
   const { state, dispatch, integration } = useEditor()
   const jobId = integration?.jobId ?? null
   const [host, setHost] = useState<HTMLElement | null>(null)
-  const [job, setJob] = useState<AuditJob | null>(null)
+  const {job,setJob}=useMarkerZones()!
   const [loadError, setLoadError] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
@@ -62,7 +63,7 @@ export function HvacZoneLayer() {
       setJob(loaded)
     }).catch(cause => { if (active) setLoadError(cause instanceof Error ? cause.message : 'HVAC zones could not be loaded.') })
     return () => { active = false; repo.close(); if (repository.current === repo) repository.current = null }
-  }, [jobId])
+  }, [jobId, setJob])
   // Zone mode keeps the layout session busy so Return To Job cannot discard an uncommitted zone edit.
   useEffect(() => integration?.registerActivity('hvac-zones', () => draftRef.current !== null), [integration])
   useEffect(() => {
@@ -81,12 +82,12 @@ export function HvacZoneLayer() {
 
   const enter = useCallback(async (focusId: string | null = null) => {
     const repo = repository.current
-    if (!repo || !jobId) return
+    if (!job || (jobId && !repo)) return
     setError(null)
     try {
-      const latest = await repo.get(jobId)
+      const latest = repo && jobId ? await repo.get(jobId) : structuredClone(job)
       if (!latest) throw new Error('This audit job no longer exists.')
-      setJob(latest)
+      if (integration) setJob(latest)
       const zones: DraftZone[] = latest.hvacZones.map(zone => ({ id: zone.id, spaces: zone.spaces.map(space => ({ ...space })),
         equipment: latest.hvacSystems.filter(system => valueOf(system.hvacZoneId) === zone.id).map(system => ({ id: system.id,
           type: valueOf(system.type), location: valueOf(system.equipmentLocation), isNew: false })),
@@ -94,13 +95,17 @@ export function HvacZoneLayer() {
       const activeId = focusId && zones.some(zone => zone.id === focusId) ? focusId : zones[0]?.id ?? null
       dispatch({ type: 'SET_SELECTION', selection: { kind: 'none' } })
       if (state.activeTool !== 'select') dispatch({ type: 'SET_TOOL', tool: 'select' })
-      const next = { zones, activeId }
+      const links = project.floors.flatMap(floor=>floor.entities.filter(e=>e.type==='heater'||e.type==='condenser').map(e=>({
+        floorId:floor.id,objectId:e.id,zoneId:String(e.metadata.hvacZoneId??''),
+        label:[e.type==='heater'?'Equipment':'Condenser', e.label, floor.name, `(${e.x}, ${e.y})`].filter(Boolean).join(' · ')
+      })))
+      const next = { zones, activeId, links }
       draftRef.current = next
       setDraft(next)
     } catch (cause) {
       setNotice(cause instanceof Error ? cause.message : 'HVAC zones could not be opened.')
     }
-  }, [dispatch, jobId, state.activeTool])
+  }, [dispatch, jobId, state.activeTool, job, project, integration, setJob])
 
   const focusChecked = useRef(false)
   useEffect(() => {
@@ -118,19 +123,24 @@ export function HvacZoneLayer() {
   }
   const save = async () => {
     const repo = repository.current
-    if (!draft || !repo || !jobId || saving) return
+    if (!draft || !job || saving || (jobId && !repo)) return
     setSaving(true); setError(null)
     try {
-      const latest = await repo.get(jobId)
+      const latest = repo && jobId ? await repo.get(jobId) : structuredClone(job)
       if (!latest) throw new Error('This audit job no longer exists.')
       if (draft.zones.some(zone => !zone.isNew && !latest.hvacZones.some(item => item.id === zone.id)))
         throw new Error('A zone was removed in the HVAC section. Cancel and reopen zones to continue.')
-      const kept = draft.zones.filter(zone => !zone.isNew || zone.spaces.length > 0 || zone.equipment.some(item => item.type))
+      const kept = draft.zones.filter(zone => !zone.isNew || zone.spaces.length > 0 || zone.equipment.some(item => item.type) || draft.links.some(link=>link.zoneId===zone.id))
       applyZoneSpaces(latest, kept.map(({ id, spaces: assigned }) => ({ id, spaces: assigned })), project)
       applyZoneEquipment(latest, kept.flatMap(zone => zone.equipment.map(({ id, type, location }) => ({ id, type, location, zoneId: zone.id }))))
-      const stored = await repo.save(latest)
-      setJob(stored)
-      setNotice(stored.hvacZones.length ? 'Zones saved. They are ready in HVAC Zones.' : 'Zones saved.')
+      const changed=draft.links.filter(link=> {
+        const e=project.floors.find(f=>f.id===link.floorId)?.entities.find(e=>e.id===link.objectId)
+        return e && String(e.metadata.hvacZoneId??'')!==link.zoneId
+      })
+      if(repo && jobId) setJob(await repo.save(latest))
+      if(!integration || changed.length) dispatch({type:'SET_ZONE_LINKS',assignments:changed,
+        standaloneZones:integration?undefined:JSON.stringify(latest.hvacZones)})
+      setNotice('Zones saved.')
       exit()
     } catch (cause) {
       setError(cause instanceof AuditRepositoryError && cause.code === 'conflict'
@@ -152,9 +162,9 @@ export function HvacZoneLayer() {
     return { ...current, zones }
   })
   const addZone = () => setDraft(current => {
-    if (!current || current.zones.some(zone => zone.isNew && !zone.spaces.length && !zone.equipment.length)) return current
+    if (!current || current.zones.some(zone => zone.isNew && !zone.spaces.length && !zone.equipment.length && !current.links.some(l=>l.zoneId===zone.id))) return current
     const created = { id: crypto.randomUUID(), spaces: [], equipment: [], isNew: true }
-    return { zones: [...current.zones, created], activeId: created.id }
+    return { ...current, zones: [...current.zones, created], activeId: created.id }
   })
   const changeEquipment = (zoneId: string, mutate: (rows: DraftEquipment[]) => DraftEquipment[]) => setDraft(current =>
     current && { ...current, zones: current.zones.map(zone => zone.id === zoneId ? { ...zone, equipment: mutate(zone.equipment) } : zone) })
@@ -224,7 +234,7 @@ export function HvacZoneLayer() {
     return () => element.removeEventListener('wheel', wheel)
   }, [camera.zoom, dispatch, draft])
 
-  if (!integration || !host) return null
+  if (!host) return null
   const style = <style>{styles}</style>
   const transform = `translate(${camera.x}, ${camera.y}) scale(${camera.zoom})`
   const floorSpaces = spaces.floors.find(floor => floor.id === activeFloor?.id)?.spaces ?? []
@@ -258,7 +268,7 @@ export function HvacZoneLayer() {
     .filter((space): space is ConditionedSpace => Boolean(space)) : []
   const activeArea = assigned.reduce((sum, space) => sum + space.areaFt2, 0)
   const zonedArea = [...owner.keys()].reduce((sum, key) => sum + (spaces.byKey.get(key)?.areaFt2 ?? 0), 0)
-  const canAdd = !draft.zones.some(zone => zone.isNew && !zone.spaces.length && !zone.equipment.length)
+  const canAdd = !draft.zones.some(zone => zone.isNew && !zone.spaces.length && !zone.equipment.length && !draft.links.some(l=>l.zoneId===zone.id))
   const draftZones = draft.zones.map(zone => ({ id: zone.id, spaces: zone.spaces, heatingLoadPercent: { state: 'unanswered' as const },
     coolingLoadPercent: { state: 'unanswered' as const }, notes: { state: 'unanswered' as const } }))
   const focusOverlays = activeFloor ? zoneOverlays(draftZones, project, activeFloor.id) : []
@@ -314,7 +324,19 @@ export function HvacZoneLayer() {
             <div><dt>Conditioned area</dt><dd>{area(activeArea)}</dd></div>
             <div><dt>Share of home</dt><dd>{spaces.totalAreaFt2 ? `${Math.round(activeArea / spaces.totalAreaFt2 * 100)}%` : '—'}</dd></div>
           </dl>
-          <div className="hz-equipment">
+          {draft.links.length>0 && <div className="hz-equipment">
+            <h3>Map equipment</h3>
+            {draft.links.map(link=>{
+              const assignedTo=number(link.zoneId)
+              return <button className="marker-link" type="button" key={JSON.stringify([link.floorId,link.objectId])}
+                aria-pressed={link.zoneId===active.id}
+                disabled={saving}
+                onClick={()=>setDraft({...draft,links:draft.links.map(item=>item===link?{...link,zoneId:item.zoneId===active.id?'':active.id}:item)})}>
+                {link.label}<small>{assignedTo ? zoneLabel(assignedTo):'Unassigned'}{assignedTo && assignedTo!==activeNumber ? ' · Move here':''}</small>
+              </button>
+            })}
+          </div>}
+          {integration && <div className="hz-equipment">
             <h3>Equipment</h3>
             {active.equipment.map(item => <div className="hz-equipment-row" key={item.id}>
               <label>Type
@@ -336,7 +358,7 @@ export function HvacZoneLayer() {
               details are entered in HVAC Zones.</p>}
             <button type="button" className="hz-add-equipment" onClick={() => changeEquipment(active.id, rows =>
               [...rows, { id: crypto.randomUUID(), type: undefined, location: undefined, isNew: true }])}>+ ADD EQUIPMENT</button>
-          </div>
+          </div>}
         </> : <p className="hz-hint">No zones yet. Tap <strong>+ New zone</strong> to create Zone 1, then tap the
           conditioned spaces it serves.</p>}
         <p className="hz-unassigned">{spaces.totalAreaFt2 - zonedArea > 0

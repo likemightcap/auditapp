@@ -23,7 +23,7 @@ const UTILITY_ICONS: Record<UtilityToolId, string> = {
   heater: icon(
     44,
     55,
-    '<path fill="#e6312e" d="M0 0h44v55H0z"/><path d="M10 15h8v9h8v-9h8v25h-8v-9h-8v9h-8Z"/>',
+    '<path fill="#e6312e" d="M0 0h44v55H0z"/><path d="M12 15h20v6H19v3h11v6H19v4h13v6H12Z"/>',
   ),
   dhw: icon(
     56,

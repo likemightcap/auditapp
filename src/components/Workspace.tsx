@@ -1,3 +1,4 @@
+import { stairHost, windowAt, windowRun } from "../tools/placement";
 import {DoorPicker,ExtraEdit} from '../tools/Panels'
 import {Drawing,Mark,VertexHandles} from '../tools/Drawing'
 import {bilcoFits,isStair,vertices,worldVertices} from '../utils/paths'
@@ -35,7 +36,6 @@ import type { UtilityLabelSubmit } from "./UtilityLabelModal";
 
 import resizeIcon from "../../assets/svgs/resize-icon.svg";
 import moveIcon from "../../assets/svgs/move-icon.svg";
-import editIcon from "../../assets/svgs/edit-icon.svg";
 import floorplanIcon from "../../assets/svgs/floorplan-icon.svg";
 import compassIcon from "../../assets/svgs/compass-icon.svg";
 import { useEditor } from "../state/EditorContext";
@@ -3188,7 +3188,11 @@ function getHostRectForEntity(entity: MapEntity, rectangles: MapEntity[]): RectB
     return null;
   }
   const host = rectangles.find((rect) => rect.id === hostRectId);
-  return host ? rectBoundsFromEntity(host) : null;
+  if (!host) return null;
+  const bounds = rectBoundsFromEntity(host);
+  const run = windowRun(entity,rectangles);
+  if (!run) return bounds;
+  return run.horizontal ? {...bounds, x:run.start,width:run.end-run.start} : {...bounds,y:run.start,height:run.end-run.start};
 }
 
 function snapWindowCenterAxis(axis: number, width: number): number {
@@ -3420,6 +3424,7 @@ function resolveAxisWithoutOverlap(
       continue;
     }
     const candidate = clampValue(desiredAxis, range.start, range.end);
+    if (blockers.some(b=>candidate+halfWidth>b.start+1e-6 && candidate-halfWidth<b.end-1e-6)) continue;
     const distanceFromDesired = Math.abs(candidate - desiredAxis);
     if (distanceFromDesired < bestDistance) {
       bestDistance = distanceFromDesired;
@@ -3427,7 +3432,7 @@ function resolveAxisWithoutOverlap(
     }
   }
 
-  return bestAxis;
+  return Number.isFinite(bestDistance) ? bestAxis : null;
 }
 
 function resolveOpeningPositionWithoutOverlap(
@@ -3508,23 +3513,12 @@ function resolveOpeningPositionWithoutOverlap(
   const axisMax = (horizontal ? hostRect.x + hostRect.width : hostRect.y + hostRect.height) - halfWidth;
   const desiredAxis = horizontal ? desiredPosition.x : desiredPosition.y;
 
-  const blockers = getOpeningSpansForEdge(entities, hostRectId, edge, excludeEntityId);
-  if (entity.type === "window") {
-    const connectedBlockers = connectedEdgeCarveById?.get(hostRectId);
-    if (connectedBlockers) {
-      const connectedRanges =
-        edge === "top"
-          ? connectedBlockers.top
-          : edge === "bottom"
-            ? connectedBlockers.bottom
-            : edge === "left"
-              ? connectedBlockers.left
-              : connectedBlockers.right;
-      for (const range of connectedRanges) {
-        blockers.push({ start: range.start, end: range.end });
-      }
-    }
-  }
+  const members = windowRun(entity,rectangles)?.members ?? [{id:hostRectId}];
+  const blockers = members.flatMap(({id}) => {
+    const openings = getOpeningSpansForEdge(entities,id,edge,excludeEntityId);
+    const shared = entity.type === "window" ? connectedEdgeCarveById?.get(id)?.[edge] : undefined;
+    return [...openings,...(shared ?? [])];
+  });
   const resolvedAxis = resolveAxisWithoutOverlap(desiredAxis, axisMin, axisMax, halfWidth, blockers);
   if (resolvedAxis === null) {
     return null;
@@ -4040,7 +4034,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       const nextIndex = currentIndex >= 0 ? (currentIndex + 1) % ORIENTATION_ORDER.length : 0;
       dispatch({ type: "SET_ORIENTATION", orientation: ORIENTATION_ORDER[nextIndex] });
     };
-  const { state, dispatch, integration,toolSettings:d,completePlacement } = useEditor();
+  const { state, dispatch, integration,toolSettings:d,completePlacement,locked } = useEditor();
   const floor = getFloor(state);
   const activeFloorPreset = floor.floorPreset ?? inferFloorPresetFromName(floor.name);
   const isActiveFloorAttic = isAtticPreset(activeFloorPreset);
@@ -4066,7 +4060,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
   const [windowModalState, setWindowModalState] = useState<WindowModalState | null>(null);
   const [utilityLabelModalState, setUtilityLabelModalState] = useState<UtilityLabelModalState | null>(null);
 
-  const [collapsedSelectionPanelEntityId, setCollapsedSelectionPanelEntityId] = useState<string | null>(null);
   const [cameraPanelCollapsed, setCameraPanelCollapsed] = useState(false);
   const [showSupportingFloorplan, setShowSupportingFloorplan] = useState(false);
   const [resizeHint, setResizeHint] = useState<ResizeHintState | null>(null);
@@ -4387,7 +4380,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     const candidate = floor.entities.find((entity) => entity.id === selection.id);
     const editable =
       candidate &&
-      (isStair(candidate.type) || candidate.type === "rectangle" ||
+      (isStair(candidate.type) || candidate.type === "pencil" || candidate.type === "line" || candidate.type === "rectangle" ||
         candidate.type === "text" ||
         candidate.type === "window" ||
         candidate.type === "skylight" ||
@@ -4560,7 +4553,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       if (isDeleteKey && utilityLabelModalState?.entityId && !isTextEntryField) {
         event.preventDefault();
         selectionEditSessionRef.current = null;
-        setCollapsedSelectionPanelEntityId(null);
         setUtilityLabelModalState(null);
         dispatch({ type: "REMOVE_ENTITY", entityId: utilityLabelModalState.entityId });
         dispatch({ type: "SET_SELECTION", selection: { kind: "none" } });
@@ -4578,7 +4570,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
           if (selectedEntity && isUtilityEntityType(selectedEntity.type)) {
             event.preventDefault();
             selectionEditSessionRef.current = null;
-            setCollapsedSelectionPanelEntityId(null);
             setUtilityLabelModalState(null);
             dispatch({ type: "REMOVE_ENTITY", entityId: selectedEntity.id });
             dispatch({ type: "SET_SELECTION", selection: { kind: "none" } });
@@ -4627,11 +4618,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
 
 
   const getEventWorld = (event: { clientX: number; clientY: number }): Point => {
-    const rect = svgRef.current?.getBoundingClientRect();
-    const screen = {
-      x: event.clientX - (rect?.left ?? 0),
-      y: event.clientY - (rect?.top ?? 0),
-    };
+    const screen = getTouchScreenPoint(event);
     return snapPointToGrid(screenToWorld(screen, state.camera));
   };
 
@@ -4825,15 +4812,9 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     setUtilityLabelModalState(null);
   };
 
-  const collapseSelectionPanel = () => {
-    const targetId =
-      selectedEditableEntity?.id ??
-      activeSelectionPanelEntityId;
-    if (!targetId) {
-      return;
-    }
-    setCollapsedSelectionPanelEntityId(targetId);
-    closeSelectionPanels();
+  const deleteSelectedObject = () => {
+    dispatch({ type: "DELETE_SELECTION" });
+    commitSelectionFocusMode();
   };
 
   const beginSelectionEditSession = (entity: MapEntity) => {
@@ -4866,7 +4847,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     }
 
     clearSelectionEditSession();
-    setCollapsedSelectionPanelEntityId(null);
     dispatch({ type: "SET_SELECTION", selection: { kind: "none" } });
     closeSelectionPanels();
   };
@@ -4874,7 +4854,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
   const cancelSelectionFocusMode = () => {
     const session = selectionEditSessionRef.current;
     clearSelectionEditSession();
-    setCollapsedSelectionPanelEntityId(null);
     dispatch({ type: "SET_SELECTION", selection: { kind: "none" } });
     closeSelectionPanels();
 
@@ -4894,11 +4873,10 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       beginSelectionEditSession(entity);
     }
 
-    setCollapsedSelectionPanelEntityId(null);
 
     closeSelectionPanels();
 
-    if(isStair(entity.type)){setAccessId(entity.id);return;}
+    if(isStair(entity.type)||entity.type==="line"||entity.type==="pencil"){setAccessId(entity.id);return;}
     if (entity.type === "rectangle") {
       openEditRectangleModal(entity);
       return;
@@ -4982,14 +4960,9 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         });
       }
       clearSelectionEditSession();
-      setCollapsedSelectionPanelEntityId(null);
       if (activeSelectionPanelEntityId !== null) {
         closeSelectionPanels();
       }
-      return;
-    }
-
-    if (collapsedSelectionPanelEntityId === selectedEditableEntity.id) {
       return;
     }
 
@@ -5000,7 +4973,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     openEntityEditModal(selectedEditableEntity);
   }, [
     activeSelectionPanelEntityId,
-    collapsedSelectionPanelEntityId,
     dispatch,
     floor.id,
     hasCreateStyleModalOpen,
@@ -5103,6 +5075,19 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       return "e";
     }
     return "s";
+  };
+
+  const selectNearbyWindow = (event:ReactPointerEvent<SVGElement>, direct?:MapEntity) => {
+    const point = screenToWorld(getTouchScreenPoint(event),state.camera);
+    const hit = direct?.type === "window" ? direct : windowAt(point,floor.entities,Math.max(.4,(event.pointerType==="touch"?16:8)/state.camera.zoom));
+    if (!hit) return false;
+    setOpeningPlacementPreview(null);
+    if (!locked) dispatch({type:"SET_TOOL",tool:"select"});
+    dispatch({type:"SET_SELECTION",selection:{kind:"entity",id:hit.id}});
+    interactionRef.current = {type:"drag-entity",pointerId:event.pointerId,pointerType:event.pointerType,
+      startScreen:{x:event.clientX,y:event.clientY},startWorld:getEventWorld(event),targetId:hit.id,entitySnapshot:hit,dragStarted:false};
+    svgRef.current?.setPointerCapture(event.pointerId);
+    return true;
   };
 
   const tryPlaceDoorOrWindow = (
@@ -5305,6 +5290,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       return;
     }
 
+    if (state.activeTool === "window" && selectNearbyWindow(event)) return;
     const world = getEventWorld(event);
     setHoverWorld(world);
 
@@ -5535,7 +5521,9 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         state.activeTool === "door"
           ? tryPlaceDoorOrWindow("door", world, getDefaultDoorKind(), OPENING_PREVIEW_SNAP_THRESHOLD)
           : state.activeTool === "window"
-            ? tryPlaceDoorOrWindow("window", world, undefined, OPENING_PREVIEW_SNAP_THRESHOLD)
+            ? windowAt(screenToWorld(getTouchScreenPoint(event), state.camera), floor.entities, Math.max(.4, 8 / state.camera.zoom))
+              ? null
+              : tryPlaceDoorOrWindow("window", world, undefined, OPENING_PREVIEW_SNAP_THRESHOLD)
             : (() => {
                 const snap = nearestRectangleEdge(world, bumpOutHostRectangles);
                 if (!snap || snap.distance > BUMPOUT_EDGE_SNAP_THRESHOLD) {
@@ -5799,6 +5787,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         x: interaction.entitySnapshot.x + dx,
         y: interaction.entitySnapshot.y + dy,
       });
+      if(isStair(interaction.entitySnapshot.type) && !stairHost({...interaction.entitySnapshot,...snapped},floor.entities)) return;
       dispatch({
         type: "SET_PREVIEW_ENTITY",
         entity: {
@@ -6035,7 +6024,8 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       let minDragged = handle === "start" ? axisMin : fixedAxis + 1;
       let maxDragged = handle === "start" ? fixedAxis - 1 : axisMax;
 
-      const blockers = getOpeningSpansForEdge(floor.entities, hostRectId, edge, snapshot.id);
+      const blockers = (windowRun(snapshot,rectangleEntities)?.members ?? [{id:hostRectId}]).flatMap(({id}) =>
+        getOpeningSpansForEdge(floor.entities,id,edge,snapshot.id));
       if (handle === "start") {
         for (const block of blockers) {
           if (block.end <= fixedAxis && block.start < fixedAxis) {
@@ -6865,22 +6855,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
 
     if (state.activeTool === "window") {
       const world = getEventWorld(event);
-      if (entity.type === "window") {
-        dispatch({ type: "SET_SELECTION", selection: { kind: "entity", id: entity.id } });
-
-        interactionRef.current = {
-          type: "drag-entity",
-          pointerId: event.pointerId,
-          pointerType: event.pointerType,
-          startScreen: { x: event.clientX, y: event.clientY },
-          startWorld: world,
-          targetId: entity.id,
-          entitySnapshot: entity,
-        };
-        svgRef.current?.setPointerCapture(event.pointerId);
-        return;
-      }
-
+      if (selectNearbyWindow(event,entity)) return;
       const placed = tryPlaceDoorOrWindow("window", world);
       if (!placed) {
         return;
@@ -7905,9 +7880,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
   const showCustomCursorOverlay =
     (showResizeCursorOverlay && resizeCursorScreen) ||
     (showMoveCursorOverlay && moveCursorScreen);
-  const showCollapsedEditIcon =
-    Boolean(selectedEditableEntity) &&
-    collapsedSelectionPanelEntityId === selectedEditableEntity?.id;
   const hideSelectionEditModalDuringInteraction =
     activeSelectionPanelEntityId !== null &&
     (
@@ -10161,22 +10133,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         {(state.activeTool==="line"||state.activeTool==="pencil"||isStair(state.activeTool))&&<Drawing key={floor.id+state.activeTool} world={event=>screenToWorld(getTouchScreenPoint(event), state.camera)}/>}
       </svg>
 
-      {showCollapsedEditIcon && selectedEditableEntity && (
-        <button
-          type="button"
-          className="workspace-edit-btn workspace-collapsed-edit-btn"
-          aria-label="Open selected object editor"
-          title="Edit selected object"
-          onPointerDown={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            openEntityEditModal(selectedEditableEntity);
-          }}
-        >
-          <img src={editIcon} alt="" className="workspace-edit-btn-icon" />
-        </button>
-      )}
-
       {state.selection.kind !== "entity" && (
         <div className="workspace-orientation-stack">
           <div className="workspace-compass" aria-hidden="true">
@@ -10370,14 +10326,14 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         </div>
       )}
 
-      <ExtraEdit accessId={accessId} onOk={commitSelectionFocusMode} onCancel={cancelSelectionFocusMode} onCollapse={collapseSelectionPanel}/>
+      <ExtraEdit accessId={accessId} onOk={commitSelectionFocusMode} onCancel={cancelSelectionFocusMode} onDelete={deleteSelectedObject}/>
       <RectangleModal
         isOpen={
           rectangleModalState !== null &&
           (rectangleModalState.mode !== "edit" || !hideSelectionEditModalDuringInteraction)
         }
         variant={rectangleModalState?.mode === "edit" ? "docked" : "modal"}
-        onCollapse={rectangleModalState?.mode === "edit" ? collapseSelectionPanel : undefined}
+        onDelete={rectangleModalState?.mode === "edit" ? deleteSelectedObject : undefined}
         shape={floor.entities.find(e=>e.id===rectangleModalState?.entityId&&e.metadata.shapeType==="polygon")}
         bumpOutHostEdge={activeBumpOutHostEdge}
         isAtticFloor={isActiveFloorAttic}
@@ -10560,7 +10516,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
           (textModalState.mode !== "edit" || !hideSelectionEditModalDuringInteraction)
         }
         variant={textModalState?.mode === "edit" ? "docked" : "modal"}
-        onCollapse={textModalState?.mode === "edit" ? collapseSelectionPanel : undefined}
+        onDelete={textModalState?.mode === "edit" ? deleteSelectedObject : undefined}
         mode={textModalState?.mode ?? "create"}
         initialValues={textModalState?.initialValues ?? DEFAULT_TEXT_MODAL_VALUES}
         onLiveChange={(payload: TextModalSubmit) => {
@@ -10628,7 +10584,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       <DoorModal picker={doorPicker(doorModalState?.entityId)}
         isOpen={doorModalState !== null && !hideSelectionEditModalDuringInteraction}
         variant="docked"
-        onCollapse={collapseSelectionPanel}
+        onDelete={deleteSelectedObject}
         title={doorModalState?.kind === "double" ? "DOUBLE DOOR" : "DOOR"}
         initialWidthFt={doorModalState?.initialWidthFt ?? SINGLE_DOOR_DEFAULT_WIDTH}
         initialHeightFt={doorModalState?.initialHeightFt ?? 7}
@@ -10694,7 +10650,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       <SlidingGlassDoorModal picker={doorPicker(slidingDoorModalState?.entityId)}
         isOpen={slidingDoorModalState !== null && !hideSelectionEditModalDuringInteraction}
         variant="docked"
-        onCollapse={collapseSelectionPanel}
+        onDelete={deleteSelectedObject}
         initialWidthFt={slidingDoorModalState?.initialWidthFt ?? SLIDING_DOOR_DEFAULT_WIDTH}
         initialHeightFt={slidingDoorModalState?.initialHeightFt ?? SLIDING_DOOR_DEFAULT_HEIGHT}
         onCancel={cancelSelectionFocusMode}
@@ -10747,7 +10703,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       <WindowModal
         isOpen={windowModalState !== null && !hideSelectionEditModalDuringInteraction}
         variant="docked"
-        onCollapse={collapseSelectionPanel}
+        onDelete={deleteSelectedObject}
         title={windowModalState?.title ?? "WINDOW"}
         initialWidthFt={windowModalState?.initialWidthFt ?? 3}
         initialHeightFt={windowModalState?.initialHeightFt ?? 4}
@@ -10817,9 +10773,11 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       />
 
       <UtilityLabelModal
+        key={utilityLabelModalState?.entityId}
+        zoneId={String(selectedEditableEntity?.metadata.hvacZoneId ?? "")}
         isOpen={utilityLabelModalState !== null && !hideSelectionEditModalDuringInteraction}
         variant="docked"
-        onCollapse={collapseSelectionPanel}
+        onDelete={deleteSelectedObject}
         initialValues={{
           utilityType: utilityLabelModalState?.utilityType ?? "other",
           text: utilityLabelModalState?.initialText ?? "",
@@ -10836,6 +10794,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                 metadata: {
                   ...existing.metadata,
                   color: payload.color,
+                  ...(payload.zoneId !== undefined ? {hvacZoneId:payload.zoneId||undefined} : {}),
                 },
               };
               dispatch({ type: "UPSERT_ENTITY", entity: updated });

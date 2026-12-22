@@ -1,3 +1,4 @@
+import { DeleteObject } from "./DeleteObject";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 export interface TextModalSubmit {
@@ -11,7 +12,7 @@ export interface TextModalInitialValues extends TextModalSubmit {}
 interface TextModalProps {
   isOpen: boolean;
   variant?: "modal" | "docked";
-  onCollapse?: () => void;
+  onDelete?: () => void;
   mode?: "create" | "edit";
   initialValues: TextModalInitialValues;
   onCancel: () => void;
@@ -40,7 +41,7 @@ function colorSwatch(color: string): { fill: string; border: string } {
 export function TextModal({
   isOpen,
   variant = "modal",
-  onCollapse,
+  onDelete,
   mode = "create",
   initialValues,
   onCancel,
@@ -112,17 +113,7 @@ export function TextModal({
         className={`text-modal ${isDocked ? "modal-panel-docked" : ""}`}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        {isDocked && onCollapse && (
-          <button
-            type="button"
-            className="modal-panel-collapse-btn"
-            aria-label="Collapse edit panel"
-            title="Collapse"
-            onClick={onCollapse}
-          >
-            ▼
-          </button>
-        )}
+        {isDocked && onDelete && <DeleteObject onDelete={onDelete} />}
         <h2>TEXT</h2>
 
         <div className="modal-row">

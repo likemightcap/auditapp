@@ -1,3 +1,4 @@
+import { DeleteObject } from "./DeleteObject";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { frameChoices, glazingChoices, normalizeFrame, normalizeGlazing } from "../shared/openings";
 
@@ -11,7 +12,7 @@ export interface WindowModalSubmit {
 interface WindowModalProps {
   isOpen: boolean;
   variant?: "modal" | "docked";
-  onCollapse?: () => void;
+  onDelete?: () => void;
   title?: string;
   initialWidthFt: number;
   initialHeightFt: number;
@@ -55,7 +56,7 @@ function clampToPositiveInt(value: number): number {
 export function WindowModal({
   isOpen,
   variant = "modal",
-  onCollapse,
+  onDelete,
   title = "WINDOW",
   initialWidthFt,
   initialHeightFt,
@@ -151,17 +152,7 @@ export function WindowModal({
         className={`text-modal ${isDocked ? "modal-panel-docked" : ""}`}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        {isDocked && onCollapse && (
-          <button
-            type="button"
-            className="modal-panel-collapse-btn"
-            aria-label="Collapse edit panel"
-            title="Collapse"
-            onClick={onCollapse}
-          >
-            ▼
-          </button>
-        )}
+        {isDocked && onDelete && <DeleteObject onDelete={onDelete} />}
         <h2>{title}</h2>
 
         <div className="modal-row">

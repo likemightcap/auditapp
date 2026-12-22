@@ -1,3 +1,4 @@
+import { DeleteObject } from "./DeleteObject";
 import type {MapEntity} from '../types'
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CeilingType, FloorPreset } from "../types";
@@ -21,7 +22,7 @@ interface RectangleModalProps {
   placement?:boolean; shape?:MapEntity;
   isOpen: boolean;
   variant?: "modal" | "docked";
-  onCollapse?: () => void;
+  onDelete?: () => void;
   bumpOutHostEdge?: "top" | "bottom" | "left" | "right" | null;
   isAtticFloor?: boolean;
   floorPreset?: FloorPreset;
@@ -183,7 +184,7 @@ export function RectangleModal({
   placement,shape,
   isOpen,
   variant = "modal",
-  onCollapse,
+  onDelete,
   bumpOutHostEdge = null,
   isAtticFloor = false,
   floorPreset,
@@ -395,17 +396,7 @@ export function RectangleModal({
         className={`rectangle-modal ${isDocked ? "modal-panel-docked" : ""}`}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        {isDocked && onCollapse && (
-          <button
-            type="button"
-            className="modal-panel-collapse-btn"
-            aria-label="Collapse edit panel"
-            title="Collapse"
-            onClick={onCollapse}
-          >
-            ▼
-          </button>
-        )}
+        {isDocked && onDelete && <DeleteObject onDelete={onDelete} />}
         <h2>{shape?"CUSTOM SHAPE":"RECTANGLE"}</h2>
 
         <div className="modal-row">

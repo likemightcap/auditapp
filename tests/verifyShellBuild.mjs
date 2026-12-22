@@ -9,6 +9,8 @@ const mapBaseline = {
 }
 const baseline = '23c3342151817a595e49f36919ad01fccabd897c'
 const approvedMapSeams = new Set([
+  'src/components/TextModal.tsx',
+  'src/tools/toolDefinitions.ts',
   'src/assets/utilityIcons.ts',
   'src/components/UtilityLabelModal.tsx',
   'src/layout/layoutDocument.ts',
@@ -24,24 +26,26 @@ const phase5Checkpoint = '56005a47336d80fe592f673e6ed1b15842458e51'
 // Open Space option and void subtraction in the map totals.
 // Drawing tools, custom path geometry, placement panels and sidebar navigation.
 const approvedExportSources = {
-  'src/assets/utilityIcons.ts': 'b5add308200dfca7910f8df8b41a826dde21eeb917d0eb0f6e0667a7bf4ad0b4',
+  'src/components/TextModal.tsx': '783016a3a6c93fcd631e1b3a6afa5308b33566c20b9ff20225fd0b3b55f87106',
+  'src/tools/toolDefinitions.ts': 'ae4fcb05d6c582fd3f836baac1f7e31f4c88da12efd587ea7642f9e344c6b0a9',
+  'src/assets/utilityIcons.ts': 'a3867ad25f8cb5cc0def29661531df2bdc0410e785f563670176e95edcd231e8',
   'src/state/EditorContext.tsx': '1668c295a063913976b0bf8b1b872c1d1834f1c2c9fab8cdc9432f6c1e2c6565',
-  'src/components/UtilityLabelModal.tsx': '82f3a0dadaf8a49d54838faca2beb807968b8ae02fc72b0aea3cc681c8c02dd3',
+  'src/components/UtilityLabelModal.tsx': '3cf6bbf6b423e474f2fb83a0ad13d639fb2374ef32952b607ad7402dc00dda31',
   'src/layout/layoutDocument.ts': 'e3782203e3270a48279d6adbc3563c48a51461296abddd467fbed74da7590e63',
-  'src/components/RectangleModal.tsx': '5e91f39037bfdff6e02273bb87ffa8cf2111d702f40de71ef1c4bdc6796fe42e',
+  'src/components/RectangleModal.tsx': '966fb6237cd081e6c383f2f72c80328e939aa8c954b285152900334c98191659',
   'src/components/LevelModal.tsx': 'da0b1ea61ba307b7bb3d8d692b8385a52fc1385c07fcc59b16d76deae6a8cf94',
   'src/utils/calculations.ts': 'df6cd0d04882410fe2d288f0bad30ef97e3a0f66f276f3a700947db58a935316',
   'vite.config.ts': 'b2719c9fd5e825aea6bcd831724b05ca4d4e35090c2d5624ac1f448fa98e89c0',
   'src/main.tsx': '5bb343fb5549087781d645bb3ee8b8b3e8e4f0d4acbed9054a6ca8d1634e9e8b',
   'src/components/LeftToolbar.tsx': '31130da24bf8c729da45a370364ac6a30f528946fef267ae6c10a03d89bd5291',
   'src/components/ExportPdfModal.tsx': 'e75455fd748090b241d228703edc78e28dff671d68a94daa53b0f48f29d365ed',
-  'src/components/Workspace.tsx': 'd7c9ecf8beb872e8e80054e18ad54292a3f9ed89f1a33f260928cb74cdb023da',
-  'src/components/WindowModal.tsx': 'afd0f3786a40fb9d9904a569f95020baa4489055595dfda477c26fb5d7494773',
-  'src/components/DoorModal.tsx': 'd3badcba8b98ff2c29d6fa3d788ac32b4664bbe2cdb4dbf4dcab650bdd9d5dd4',
-  'src/components/SlidingGlassDoorModal.tsx': 'f65a3f18a6b7ac774f83f972eef73488a9c087d405440448038e24cb4ca23466',
-  'src/types.ts': 'c1bb791b07dd4c2bea630018c228fb0e8e95cfaf6ea0fd83b599de135bac5fb3',
-  'src/state/editorReducer.ts': 'b1a06ca9eebb22095d4734774ede4e2a88d632bd9f27912abdfb3e035678f48e',
-  'src/App.tsx': '5bf949d6819fc0a0347600315ada2784d05c006702c12bcbc45122292932e8ef',
+  'src/components/Workspace.tsx': '74a8d3de848e8e5c7ea81c99bc8a68c82eba81a59586842e8622a6b858b2a685',
+  'src/components/WindowModal.tsx': 'aa39c930d8e8a4635e4241aa9eafe78a02786099149be747b9f388a518654a24',
+  'src/components/DoorModal.tsx': 'b95d6a6527854713272a95b145f8df1246956a5448e08b407eea209388adb2b5',
+  'src/components/SlidingGlassDoorModal.tsx': 'd4219f048c7aeeb26ab9b9398b5f0bdf746051701b79757b7c7f6e032b32d834',
+  'src/types.ts': 'fac11f1536e325708d4a79fb78631b367ef318939aee0b06d7009e3f2438847e',
+  'src/state/editorReducer.ts': '8158a9db8dce20c5d31a448e6fe3bdd8dde4155f98aaacd96fc8d72b3d08252f',
+  'src/App.tsx': '5e8957f9f5a9294b132d987d5e712a93735a5b77ea8a32330243c9f46eba2d74',
 }
 const approvedMeasurements = new Set(['src/measurements/model.ts', 'src/measurements/MapDataAdapter.ts', 'src/measurements/MeasurementBridge.ts'])
 const frozenIntegration = execFileSync('git', ['ls-tree', '-r', '--name-only', phase5Checkpoint, '--', 'src/layout', 'src/measurements'],

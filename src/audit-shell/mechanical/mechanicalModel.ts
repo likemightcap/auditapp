@@ -87,5 +87,5 @@ export function validateMechanical(job: AuditJob) {
 export function markerOptions(layout: LayoutDocument | null, kind: 'heater' | 'condenser' | 'dhw') {
   return layout?.project.floors.flatMap(floor => floor.entities.filter(entity => entity.type === kind)
     .map(entity => ({ layoutId: layout.id, floorId: floor.id, objectId: entity.id,
-      type: kind, label: `${kind === 'dhw' ? 'DHW' : kind === 'heater' ? 'Heater' : 'Condenser'} — ${floor.name}` }))) ?? []
+      type: kind, label: `${kind === 'dhw' ? 'DHW' : kind === 'heater' ? 'Equipment' : 'Condenser'} — ${floor.name}` }))) ?? []
 }

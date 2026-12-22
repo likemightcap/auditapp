@@ -229,7 +229,13 @@ export function walls(state: BuildState, cells: Cell[]) {
           const x = l + 0.115 + (i * (w - 0.23)) / count,
             X = x + (w - 0.23) / count,
             t = wdw ? 0.058 : 0.175
-          frame(wdw ? 'Frame' : 'Oak', x, X, sill + 0.115, j - 0.115, t)
+          frame('Frame', x, X, sill + 0.115, j - 0.115, t)
+          if (!wdw && i === 0) {
+            const grip = X - t / 2
+            for (const y of [sill + h * 0.4, sill + h * 0.54])
+              box('Steel', grip - 0.04, y, grip + 0.04, y + 0.06, 0.05, 0.19)
+            box('Steel', grip - 0.04, sill + h * 0.4, grip + 0.04, sill + h * 0.54 + 0.06, 0.15, 0.22)
+          }
           box(
             role === 'sunroom' ? 'Screen' : 'Glass',
             x + t,
@@ -336,20 +342,20 @@ export function walls(state: BuildState, cells: Cell[]) {
         holes.push(hole)
         trim.push(rect(l - 0.2, base, r + 0.2, base + h + 0.2))
         house.group(layer, 'Assumed overhead door · ' + w + ' × ' + h + ' ft')
-        box('Walnut', l, base, r, base + h, -0.22, -0.14)
-        for (let i = 0; i < 7; i++) {
-          const from = base + (i * h) / 7
-          box('Spruce', l + 0.04, from + 0.028, r - 0.04, from + h / 7, -0.16, -0.08)
-          for (let k = 0; k < 4; k++)
-            box(
-              'Larch',
-              l + 0.1 + (k * w) / 4,
-              from + 0.09,
-              l + ((k + 1) * w) / 4 - 0.1,
-              from + h / 7 - 0.055,
-              -0.09,
-              -0.06,
-            )
+        box('Aluminum', l, base, r, base + h, -0.22, -0.14)
+        const cols = w > 12 ? 8 : 4
+        for (let row = 0; row < 4; row++) {
+          const y = base + (row * h) / 4
+          box('Frame', l, y + 0.035, r, y + h / 4, -0.15, -0.09)
+          for (let col = 0; col < cols; col++) {
+            const x = l + (col * w) / cols
+            const x2 = x + w / cols
+            // Shallow raised borders leave the panel centres recessed.
+            for (const q of [x + 0.12, x2 - 0.18])
+              box('Frame', q, y + 0.14, q + 0.06, y + h / 4 - 0.12, -0.09, -0.035)
+            for (const q of [y + 0.14, y + h / 4 - 0.18])
+              box('Frame', x + 0.18, q, x2 - 0.18, q + 0.06, -0.09, -0.035)
+          }
         }
         for (const q of [l - 0.2, r]) box('Fascia', q, base, q + 0.2, base + h, -0.17, 0.14)
         box('Fascia', l - 0.2, base + h, r + 0.2, base + h + 0.2, -0.16, 0.14)

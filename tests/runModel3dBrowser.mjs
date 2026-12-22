@@ -114,7 +114,7 @@ try {
   const edited = await openModel()
   assert.notEqual(edited.area, viewer.area)
   await back()
-  await click('.header-actions button:nth-last-child(3)')
+  await click('.header-actions button:nth-last-child(2)')
   await saved()
   const undone = await openModel()
   assert.equal(undone.area, viewer.area)
