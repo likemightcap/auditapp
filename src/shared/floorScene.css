@@ -1,7 +1,7 @@
 /* This stylesheet travels with each exported SVG. Keep it self-contained
    so standalone Plans, the PDF rasterizer and the editor agree. */
 svg.workspace {
-  --plan-paper: #91bcae;
+  --plan-paper: #8cb7f1;
   --plan-grid: #a6cabe;
   --plan-ink: #fffefa;
   --plan-badge: #174d41;

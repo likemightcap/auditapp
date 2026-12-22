@@ -190,7 +190,7 @@ try {
   assert.equal(await evaluate(`document.querySelector('.export-pdf-preview-image').naturalWidth / document.querySelector('.export-pdf-preview-image').naturalHeight`), 4 / 3)
   assert.deepEqual(await evaluate(`(async()=>{
     const svg=new DOMParser().parseFromString(await window.floorExportRenders[0].image.text(),'image/svg+xml');
-    return [svg.documentElement.dataset.planTheme,svg.querySelector('style').textContent.includes('#91bcae')];
+    return [svg.documentElement.dataset.planTheme,svg.querySelector('style').textContent.includes('#8cb7f1')];
   })()`), ['default', true])
   await screenshot('uniform-pdf-live-preview.png')
   await evaluate(`(()=>{
