@@ -30,7 +30,7 @@ const approvedExportSources = {
   'src/tools/toolDefinitions.ts': 'ae4fcb05d6c582fd3f836baac1f7e31f4c88da12efd587ea7642f9e344c6b0a9',
   'src/assets/utilityIcons.ts': 'a3867ad25f8cb5cc0def29661531df2bdc0410e785f563670176e95edcd231e8',
   'src/state/EditorContext.tsx': '1668c295a063913976b0bf8b1b872c1d1834f1c2c9fab8cdc9432f6c1e2c6565',
-  'src/components/UtilityLabelModal.tsx': '3cf6bbf6b423e474f2fb83a0ad13d639fb2374ef32952b607ad7402dc00dda31',
+  'src/components/UtilityLabelModal.tsx': '96b54844eca00d64b3054ac42c260ab9e3c1664aaf058a82297cf14f237c4fda',
   'src/layout/layoutDocument.ts': 'e3782203e3270a48279d6adbc3563c48a51461296abddd467fbed74da7590e63',
   'src/components/RectangleModal.tsx': '966fb6237cd081e6c383f2f72c80328e939aa8c954b285152900334c98191659',
   'src/components/LevelModal.tsx': 'da0b1ea61ba307b7bb3d8d692b8385a52fc1385c07fcc59b16d76deae6a8cf94',

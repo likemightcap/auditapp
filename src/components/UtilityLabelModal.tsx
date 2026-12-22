@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { DeleteObject } from './DeleteObject'
 import { useMarkerZones } from '../hvac-zones/MarkerZones'
-import { zoneLabel } from '../domain/hvac/zones'
+import { zoneLabel, zoneStyle } from '../domain/hvac/zones'
 import type { UtilityEntityType } from '../assets/utilityIcons'
 
 const presets = [
@@ -64,12 +64,20 @@ function LabelEditor({ initialValues, variant, zoneId = '', onDelete, onCancel, 
     presets.find((p) => p.toUpperCase() === text.toUpperCase()) ?? (text ? 'Other' : ''),
   )
   const docked = variant === 'docked'
-  const save = async () => {
+  const setPreviewZone = source?.setPreviewZone
+  const number = creating ? zones.length + 1 : zones.findIndex((zone) => zone.id === selected) + 1
+  useEffect(() => {
+    if (!isMarker || !setPreviewZone) return
+    setPreviewZone(number)
+    return () => setPreviewZone(null)
+  }, [isMarker, number, setPreviewZone])
+  const save = async (focus = false) => {
     if (saving) return
     setSaving(true)
     try {
       const id = creating && source ? await source.createZone() : selected
       onSubmit({ text: label.trim().toUpperCase(), color, ...(isMarker ? { zoneId: id } : {}) })
+      if (focus) source?.requestFocus({ zoneId: id || null })
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not create zone.')
       setSaving(false)
@@ -102,6 +110,8 @@ function LabelEditor({ initialValues, variant, zoneId = '', onDelete, onCancel, 
               {zones.map((zone, i) => (
                 <button
                   key={zone.id}
+                  className="marker-zone-choice"
+                  style={{ '--zone-color': zoneStyle(i + 1).color } as CSSProperties}
                   aria-pressed={!creating && zone.id === selected}
                   onClick={() => {
                     setCreating(false)
@@ -113,6 +123,8 @@ function LabelEditor({ initialValues, variant, zoneId = '', onDelete, onCancel, 
               ))}
               <button
                 disabled={!source?.job || saving}
+                className={creating ? 'marker-zone-choice' : undefined}
+                style={{ '--zone-color': zoneStyle(zones.length + 1).color } as CSSProperties}
                 aria-pressed={creating}
                 onClick={() => setCreating(true)}
               >
@@ -122,7 +134,27 @@ function LabelEditor({ initialValues, variant, zoneId = '', onDelete, onCancel, 
             {source?.job && selected && !creating && !zones.some((z) => z.id === selected) && (
               <small>Previous zone unavailable. Choose a zone or Unassigned.</small>
             )}
-            {creating && <small>OK creates this zone. Use Zones to assign rooms.</small>}
+            <button
+              type="button"
+              className="tool-action open-zone-focus"
+              disabled={!source?.job || saving}
+              onClick={() => save(true)}
+            >
+              {creating ? 'Create & open' : 'Save & open'} {number ? zoneLabel(number) : 'Zones'}
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M3 8h10m-5-5 5 5-5 5" />
+              </svg>
+            </button>
           </div>
         )}
         {type === 'other' && (
@@ -176,7 +208,7 @@ function LabelEditor({ initialValues, variant, zoneId = '', onDelete, onCancel, 
         </div>
         {error && <p role="alert">{error}</p>}
         <div className="modal-actions">
-          <button type="button" className="okay" disabled={saving} onClick={save}>
+          <button type="button" className="okay" disabled={saving} onClick={() => save()}>
             {saving ? 'SAVING…' : 'OKAY'}
           </button>
           <button type="button" className="cancel" disabled={saving} onClick={onCancel}>

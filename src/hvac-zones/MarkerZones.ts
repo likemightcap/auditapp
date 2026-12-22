@@ -18,6 +18,8 @@ function standaloneJob(raw: unknown) {
 export function useZoneSource() {
   const { state, dispatch, integration } = useEditor()
   const [audit, setJob] = useState<AuditJob | null>(null)
+  const [focusRequest, requestFocus] = useState<{ zoneId: string | null } | null>(null)
+  const [previewZone, setPreviewZone] = useState<number | null>(null)
   const raw = state.project.metadata.standaloneZones
   const local = useMemo(() => (integration ? null : standaloneJob(raw)), [integration, raw])
   const job = integration ? audit : local
@@ -42,7 +44,7 @@ export function useZoneSource() {
       })
     return zone.id
   }
-  return { job, setJob, createZone }
+  return { job, setJob, createZone, focusRequest, requestFocus, previewZone, setPreviewZone }
 }
 export const MarkerZones = createContext<ReturnType<typeof useZoneSource> | null>(null)
 export const useMarkerZones = () => useContext(MarkerZones)

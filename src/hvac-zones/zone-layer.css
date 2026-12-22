@@ -53,3 +53,15 @@
 .hz-panel .marker-link { background:#fff; border:1px solid #bed5ca; padding:10px; font-size:13px; text-align:left; border-radius:9px; color:#154837; overflow-wrap:anywhere }
 .hz-panel .marker-link[aria-pressed=true] { background:#155849; color:white }
 .hz-panel .marker-link small { display:block; font-size:12px; margin-top:4px }
+.hz-marker .hz-badge-text { fill: white; font: 800 10.4px/1 system-ui, sans-serif; }
+html .choices .marker-zone-choice {
+  border: 2px solid var(--zone-color);
+  background: color-mix(in srgb, var(--zone-color) 8%, white);
+  color: color-mix(in srgb, var(--zone-color) 72%, black);
+}
+html .choices .marker-zone-choice[aria-pressed="true"] {
+  background: var(--zone-color);
+  color: white;
+  box-shadow: inset 0 0 0 1px #fffc;
+}
+html .modal-panel-docked .open-zone-focus { display:flex; align-items:center; justify-content:center; gap:7px; width: 100%; min-height: 42px; margin-top: 4px; }

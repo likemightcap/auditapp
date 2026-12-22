@@ -37,7 +37,7 @@ export function HvacZoneLayer() {
   const { state, dispatch, integration } = useEditor()
   const jobId = integration?.jobId ?? null
   const [host, setHost] = useState<HTMLElement | null>(null)
-  const {job,setJob}=useMarkerZones()!
+  const {job, setJob, focusRequest, requestFocus, previewZone} = useMarkerZones()!
   const [loadError, setLoadError] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
@@ -106,6 +106,13 @@ export function HvacZoneLayer() {
       setNotice(cause instanceof Error ? cause.message : 'HVAC zones could not be opened.')
     }
   }, [dispatch, jobId, state.activeTool, job, project, integration, setJob])
+
+  // Wait for the marker save to render so enter() reads the new link and any new zone.
+  useEffect(() => {
+    if (!focusRequest || !job) return
+    requestFocus(null)
+    void enter(focusRequest.zoneId)
+  }, [focusRequest, requestFocus, job, enter])
 
   const focusChecked = useRef(false)
   useEffect(() => {
@@ -240,11 +247,36 @@ export function HvacZoneLayer() {
   const floorSpaces = spaces.floors.find(floor => floor.id === activeFloor?.id)?.spaces ?? []
   const hasFloors = project.floors.length > 0
 
+  const zones = draft?.zones ?? job?.hvacZones ?? []
+  const markers = activeFloor?.entities.map(entity => {
+    if (entity.type !== 'heater' && entity.type !== 'condenser') return null
+    const link = draft?.links.find(item => item.floorId === activeFloor.id && item.objectId === entity.id)
+    const id = link?.zoneId ?? entity.metadata.hvacZoneId
+    const editing = !draft && state.selection.kind === 'entity' && state.selection.id === entity.id
+    const number = editing && previewZone !== null ? previewZone : zones.findIndex(zone => zone.id === id) + 1
+    if (!number) return null
+    const marker = state.previewEntity?.id === entity.id ? state.previewEntity : entity
+    const {color, dashed} = zoneStyle(number)
+    const halfW = marker.width * camera.zoom / 2 + 2
+    const halfH = marker.height * camera.zoom / 2 + 2
+    return <g key={entity.id} className="hz-marker" data-zone={number} pointerEvents="none"
+      transform={`translate(${marker.x} ${marker.y}) scale(${1 / camera.zoom})`}>
+      <rect x={-halfW} y={-halfH} width={2*halfW} height={2*halfH} rx={5} fill="none"
+        stroke="#fff" strokeWidth={4} />
+      <rect x={-halfW} y={-halfH} width={2*halfW} height={2*halfH} rx={5} fill="none"
+        stroke={color} strokeWidth={2.5} strokeDasharray={dashed ? '5 3' : undefined} />
+      <g transform={`translate(${halfW} ${-halfH})`}>
+        <circle r={number > 9 ? 10 : 8} fill={color} stroke="#fff" strokeWidth={1.5} />
+        <text textAnchor="middle" dominantBaseline="central" className="hz-badge-text">{number}</text>
+      </g>
+    </g>
+  })
+
   if (!draft) {
     return createPortal(<>
       {style}
-      {floorOverlays.length > 0 && <svg className="hz-indicators" aria-hidden="true">
-        <g transform={transform}><Overlay overlays={floorOverlays} zoom={camera.zoom} prefix="hz-band" parts="badges" /></g>
+      {(floorOverlays.length > 0 || markers?.some(Boolean)) && <svg className="hz-indicators" aria-hidden="true">
+        <g transform={transform}><Overlay overlays={floorOverlays} zoom={camera.zoom} prefix="hz-band" parts="badges" />{markers}</g>
       </svg>}
       {hasFloors && <div className="hz-launch" onPointerDown={event => event.stopPropagation()}>
         {notice && <p className="hz-notice" role="status">{notice}</p>}
@@ -295,6 +327,7 @@ export function HvacZoneLayer() {
           <rect x={-1e5} y={-1e5} width={2e5} height={2e5} fill={FOCUS_DIM} mask="url(#hz-focus-mask)" />
           <Overlay overlays={otherOverlays} zoom={camera.zoom} prefix="hz-other" fillOpacity={0.1} context={focusOverlays} />
           <Overlay overlays={activeOverlays} zoom={camera.zoom} prefix="hz-active" fillOpacity={0.22} emphasis={1.6} context={focusOverlays} />
+          {markers}
           {floorSpaces.map(space => <polygon key={spaceKey(space)} data-space={spaceKey(space)} className="hz-space"
             points={points(spaceOutline(space.entity))} fill="rgba(255, 255, 255, 0.001)" />)}
         </g>
