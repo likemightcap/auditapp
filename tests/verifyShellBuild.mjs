@@ -38,7 +38,7 @@ const approvedExportSources = {
   'vite.config.ts': 'b2719c9fd5e825aea6bcd831724b05ca4d4e35090c2d5624ac1f448fa98e89c0',
   'src/main.tsx': '5bb343fb5549087781d645bb3ee8b8b3e8e4f0d4acbed9054a6ca8d1634e9e8b',
   'src/components/LeftToolbar.tsx': '1d590af221ec9437f081ee591eeb2d63b4e9a4e34fd79785651636af30d8149b',
-  'src/components/ExportPdfModal.tsx': '2ce7f3777655ee69dfce63d5761516a05b73a9b939551ababcc37e66aece1c2a',
+  'src/components/ExportPdfModal.tsx': 'c303a8a92956573caf3291b6bd91367efe8128c6159b029706b23173de7e5839',
   'src/components/Workspace.tsx': '74a8d3de848e8e5c7ea81c99bc8a68c82eba81a59586842e8622a6b858b2a685',
   'src/components/WindowModal.tsx': 'aa39c930d8e8a4635e4241aa9eafe78a02786099149be747b9f388a518654a24',
   'src/components/DoorModal.tsx': 'b95d6a6527854713272a95b145f8df1246956a5448e08b407eea209388adb2b5',

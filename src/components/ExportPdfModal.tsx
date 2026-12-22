@@ -304,8 +304,8 @@ export function ExportPdfModal({
               </div>
               <p className="pdf-hint">
                 {printAll
-                  ? "Exports one sheet per floor for printing and viewers without layer support."
-                  : "Choose the opening floor below. For working tabs, use desktop Acrobat Reader. Some browser and mobile viewers only show the opening floor."}
+                  ? "Exports one sheet per floor for printing and viewers without interactive PDF support."
+                  : "Choose the opening floor below. For working tabs, use desktop Chrome. Some browser and mobile viewers only show the opening floor."}
               </p>
             </>
           )}

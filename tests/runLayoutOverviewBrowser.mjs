@@ -220,28 +220,21 @@ try {
   assert.ok(pdf.getPageCount() <= 2, 'All floors share one page, with at most a details sheet for this layout')
   const [page] = pdf.getPages()
   assert.deepEqual(page.getSize(), { width: 612, height: 792 })
-  const layers = pdf.catalog.lookup(PDFName.of('OCProperties'), PDFDict)
-  const refs = layers.lookup(PDFName.of('OCGs'), PDFArray).asArray()
-  const config = layers.lookup(PDFName.of('D'), PDFDict)
-  assert.equal(refs.length, 6)
-  assert.deepEqual(config.lookup(PDFName.of('RBGroups'), PDFArray).lookup(0, PDFArray).asArray(), refs)
-  assert.equal(config.lookup(PDFName.of('ON'), PDFArray).size(), 1)
-  assert.equal(config.lookup(PDFName.of('OFF'), PDFArray).size(), 5)
-  const tabs = page.node.Annots()
-  assert.equal(tabs.size(), 6)
-  refs.forEach((ref, i) => {
-    const action = tabs.lookup(i, PDFDict).lookup(PDFName.of('A'), PDFDict)
-    assert.equal(action.get(PDFName.of('S')).toString(), '/SetOCGState')
-    assert.deepEqual(action.lookup(PDFName.of('State'), PDFArray).asArray(),
-      [PDFName.of('OFF'), ...refs.filter(other => other !== ref), PDFName.of('ON'), ref])
-  })
-  const contents = page.node.Contents()
-  assert.ok(contents instanceof PDFArray)
-  const stream = pdf.context.lookup(contents.get(0), PDFRawStream)
-  const instructions = Buffer.from(decodePDFRawStream(stream).decode()).toString()
-  const groups = [...instructions.matchAll(/\/OC \/Floor(\d+) BDC([\s\S]*?)EMC/g)]
-  assert.deepEqual(groups.map(g => g[1]).sort(), ['0', '1', '2', '3', '4', '5'])
-  const placements = groups.map(group => group[2].match(/^564 0 0 423 [\d. -]+ cm$/m)?.[0])
+  const fields = pdf.catalog.lookup(PDFName.of('AcroForm'), PDFDict).lookup(PDFName.of('Fields'), PDFArray)
+  assert.equal(fields.size(), 12)
+  assert.deepEqual(page.node.Annots().asArray(), fields.asArray())
+  const placements = []
+  let visible = 0
+  for (let i = 0; i < 6; i++) {
+    const plan = fields.lookup(i, PDFDict)
+    if (plan.get(PDFName.of('F')).asNumber() === 4) visible++
+    const stream = plan.lookup(PDFName.of('AP'), PDFDict).lookup(PDFName.of('N'), PDFRawStream)
+    const drawing = Buffer.from(decodePDFRawStream(stream).decode()).toString()
+    placements.push(drawing.match(/^564 0 0 423 [\d. -]+ cm$/m)?.[0])
+    const action = fields.lookup(i + 6, PDFDict).lookup(PDFName.of('A'), PDFDict)
+    assert.equal(action.lookup(PDFName.of('Next'), PDFDict).get(PDFName.of('T')).decodeText(), 'Plan' + i)
+  }
+  assert.equal(visible, 1)
   assert.ok(placements[0], 'Floor image has a fixed 4:3 draw box')
   assert.equal(new Set(placements).size, 1, 'Floor draw placement must be identical on all layers')
   const exportFrames = await evaluate(`window.floorExportRenders.map(render=>render.frame)`)

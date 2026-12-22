@@ -2,10 +2,12 @@ import {
   PDFDocument,
   PDFHexString,
   PDFName,
-  PDFOperator,
-  PDFOperatorNames,
-  endMarkedContent,
-  type PDFPage,
+  PDFString,
+  PDFStream,
+  PDFRef,
+  PDFArray,
+  drawObject,
+  PDFPage,
   type PDFFont,
   type PDFImage,
   type rgb,
@@ -98,8 +100,8 @@ const area = (n: number) => number(n) + ' ft²'
 class Sheet {
   page: PDFPage
   fonts: Fonts
-  constructor(doc: PDFDocument, fonts: Fonts) {
-    this.page = doc.addPage([width, height])
+  constructor(doc: PDFDocument, fonts: Fonts, page = doc.addPage([width, height])) {
+    this.page = page
     this.fonts = fonts
   }
   box(x: number, top: number, w: number, h: number, fill: string) {
@@ -255,51 +257,71 @@ function detailTitle(sheet: Sheet, top: number) {
 }
 
 type Tab = { x: number; top: number; w: number; h: number; name: string }
-function addFloorLayers(doc: PDFDocument, page: PDFPage, tabs: Tab[], initial: number) {
+// Chrome supports Hide actions on push buttons, but ignores SetOCGState on links.
+// A read-only button displays each plan without the blue editable-field highlight.
+function addFloorControls(
+  doc: PDFDocument,
+  page: PDFPage,
+  tabs: Tab[],
+  initial: number,
+  plans: Sheet[],
+  bottom: number,
+) {
   const ctx = doc.context
-  const refs = tabs.map((tab) =>
-    ctx.register(ctx.obj({ Type: 'OCG', Name: PDFHexString.fromText(tab.name) })),
-  )
-  doc.catalog.set(
-    PDFName.of('OCProperties'),
-    ctx.obj({
-      OCGs: refs,
-      D: {
-        Name: PDFHexString.fromText('Floors'),
-        BaseState: 'ON',
-        ON: [refs[initial]],
-        OFF: refs.filter((_, i) => i !== initial),
-        Order: refs,
-        RBGroups: [refs],
-      },
-    }),
-  )
-  const keys = refs.map((_, i) => 'Floor' + i)
-  page.node
-    .Resources()!
-    .set(PDFName.of('Properties'), ctx.obj(Object.fromEntries(refs.map((ref, i) => [keys[i], ref]))))
-  tabs.forEach(({ x, top, w, h, name }, i) => {
-    // Explicit OFF/ON also works in readers that ignore radio groups.
-    const action = {
-      S: 'SetOCGState',
-      State: ['OFF', ...refs.filter((_, j) => i !== j), 'ON', refs[i]],
-      PreserveRB: true,
+  const rect = [margin, bottom, width - margin, height - 60]
+  const widget = { Type: 'Annot', Subtype: 'Widget', FT: 'Btn', P: page.ref, H: 'N' }
+  const pushButton = 1 << 16
+  const names = tabs.map((_, i) => PDFString.of('Plan' + i))
+  const fields = plans.map(({ page: drawing }, i) => {
+    // Reuse the exact drawing and its resources for the widget and static fallback.
+    const contents = drawing.node.lookup(PDFName.of('Contents'), PDFArray)
+    const appearance = contents.get(0)
+    if (!(appearance instanceof PDFRef)) throw new Error('Missing floor appearance')
+    const stream = contents.lookup(0, PDFStream)
+    stream.dict.set(PDFName.of('Type'), PDFName.of('XObject'))
+    stream.dict.set(PDFName.of('Subtype'), PDFName.of('Form'))
+    stream.dict.set(PDFName.of('BBox'), ctx.obj(rect))
+    stream.dict.set(PDFName.of('Resources'), drawing.node.Resources()!)
+    if (i === initial) {
+      const key = page.node.newXObject('OpeningFloor', appearance)
+      page.pushOperators(drawObject(key))
     }
-    page.node.addAnnot(
+    return ctx.register(
+      ctx.obj({
+        ...widget,
+        Ff: pushButton | 1,
+        T: names[i],
+        F: i === initial ? 4 : 6,
+        Rect: rect,
+        AP: { N: appearance },
+      }),
+    )
+  })
+  // Transparent controls above the drawing use native PDF actions, without scripts.
+  const blank = ctx.register(ctx.formXObject([], { BBox: [0, 0, 1, 1] }))
+  tabs.forEach(({ name, x, top, w, h }, i) => {
+    fields.push(
       ctx.register(
         ctx.obj({
-          Type: 'Annot',
-          Subtype: 'Link',
+          ...widget,
+          Ff: pushButton,
+          F: 4,
+          T: PDFString.of('Tab' + i),
+          TU: PDFHexString.fromText('Show ' + name),
           Rect: [x, height - top - h, x + w, height - top],
-          Border: [0, 0, 0],
-          H: 'N',
-          Contents: PDFHexString.fromText('Show ' + name),
-          A: action,
+          AP: { N: blank },
+          A: {
+            S: 'Hide',
+            T: names.filter((_, j) => j !== i),
+            H: true,
+            Next: { S: 'Hide', T: names[i], H: false },
+          },
         }),
       ),
     )
   })
-  return keys
+  fields.forEach((field) => page.node.addAnnot(field))
+  doc.catalog.set(PDFName.of('AcroForm'), ctx.obj({ Fields: fields, NeedAppearances: false }))
 }
 
 export async function createLayoutPdf({
@@ -369,35 +391,27 @@ export async function createLayoutPdf({
 
   for (let sheetIndex = 0; sheetIndex < (printAll ? levels.length : 1); sheetIndex++) {
     const sheet = newSheet('HOME LAYOUT')
-    const page = sheet.page
-    const keys = interactive ? addFloorLayers(doc, page, tabs, opening) : null
-    // An opaque backing and the opening layer last keep readers that paint
-    // every optional group from superimposing the floor plans.
-    const order = keys ? [...levels.map((_, i) => i).filter((i) => i !== opening), opening] : [sheetIndex]
-    for (const i of order) {
-      if (keys)
-        page.pushOperators(
-          PDFOperator.of(PDFOperatorNames.BeginMarkedContentSequence, [
-            PDFName.of('OC'),
-            PDFName.of(keys[i]),
-          ]),
-        )
-      sheet.box(margin, 60, inner, planTop + planHeight - 60, white)
-      const buttons = keys ? tabs : [{ ...tabs[0], name: levels[i].name }]
+    const plans: Sheet[] = []
+    for (const i of interactive ? levels.keys() : [sheetIndex]) {
+      // A detached page lets us draw each appearance using the same sheet primitives.
+      const plan = interactive ? new Sheet(doc, fonts, PDFPage.create(doc)) : sheet
+      if (interactive) plans.push(plan)
+      plan.box(margin, 60, inner, planTop + planHeight - 60, white)
+      const buttons = interactive ? tabs : [{ ...tabs[0], name: levels[i].name }]
       buttons.forEach(({ name, x, top, w, h }, j) => {
-        const active = !keys || j === i
-        sheet.box(x, top, w, h, active ? pine : soft)
-        sheet.text(name, x + w / 2, top + 15, 9.5, active ? white : pine, true, 'center', w - 10)
+        const active = !interactive || j === i
+        plan.box(x, top, w, h, active ? pine : soft)
+        plan.text(name, x + w / 2, top + 15, 9.5, active ? white : pine, true, 'center', w - 10)
       })
       const image = await doc.embedPng(levels[i].pngDataUrl)
-      page.drawImage(image, {
+      plan.page.drawImage(image, {
         x: (width - planWidth) / 2,
         y: height - planTop - planHeight,
         width: planWidth,
         height: planHeight,
       })
-      if (keys) page.pushOperators(endMarkedContent())
     }
+    if (interactive) addFloorControls(doc, sheet.page, tabs, opening, plans, height - planTop - planHeight)
     drawTotals(sheet, summaryTop, details.totals)
     if (compact) {
       detailTitle(sheet, detailTop - 20)
@@ -415,7 +429,7 @@ export async function createLayoutPdf({
     }
     if (interactive)
       sheet.text(
-        'Select a floor above. If the tabs are inactive, open this PDF in Adobe Acrobat Reader on desktop.',
+        'Select a floor above. If the tabs are inactive, open this PDF in desktop Chrome.',
         margin,
         771,
         8,
