@@ -47,6 +47,20 @@ try {
   await wait(`document.querySelectorAll('${marker(2)}').length===2`)
   await click('.modal-panel-docked .cancel')
   await visible(marker(1))
+  await evaluate(`window.exportBadges = []
+    window.addEventListener('message', async ({data}) => {
+      if (data?.type !== 'layout-preview-result' || !data.image) return
+      const svg = new DOMParser().parseFromString(await data.image.text(), 'image/svg+xml')
+      window.exportBadges.push([...svg.querySelectorAll('.hz-marker')].map(el => el.dataset.zone))
+    })`)
+  await click('.files-toggle')
+  await click('[aria-label="Export PDF"]')
+  await wait('window.exportBadges.length === 1')
+  assert.deepEqual(await evaluate('window.exportBadges[0]'), ['1', '2'])
+  await evaluate(`[...document.querySelectorAll('.export-pdf-checkboxes label')]
+    .find(label => label.textContent.includes('HIDE ZONES')).querySelector('input').click()`)
+  await wait('window.exportBadges.length === 2')
+  assert.deepEqual(await evaluate('window.exportBadges[1]'), [])
   assert.deepEqual(failures, [])
   console.log('PASS: marker colors, numbered outlines, zone focus and canceled reassignment.')
 } finally {

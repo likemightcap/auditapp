@@ -18,8 +18,11 @@ interface ExportPdfModalProps {
   previewImageUrl: string | null;
   previewLoading: boolean;
   onCancel: () => void;
-  onOptionsChange: (options: ExportPdfStyleOptions) => void;
-  onExport: (options: ExportPdfStyleOptions) => void;
+  zonesAvailable: boolean;
+  floors: { id: string; name: string }[];
+  activeFloorId: string;
+  onOptionsChange: (options: ExportPdfStyleOptions, floorId: string) => void;
+  onExport: (options: ExportPdfStyleOptions, floorId: string, printAll: boolean) => void;
 }
 
 interface ColorOption {
@@ -68,7 +71,13 @@ export function ExportPdfModal({
   onCancel,
   onOptionsChange,
   onExport,
+  floors,
+  activeFloorId,
+  zonesAvailable,
 }: ExportPdfModalProps) {
+  const [printAll, setPrintAll] = useState(false);
+  const [selection, setSelection] = useState<string | null>(null);
+  const floorId = selection ?? activeFloorId;
   const [themePreset, setThemePreset] = useState<ExportPdfThemePreset>("default");
   const [colorValue, setColorValue] = useState<string | null>(null);
   const [hideLabels, setHideLabels] = useState(false);
@@ -81,6 +90,8 @@ export function ExportPdfModal({
     if (!isOpen) {
       return;
     }
+    setPrintAll(false);
+    setSelection(null);
     setThemePreset("default");
     setColorValue(null);
     setHideLabels(false);
@@ -102,9 +113,10 @@ export function ExportPdfModal({
       hideGrid,
       hideUtilities,
       hideZones,
-    });
+    }, floorId);
   }, [
     colorValue,
+    floorId,
     hideGrid,
     hideLabels,
     hideLinearFeetMarkers,
@@ -119,8 +131,6 @@ export function ExportPdfModal({
     return null;
   }
 
-  // HVAC zones belong to a job, so the option applies only to job-linked layouts.
-  const zonesAvailable = window.location.hash.startsWith("#/audit-layout/");
   const selectedColor = colorOptionFromValue(colorValue);
   const colorSelectionEnabled = themePreset !== "default";
 
@@ -274,7 +284,7 @@ export function ExportPdfModal({
                   hideGrid,
                   hideUtilities,
                   hideZones,
-                })
+                }, floorId, printAll)
               }
             >
               {isExporting ? "EXPORTING PDF..." : "EXPORT PDF"}
@@ -286,7 +296,28 @@ export function ExportPdfModal({
         </div>
 
         <aside className="export-pdf-preview-panel" aria-label="Live export preview">
+          {floors.length > 1 && (
+            <>
+              <div className="pdf-choices" role="group" aria-label="PDF format">
+                <button type="button" aria-pressed={!printAll} onClick={() => setPrintAll(false)}>Interactive PDF</button>
+                <button type="button" aria-pressed={printAll} onClick={() => setPrintAll(true)}>Print all floors</button>
+              </div>
+              <p className="pdf-hint">
+                {printAll
+                  ? "Exports one sheet per floor for printing and viewers without layer support."
+                  : "Choose the opening floor below. For working tabs, use desktop Acrobat Reader. Some browser and mobile viewers only show the opening floor."}
+              </p>
+            </>
+          )}
           <h3>LIVE PREVIEW</h3>
+          {floors.length > 1 && (
+            <div className="pdf-choices pdf-floors" role="group" aria-label={printAll ? "Preview floor" : "Opening floor"}>
+              {floors.map((floor) => (
+                <button key={floor.id} type="button" aria-pressed={floor.id === floorId}
+                  onClick={() => setSelection(floor.id)}>{floor.name}</button>
+              ))}
+            </div>
+          )}
           <div className="export-pdf-preview-frame">
             {previewImageUrl && (
               <img src={previewImageUrl} alt="Live export preview" className="export-pdf-preview-image" />

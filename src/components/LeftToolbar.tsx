@@ -3,7 +3,6 @@ import {Glyph,Options} from '../tools/Panels'
 import {isStair,stairNames} from '../utils/paths'
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { PDFDocument, PDFPage, PDFFont, PDFImage, StandardFonts, degrees, rgb } from "pdf-lib";
 import { calculateProjectDetailsReport } from "../utils/calculations";
 import { useEditor } from "../state/EditorContext";
 import { createEntityFromTool } from "../state/editorReducer";
@@ -260,107 +259,6 @@ async function rasterizeFloorPng(blob: Blob, options: ExportPdfStyleOptions, sca
   }
 }
 
-const COMPASS_RING: Orientation[] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-const COMPASS_LABEL_POSITIONS: Array<{ xPercent: number; yPercent: number }> = [
-  { xPercent: 50, yPercent: 8 },
-  { xPercent: 76, yPercent: 20 },
-  { xPercent: 89, yPercent: 49 },
-  { xPercent: 76, yPercent: 78 },
-  { xPercent: 50, yPercent: 91 },
-  { xPercent: 24, yPercent: 78 },
-  { xPercent: 11, yPercent: 49 },
-  { xPercent: 24, yPercent: 20 },
-];
-
-interface PdfDetailLine {
-  text: string;
-  style: "section" | "subsection" | "row" | "spacer";
-}
-
-function wrapPdfText(text: string, font: PDFFont, fontSize: number, maxWidth: number): string[] {
-  const normalized = text.trim();
-  if (!normalized) {
-    return [""];
-  }
-
-  const words = normalized.split(/\s+/);
-  const lines: string[] = [];
-  let current = "";
-
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (font.widthOfTextAtSize(candidate, fontSize) <= maxWidth) {
-      current = candidate;
-      continue;
-    }
-
-    if (!current) {
-      let remaining = word;
-      while (remaining.length > 0) {
-        let sliceLength = remaining.length;
-        while (sliceLength > 1 && font.widthOfTextAtSize(remaining.slice(0, sliceLength), fontSize) > maxWidth) {
-          sliceLength -= 1;
-        }
-        lines.push(remaining.slice(0, sliceLength));
-        remaining = remaining.slice(sliceLength);
-      }
-      current = "";
-      continue;
-    }
-
-    lines.push(current);
-    current = word;
-  }
-
-  if (current) {
-    lines.push(current);
-  }
-  return lines.length > 0 ? lines : [""];
-}
-
-function drawPdfCompass(
-  page: PDFPage,
-  options: {
-    x: number;
-    y: number;
-    size: number;
-    orientation: Orientation;
-    font: PDFFont;
-    icon: PDFImage;
-    color: ReturnType<typeof rgb>;
-  },
-): void {
-  const { x, y, size, orientation, font, icon, color } = options;
-  const iconSize = size * 0.72;
-  const iconX = x + (size - iconSize) / 2;
-  const iconY = y + (size - iconSize) / 2;
-  const orientationIndex = COMPASS_RING.indexOf(orientation);
-  const startIndex = orientationIndex >= 0 ? (orientationIndex - 4 + COMPASS_RING.length) % COMPASS_RING.length : 0;
-
-  page.drawImage(icon, {
-    x: iconX,
-    y: iconY,
-    width: iconSize,
-    height: iconSize,
-  });
-
-  const labelSize = Math.max(5.5, size * 0.1);
-  for (let position = 0; position < COMPASS_LABEL_POSITIONS.length; position += 1) {
-    const point = COMPASS_LABEL_POSITIONS[position];
-    const label = COMPASS_RING[(startIndex + position) % COMPASS_RING.length];
-    const lx = x + (point.xPercent / 100) * size;
-    const ly = y + (1 - point.yPercent / 100) * size;
-    const width = font.widthOfTextAtSize(label, labelSize);
-    page.drawText(label, {
-      x: lx - width / 2,
-      y: ly - labelSize / 2,
-      size: labelSize,
-      font,
-      color,
-    });
-  }
-}
-
 async function createCompassIconPngDataUrl(size: number): Promise<string> {
   const safeSize = Math.max(48, Math.round(size));
   const image = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -383,241 +281,12 @@ async function createCompassIconPngDataUrl(size: number): Promise<string> {
   return canvas.toDataURL("image/png");
 }
 
-function buildPdfDetailsLines(report: ReturnType<typeof calculateProjectDetailsReport>): PdfDetailLine[] {
-  const lines: PdfDetailLine[] = [];
-  lines.push({ text: "TOTALS", style: "section" });
-  lines.push({ text: `Total ft²: ${report.totals.totalSqFt.toFixed(0)}`, style: "row" });
-  lines.push({ text: `Avg Ceiling Height: ${report.totals.averageCeilingHeightFt.toFixed(1)}'`, style: "row" });
-  lines.push({ text: `Total Volume: ${report.totals.totalVolumeFt3.toFixed(0)} ft³`, style: "row" });
-  lines.push({ text: `Front Door Orientation: ${ORIENTATION_LABELS[report.totals.frontDoorOrientation]} (${report.totals.frontDoorOrientation})`, style: "row" });
-  lines.push({ text: `Total Attic ft²: ${report.totals.totalAtticSqFt.toFixed(0)}`, style: "row" });
-  lines.push({ text: `Total Basement ft² (Basement label): ${report.totals.totalBasementSqFt.toFixed(0)}`, style: "row" });
-  lines.push({ text: `Total Crawlspace ft² (Crawlspace label): ${report.totals.totalCrawlspaceSqFt.toFixed(0)}`, style: "row" });
-  lines.push({ text: `Total Slab ft² (Slab label): ${report.totals.totalSlabSqFt.toFixed(0)}`, style: "row" });
-  lines.push({ text: "", style: "spacer" });
-
-  lines.push({ text: "OPENING SUMMARY", style: "section" });
-  lines.push({ text: `Total Windows: ${report.totals.totalWindowCount}`, style: "row" });
-  lines.push({ text: `Total Doors: ${report.totals.totalDoorCount}`, style: "row" });
-  lines.push({ text: `Total Window Area: ${report.totals.totalWindowAreaFt2.toFixed(0)} ft²`, style: "row" });
-  lines.push({ text: `Total Door Area: ${report.totals.totalDoorAreaFt2.toFixed(0)} ft²`, style: "row" });
-  lines.push({ text: "", style: "spacer" });
-
-  lines.push({ text: "FLOOR BREAKDOWN", style: "section" });
-  for (const floor of report.floorBreakdown) {
-    lines.push({ text: floor.floorName, style: "subsection" });
-    lines.push({ text: `Floor Total ft²: ${floor.totalAreaFt2.toFixed(0)}`, style: "row" });
-    lines.push({ text: `Conditioned ft²: ${floor.conditionedAreaFt2.toFixed(0)}`, style: "row" });
-    for (const rectangle of floor.rectangles) {
-      lines.push({
-        text: `• ${rectangle.conditioned ? rectangle.name : `${rectangle.name} (unconditioned)`}: ${rectangle.areaFt2.toFixed(0)} ft²`,
-        style: "row",
-      });
-    }
-  }
-  lines.push({ text: "", style: "spacer" });
-
-  lines.push({ text: "OVERHANGS", style: "section" });
-  lines.push({ text: `Total Overhang Areas: ${report.overhangs.totalAreaCount}`, style: "row" });
-  lines.push({ text: `Total Overhang ft²: ${report.overhangs.totalAreaFt2.toFixed(0)} ft²`, style: "row" });
-  for (const side of report.overhangs.bySide) {
-    lines.push({
-      text: `${ORIENTATION_LABELS[side.side]} (${side.side}): ${side.areaCount} (${side.totalAreaFt2.toFixed(0)} ft²)`,
-      style: "row",
-    });
-  }
-  for (const area of report.overhangs.areas) {
-    lines.push({
-      text: `• ${area.floorName} - ${ORIENTATION_LABELS[area.side]} (${area.side}): ${area.areaFt2.toFixed(0)} ft²`,
-      style: "row",
-    });
-  }
-  lines.push({ text: "", style: "spacer" });
-
-  lines.push({ text: "AREAS OVER UNCONDITIONED SPACE", style: "section" });
-  lines.push({ text: `Total Areas: ${report.overUnconditionedAreas.totalAreaCount}`, style: "row" });
-  lines.push({ text: `Total ft²: ${report.overUnconditionedAreas.totalAreaFt2.toFixed(0)} ft²`, style: "row" });
-  for (const area of report.overUnconditionedAreas.areas) {
-    lines.push({ text: `• ${area.floorName}: ${area.areaFt2.toFixed(0)} ft²`, style: "row" });
-  }
-  lines.push({ text: "", style: "spacer" });
-
-  lines.push({ text: "WINDOW + DOOR BY ORIENTATION SIDE", style: "section" });
-  for (const sideSummary of report.openingsBySide) {
-    lines.push({ text: `${ORIENTATION_LABELS[sideSummary.side]} (${sideSummary.side}) Side`, style: "subsection" });
-    lines.push({ text: `Total Openings: ${sideSummary.totalCount}`, style: "row" });
-    lines.push({ text: `Windows / Doors: ${sideSummary.windowCount} / ${sideSummary.doorCount}`, style: "row" });
-    lines.push({ text: `Total Window Area: ${sideSummary.totalWindowAreaFt2.toFixed(0)} ft²`, style: "row" });
-    lines.push({ text: `Total Door Area: ${sideSummary.totalDoorAreaFt2.toFixed(0)} ft²`, style: "row" });
-    lines.push({ text: `Total Opening Area: ${sideSummary.totalAreaFt2.toFixed(0)} ft²`, style: "row" });
-
-    const sizeBuckets = new Map<string, { count: number; totalAreaFt2: number }>();
-    for (const opening of sideSummary.openings) {
-      const key = `${opening.kind === "window" ? "Window" : "Door"} ${opening.sizeLabel}`;
-      const current = sizeBuckets.get(key) ?? { count: 0, totalAreaFt2: 0 };
-      sizeBuckets.set(key, {
-        count: current.count + 1,
-        totalAreaFt2: current.totalAreaFt2 + opening.areaFt2,
-      });
-    }
-
-    for (const [sizeKey, data] of sizeBuckets.entries()) {
-      lines.push({ text: `• ${sizeKey}: ${data.count} (${data.totalAreaFt2.toFixed(0)} ft²)`, style: "row" });
-    }
-
-  }
-
-  return lines;
-}
-
-function appendDetailsPages(
-  pdfDoc: PDFDocument,
-  details: ReturnType<typeof calculateProjectDetailsReport>,
-  projectName: string,
-  headerFont: PDFFont,
-  textFont: PDFFont,
-  pageWidth: number,
-  pageHeight: number,
-  color: ReturnType<typeof rgb>,
-): void {
-  const marginX = 34;
-  const topMargin = 74;
-  const bottomMargin = 36;
-  const gutter = 20;
-  const columnWidth = (pageWidth - marginX * 2 - gutter) / 2;
-  const title = `${(projectName || "NEW ASSESSMENT").toUpperCase()} - DETAILED REPORT`;
-  const lines = buildPdfDetailsLines(details);
-
-  let page = pdfDoc.addPage([pageWidth, pageHeight]);
-  let column = 0;
-  let cursorY = pageHeight - topMargin;
-
-  const resetForNewPage = (continued: boolean) => {
-    page = pdfDoc.addPage([pageWidth, pageHeight]);
-    column = 0;
-    cursorY = pageHeight - topMargin;
-    page.drawText(continued ? `${title} (CONT.)` : title, {
-      x: marginX,
-      y: pageHeight - 46,
-      size: 15,
-      font: headerFont,
-      color,
-    });
-  };
-
-  page.drawText(title, {
-    x: marginX,
-    y: pageHeight - 46,
-    size: 15,
-    font: headerFont,
-    color,
-  });
-
-  for (const line of lines) {
-    const isSection = line.style === "section";
-    const isSubsection = line.style === "subsection";
-    const isSpacer = line.style === "spacer";
-    const font = isSection || isSubsection ? headerFont : textFont;
-    const size = isSection ? 10 : isSubsection ? 9 : 8;
-    const lineHeight = isSpacer ? 6 : size + (isSection ? 4 : 2);
-    const wrapped = isSpacer ? [""] : wrapPdfText(line.text, font, size, columnWidth);
-    const neededHeight = wrapped.length * lineHeight;
-
-    if (cursorY - neededHeight < bottomMargin) {
-      if (column === 0) {
-        column = 1;
-        cursorY = pageHeight - topMargin;
-      } else {
-        resetForNewPage(true);
-      }
-    }
-
-    const x = marginX + (column === 1 ? columnWidth + gutter : 0);
-    for (const wrappedLine of wrapped) {
-      if (wrappedLine) {
-        page.drawText(wrappedLine, {
-          x,
-          y: cursorY,
-          size,
-          font,
-          color,
-        });
-      }
-      cursorY -= lineHeight;
-    }
-  }
-}
-
-async function downloadLevelsPdf(
-  levels: LevelRender[],
-  details: ReturnType<typeof calculateProjectDetailsReport>,
-  projectName: string,
-): Promise<void> {
-  const pdfDoc = await PDFDocument.create();
-  const headerFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-  const textFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  const pageWidth = 612;
-  const pageHeight = 792;
-  const pine = rgb(0.09, 0.345, 0.286);
-  const compassPngDataUrl = await createCompassIconPngDataUrl(120);
-  const compassIconImage = await pdfDoc.embedPng(compassPngDataUrl);
-
-  for (const level of levels) {
-    const page = pdfDoc.addPage([pageWidth, pageHeight]);
-
-    page.drawText("HOME LAYOUT", {
-      x: 48,
-      y: pageHeight - 62,
-      size: 40,
-      font: headerFont,
-      color: pine,
-    });
-
-    const titleRight = (projectName || "NEW ASSESSMENT").toUpperCase();
-    const titleRightSize = 13;
-    const titleRightWidth = textFont.widthOfTextAtSize(titleRight, titleRightSize);
-    page.drawText(titleRight, {
-      x: Math.max(250, pageWidth - 30 - titleRightWidth),
-      y: pageHeight - 52,
-      size: titleRightSize,
-      font: textFont,
-      color: pine,
-    });
-
-    const x = 44;
-    const width = pageWidth - x - 14;
-    const height = width * floorViewport.height / floorViewport.width;
-    const y = (pageHeight - 130 - height) / 2;
-    const label = level.name.toUpperCase();
-    const labelSize = Math.min(22, (pageHeight - 154) / Math.max(1, textFont.widthOfTextAtSize(label, 1)));
-    page.drawText(label, {
-      x: 30,
-      y: y + (height - textFont.widthOfTextAtSize(label, labelSize)) / 2,
-      size: labelSize,
-      rotate: degrees(90),
-      font: textFont,
-      color: pine,
-    });
-    page.drawImage(await pdfDoc.embedPng(level.pngDataUrl), { x, y, width, height });
-    drawPdfCompass(page, {
-      x: pageWidth - 78,
-      y: y + height + 12,
-      size: 64,
-      orientation: details.totals.frontDoorOrientation,
-      font: textFont,
-      icon: compassIconImage,
-      color: pine,
-    });
-  }
-
-  appendDetailsPages(pdfDoc, details, projectName, headerFont, textFont, pageWidth, pageHeight, pine);
-
-  const bytes = await pdfDoc.save();
+function downloadPdf(bytes: Uint8Array, projectName: string, printAll: boolean) {
   const pdfBytes = new Uint8Array(bytes);
   const blob = new Blob([pdfBytes], { type: "application/pdf" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = `${toSafeFileBaseName(projectName)}.pdf`;
+  link.download = `${toSafeFileBaseName(projectName)}${printAll ? "-all-floors" : ""}.pdf`;
   link.click();
   URL.revokeObjectURL(link.href);
 }
@@ -952,7 +621,7 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
     </div>
   );
 
-  const exportPdf = async (options: ExportPdfStyleOptions) => {
+  const exportPdf = async (options: ExportPdfStyleOptions, initialFloorId: string, printAll: boolean) => {
     if (isExportingPdf || state.project.floors.length === 0) {
       return;
     }
@@ -971,7 +640,21 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
         levelRenders.push({ name: floor.name, pngDataUrl });
       }
 
-      await downloadLevelsPdf(levelRenders, detailsReport, project.projectName || "NEW ASSESSMENT");
+      const [{ createLayoutPdf }, { loadReportFonts }] = await Promise.all([
+        import("../layout-export/layoutPdf"),
+        import("../audit-shell/review/reportFonts"),
+      ]);
+      const projectName = project.projectName || "NEW ASSESSMENT";
+      const bytes = await createLayoutPdf({
+        levels: levelRenders,
+        initial: project.floors.findIndex((floor) => floor.id === initialFloorId),
+        printAll,
+        details: detailsReport,
+        projectName,
+        compass: await createCompassIconPngDataUrl(180),
+        fonts: await loadReportFonts(),
+      });
+      downloadPdf(bytes, projectName, printAll);
     } catch (error) {
       console.error(error);
       window.alert("PDF export failed. Please try again.");
@@ -981,14 +664,9 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
     }
   };
 
-  const handleExportPdfRequest = (options: ExportPdfStyleOptions) => {
-    void exportPdf(options);
-  };
-
-  const refreshExportPreview = useCallback((options: ExportPdfStyleOptions) => {
+  const refreshExportPreview = useCallback((options: ExportPdfStyleOptions, floorId: string) => {
     if (!isExportPdfModalOpen) return;
     const project = state.project;
-    const floorId = project.activeFloorId;
 
     if (exportPreviewDebounceRef.current) {
       clearTimeout(exportPreviewDebounceRef.current);
@@ -1355,8 +1033,11 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
           previewLoading={exportPreviewLoading}
           onCancel={() => setIsExportPdfModalOpen(false)}
           onOptionsChange={refreshExportPreview}
-          onExport={(options) => {
-            void handleExportPdfRequest(options);
+          zonesAvailable={Boolean(integration || state.project.metadata.standaloneZones)}
+          floors={state.project.floors}
+          activeFloorId={state.project.activeFloorId}
+          onExport={(options, floorId, printAll) => {
+            void exportPdf(options, floorId, printAll);
             setIsExportPdfModalOpen(false);
           }}
         />,

@@ -264,3 +264,14 @@ html .modal-panel-docked .delete-object {
 }
 html .modal-panel-docked .delete-object:hover { background:#ffe2da }
 html .modal-panel-docked .delete-object + h2 {padding-right:50px;min-height:40px}
+
+.pdf-choices { display: flex; flex-wrap: wrap; gap: 5px; }
+.pdf-choices button {
+  flex: 1 1 auto; padding: 9px 12px; border-radius: 7px; cursor: pointer;
+  color: var(--ui-pine); background: var(--ui-paper); border: 1px solid var(--ui-border);
+  font: inherit; font-size: 14px; font-weight: 700; overflow-wrap: anywhere;
+}
+.pdf-choices button:hover { border-color: var(--ui-pine); }
+.pdf-choices button[aria-pressed=true] { background: var(--ui-pine); border-color: var(--ui-pine); color: white; }
+.pdf-floors button { font-size: 12px; padding: 7px; }
+.pdf-hint { margin: 0 0 4px; font-size: 13px; line-height: 1.4; color: var(--ui-text); }

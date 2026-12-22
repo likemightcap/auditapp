@@ -1,3 +1,4 @@
+import { ZoneMarker } from '../hvac-zones/ZoneMarker'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { Workspace } from '../components/Workspace'
@@ -48,7 +49,7 @@ export function startPreviewFrame(host: HTMLElement) {
   host.style.cssText = `display:flex;width:${width}px;height:${height}px;overflow:hidden`
   window.addEventListener('message', async (event: MessageEvent) => {
     if (event.source !== window.parent || event.origin !== origin || event.data?.type !== 'layout-preview-render') return
-    const { id, project: input, floorId, options, frame: inputFrame, zones } = event.data as FloorRenderRequest
+    const { id, project: input, floorId, options, frame: inputFrame, zones, zoneIds } = event.data as FloorRenderRequest
     if (typeof id !== 'string' || typeof floorId !== 'string') return
     const react = createRoot(host)
     let clone: SVGSVGElement | null = null
@@ -109,6 +110,18 @@ export function startPreviewFrame(host: HTMLElement) {
           scene.insertBefore(lines, firstOpening ?? labels ?? null)
         }
         if (scene && badges) scene.append(badges)
+      }
+      if (zoneIds?.length && !options.hideZones && !options.hideUtilities) {
+        const zoom = frame.zoom
+        const markers = project.floors.find(floor => floor.id === floorId)?.entities.map(marker => {
+          if (marker.type !== 'heater' && marker.type !== 'condenser') return null
+          const number = zoneIds.findIndex(id => id === marker.metadata.hvacZoneId) + 1
+          return number ? <ZoneMarker key={marker.id} marker={marker} number={number} zoom={zoom} /> : null
+        })
+        // The scene is already cloned. Reuse its offscreen root for the same SVG markers as the editor.
+        flushSync(() => react.render(<svg><g>{markers}</g></svg>))
+        const badges = host.querySelector('svg > g')
+        if (badges) clone.querySelector(':scope > g')?.append(badges.cloneNode(true))
       }
       await inlineImages(clone)
       const style = document.createElementNS('http://www.w3.org/2000/svg', 'style')

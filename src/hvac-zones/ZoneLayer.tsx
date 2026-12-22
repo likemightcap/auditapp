@@ -1,3 +1,4 @@
+import { ZoneMarker } from './ZoneMarker'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { valueOf } from '../domain/audit/fields'
@@ -256,20 +257,7 @@ export function HvacZoneLayer() {
     const number = editing && previewZone !== null ? previewZone : zones.findIndex(zone => zone.id === id) + 1
     if (!number) return null
     const marker = state.previewEntity?.id === entity.id ? state.previewEntity : entity
-    const {color, dashed} = zoneStyle(number)
-    const halfW = marker.width * camera.zoom / 2 + 2
-    const halfH = marker.height * camera.zoom / 2 + 2
-    return <g key={entity.id} className="hz-marker" data-zone={number} pointerEvents="none"
-      transform={`translate(${marker.x} ${marker.y}) scale(${1 / camera.zoom})`}>
-      <rect x={-halfW} y={-halfH} width={2*halfW} height={2*halfH} rx={5} fill="none"
-        stroke="#fff" strokeWidth={4} />
-      <rect x={-halfW} y={-halfH} width={2*halfW} height={2*halfH} rx={5} fill="none"
-        stroke={color} strokeWidth={2.5} strokeDasharray={dashed ? '5 3' : undefined} />
-      <g transform={`translate(${halfW} ${-halfH})`}>
-        <circle r={number > 9 ? 10 : 8} fill={color} stroke="#fff" strokeWidth={1.5} />
-        <text textAnchor="middle" dominantBaseline="central" className="hz-badge-text">{number}</text>
-      </g>
-    </g>
+    return <ZoneMarker key={entity.id} marker={marker} number={number} zoom={camera.zoom} />
   })
 
   if (!draft) {

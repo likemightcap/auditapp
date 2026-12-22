@@ -1,20 +1,9 @@
 import { createContext, useContext, useMemo, useState } from 'react'
-import { createAuditJob, hvacZoneSchema, type AuditJob } from '../domain/audit/model'
+import { standaloneJob } from './overlay'
+import { hvacZoneSchema, type AuditJob } from '../domain/audit/model'
 import { IndexedDbAuditRepository } from '../repositories/IndexedDbAuditRepository'
 import { useEditor } from '../state/EditorContext'
 
-// A standalone map owns its zones. In a linked layout the audit is the authority.
-function standaloneJob(raw: unknown) {
-  const job = createAuditJob()
-  if (typeof raw === 'string') {
-    try {
-      job.hvacZones = JSON.parse(raw).map((z: unknown) => hvacZoneSchema.parse(z))
-    } catch {
-      return null
-    }
-  }
-  return job
-}
 export function useZoneSource() {
   const { state, dispatch, integration } = useEditor()
   const [audit, setJob] = useState<AuditJob | null>(null)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { PDFArray, PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib'
 import { connectDesignBrowser, delay } from './helpers/designBrowser.mjs'
 
 const { send, evaluate, wait, click, viewport, screenshot, close, failures } = await connectDesignBrowser()
@@ -217,20 +217,33 @@ try {
   await wait(`Boolean(window.exportedPdf)`)
   const pdfUri = await evaluate(`window.exportedPdf`)
   const pdf = await PDFDocument.load(Buffer.from(pdfUri.split(',')[1], 'base64'))
-  assert.ok(pdf.getPageCount() > 6, 'One drawing per page plus the existing details report')
-  let placement
-  for (const page of pdf.getPages().slice(0, 6)) {
-    assert.deepEqual(page.getSize(), { width: 612, height: 792 })
-    const contents = page.node.Contents()
-    assert.ok(contents instanceof PDFArray)
-    const stream = pdf.context.lookup(contents.get(0), PDFRawStream)
-    const instructions = Buffer.from(decodePDFRawStream(stream).decode()).toString()
-    const matrices = [...instructions.matchAll(/^([.\d -]+) cm$/gm)].map(match => match[1])
-    const floorMatrix = matrices.find(matrix => matrix.startsWith('554 0 0 415.5 '))
-    assert.ok(floorMatrix, 'Floor image has a fixed 4:3 draw box')
-    placement ??= floorMatrix
-    assert.equal(floorMatrix, placement, 'Floor draw placement must be identical on all PDF pages')
-  }
+  assert.ok(pdf.getPageCount() <= 2, 'All floors share one page, with at most a details sheet for this layout')
+  const [page] = pdf.getPages()
+  assert.deepEqual(page.getSize(), { width: 612, height: 792 })
+  const layers = pdf.catalog.lookup(PDFName.of('OCProperties'), PDFDict)
+  const refs = layers.lookup(PDFName.of('OCGs'), PDFArray).asArray()
+  const config = layers.lookup(PDFName.of('D'), PDFDict)
+  assert.equal(refs.length, 6)
+  assert.deepEqual(config.lookup(PDFName.of('RBGroups'), PDFArray).lookup(0, PDFArray).asArray(), refs)
+  assert.equal(config.lookup(PDFName.of('ON'), PDFArray).size(), 1)
+  assert.equal(config.lookup(PDFName.of('OFF'), PDFArray).size(), 5)
+  const tabs = page.node.Annots()
+  assert.equal(tabs.size(), 6)
+  refs.forEach((ref, i) => {
+    const action = tabs.lookup(i, PDFDict).lookup(PDFName.of('A'), PDFDict)
+    assert.equal(action.get(PDFName.of('S')).toString(), '/SetOCGState')
+    assert.deepEqual(action.lookup(PDFName.of('State'), PDFArray).asArray(),
+      [PDFName.of('OFF'), ...refs.filter(other => other !== ref), PDFName.of('ON'), ref])
+  })
+  const contents = page.node.Contents()
+  assert.ok(contents instanceof PDFArray)
+  const stream = pdf.context.lookup(contents.get(0), PDFRawStream)
+  const instructions = Buffer.from(decodePDFRawStream(stream).decode()).toString()
+  const groups = [...instructions.matchAll(/\/OC \/Floor(\d+) BDC([\s\S]*?)EMC/g)]
+  assert.deepEqual(groups.map(g => g[1]).sort(), ['0', '1', '2', '3', '4', '5'])
+  const placements = groups.map(group => group[2].match(/^564 0 0 423 [\d. -]+ cm$/m)?.[0])
+  assert.ok(placements[0], 'Floor image has a fixed 4:3 draw box')
+  assert.equal(new Set(placements).size, 1, 'Floor draw placement must be identical on all layers')
   const exportFrames = await evaluate(`window.floorExportRenders.map(render=>render.frame)`)
   assert.equal(exportFrames.length, 8)
   assert.equal(new Set(exportFrames.map(({ x, y, zoom }) => `translate(${x},${y}) scale(${zoom})`)).size, 1)

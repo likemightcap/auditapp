@@ -11,6 +11,7 @@ export type FloorRenderRequest = {
   options: ExportPdfStyleOptions
   frame?: ProjectFrame
   zones?: ZoneOverlay[]
+  zoneIds?: string[]
 }
 
 export class FloorSceneClient {
@@ -22,14 +23,14 @@ export class FloorSceneClient {
     this.documentUrl = documentUrl
   }
 
-  // Zones come from the saved audit; the map document resolves them itself, audit previews pass them in.
+  // Audit previews supply their own zones. Map exports resolve the saved linked or standalone zones.
   async render(project: Project, floorId: string, options: ExportPdfStyleOptions, frame?: ProjectFrame, zones?: ZoneOverlay[]) {
-    const overlays = zones ?? (this.documentUrl === './index.html' && !options.hideZones
-      ? await loadMapZoneOverlays(project, floorId) : undefined)
-    return this.renderScene(project, floorId, options, frame, overlays)
+    const overlays = !zones && this.documentUrl === './index.html' && !options.hideZones
+      ? await loadMapZoneOverlays(project, floorId) : undefined
+    return this.renderScene(project, floorId, options, frame, zones ?? overlays?.zones, overlays?.zoneIds)
   }
 
-  private renderScene(project: Project, floorId: string, options: ExportPdfStyleOptions, frame?: ProjectFrame, zones?: ZoneOverlay[]) {
+  private renderScene(project: Project, floorId: string, options: ExportPdfStyleOptions, frame?: ProjectFrame, zones?: ZoneOverlay[], zoneIds?: string[]) {
     if (this.cancel) return Promise.reject(new Error('Wait for the current floor render to finish.'))
     const iframe = this.iframe ?? document.createElement('iframe')
     const initial = !this.iframe
@@ -43,7 +44,7 @@ export class FloorSceneClient {
         if (result instanceof Error) reject(result)
         else resolve(result)
       }
-      const request: FloorRenderRequest = { id, project, floorId, options, frame, zones }
+      const request: FloorRenderRequest = { id, project, floorId, options, frame, zones, zoneIds }
       const send = () => iframe.contentWindow?.postMessage({ type: 'layout-preview-render', ...request }, origin)
       const receive = (event: MessageEvent) => {
         if (event.source !== iframe.contentWindow || event.origin !== origin) return
