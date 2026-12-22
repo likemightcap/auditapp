@@ -2,9 +2,9 @@
    so standalone Plans, the PDF rasterizer and the editor agree. */
 svg.workspace {
   --plan-paper: #8cb7f1;
-  --plan-grid: #a6cabe;
+  --plan-grid: #a8c8ee;
   --plan-ink: #fffefa;
-  --plan-badge: #174d41;
+  --plan-badge: #435875;
   --plan-opacity: .78;
   --plan-blue: #386e91;
   --plan-green: #288667;
