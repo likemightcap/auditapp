@@ -1,4 +1,3 @@
-import {PathControls} from '../tools/PathControls'
 import type {MapEntity} from '../types'
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CeilingType, FloorPreset } from "../types";
@@ -37,6 +36,7 @@ const COLORS = ["BLUE", "GREEN", "RED", "YELLOW"] as const;
 const STANDARD_LABEL_OPTIONS = [
   "",
   "Garage",
+  "Shed",
   "Kneewall",
   "Sunroom",
   "Porch/Patio",
@@ -436,6 +436,7 @@ export function RectangleModal({
               }
               if (
                 nextOption === "Garage" ||
+                nextOption === "Shed" ||
                 nextOption === "Sunroom" ||
                 nextOption === "Kneewall" ||
                 nextOption === "Car Port" ||
@@ -517,7 +518,7 @@ export function RectangleModal({
           </div>
         </div>
 
-        {!placement && (shape?<PathControls key={shape.id} e={shape}/>:<>
+        {!placement && !shape && (<>
         <div className="modal-row">
           <label>{widthLabel}</label>
           <StepperField value={widthFt} onChange={setWidthFt} />

@@ -90,7 +90,15 @@ function extend(shape: Shape, limit: Shape, amount: number) {
   return merge(shape, minus(merge(...margins), limit))
 }
 
-export function roof(state: BuildState, c: Cell, shape: Shape, limit: Shape, skin: Shape, underside?: Plane) {
+export function roof(
+  state: BuildState,
+  c: Cell,
+  shape: Shape,
+  limit: Shape,
+  skin: Shape,
+  underside?: Plane,
+  deck: Shape = shape,
+) {
   const { house, shell, used, pins, warnings } = state
   const { role } = c
   const target = c.room ?? c
@@ -140,7 +148,7 @@ export function roof(state: BuildState, c: Cell, shape: Shape, limit: Shape, ski
   if (c.seat) {
     house
       .group(c.layer, 'Ceiling-following attic')
-      .plate('Ash', minus(shape, ...holes), (x, y) => [x, y, ceiling(x, y)], z(0.24), 'Fascia', 'Limewash')
+      .plate('Ash', minus(deck, ...holes), (x, y) => [x, y, ceiling(x, y)], z(0.24), 'Fascia', 'Limewash')
   }
   const exposed = minus(extend(shape, limit, garage ? 0.53 : attic ? 0.78 : sloping ? 0.7 : 0.32), ...holes)
   house.group(layer, garage ? 'Garage roof' : attic ? 'Main roof' : sloping ? 'Sloped roof' : 'Roof cap')

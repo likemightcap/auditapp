@@ -51,7 +51,8 @@ export function DoorModal({
 }: DoorModalProps) {
   const showProperties = initialDoorType !== undefined && initialGlassCoverage !== undefined;
   const [doorType, setDoorType] = useState(initialDoorType ?? "");
-  const [glassCoverage, setGlassCoverage] = useState(initialGlassCoverage ?? "");
+  const [coverageChoice, setGlassCoverage] = useState(initialGlassCoverage ?? "");
+  const glassCoverage = doorType === "glass" ? "mostly_glass" : coverageChoice;
   const [widthFt, setWidthFt] = useState(3);
   const [heightFt, setHeightFt] = useState(7);
   const [widthDraft, setWidthDraft] = useState("3");
@@ -295,7 +296,7 @@ export function DoorModal({
             </div>
             <div className="modal-row">
               <label>GLASS:</label>
-              <select value={glassCoverage} onChange={(event) => setGlassCoverage(event.target.value)}>
+              <select disabled={doorType==="glass"} value={glassCoverage} onChange={(event) => setGlassCoverage(event.target.value)}>
                 <option value="">Not set</option>
                 {glassCoverageChoices.map((choice) => (
                   <option key={choice.code} value={choice.code}>

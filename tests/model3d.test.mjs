@@ -362,3 +362,65 @@ test('a garage ceiling below the neighboring room still meets the insulated uppe
   assert.equal(data.overGarage, '132 ft²')
   assert.equal(data.exposed, '0 ft²')
 })
+
+test('matching attic access on either or both levels produces one thermal patch and one assembly', () => {
+  for (const type of ['atticStairs', 'atticHatch']) {
+    const marker = { ...rect('opening', 10, 8, 2, 5), type }
+    const create = (below, above, attic = true) =>
+      buildModel(
+        project(
+          floor('1st floor', [rect('room', 0, 0, 20, 16), ...(below ? [marker] : [])]),
+          floor(
+            attic ? 'Attic' : '2nd floor',
+            [
+              rect('upper', 0, 0, 20, 16, attic ? 'Flat' : ''),
+              ...(above ? [{ ...marker, id: 'second' }] : []),
+            ],
+            attic,
+          ),
+        ),
+      )
+    const model = create(true, false)
+    const { surfaces, volume } = inspect(model.thermal)
+    close(surfaces.Access, 10)
+    close(surfaces.ToAttic, 310)
+    close(volume, 2560)
+    for (const other of [create(false, true), create(true, true)]) {
+      assert.deepEqual(other.house, model.house)
+      assert.deepEqual(other.thermal, model.thermal)
+    }
+    const inside = inspect(create(true, false, false).thermal)
+    assert.equal(inside.surfaces.Access, undefined)
+    close(inside.volume, 320 * (8 + 1 + 8))
+  }
+})
+
+test('paired doors reflect material and glazing, knee access replaces wall area', () => {
+  const entry = (doorKind, doorType, doorGlassCoverage) => {
+    const door = { ...rect('d', 10, 16, 6, 7, '', { doorKind, doorType, doorGlassCoverage }), type: 'door' }
+    const model = buildModel(project(floor('1st floor', [rect('r', 0, 0, 20, 16), door])))
+    return { materials: inspect(model.house).surfaces, boundary: inspect(model.thermal).surfaces }
+  }
+  const pair = entry('double', 'wood', 'none')
+  close(pair.boundary.BoundaryDoor, 42)
+  close(pair.materials.Brass, 2 * entry('single', 'wood', 'none').materials.Brass)
+  assert.equal(pair.materials.Glass, undefined)
+  const partial = entry('double', 'fiberglass', 'partial').materials
+  assert.ok(partial.Fiberglass > 0 && partial.Glass > 0)
+  assert.ok(entry('double', 'glass', 'none').materials.Glass > partial.Glass)
+  assert.ok(entry('double', 'insulated_steel', 'none').materials.Steel > 0)
+  const shared = (knee) => {
+    const hatch = { ...rect('hatch', 14, 6, 2, 3, '', { doorKind: 'knee' }), type: 'door', rotation: 90 }
+    const floorPlan = floor('1st floor', [
+      rect('main', 0, 0, 14, 12),
+      rect('side', 14, 0, 6, 12, knee ? 'Knee Wall' : '', { unconditioned: knee }),
+      hatch,
+    ])
+    return inspect(buildModel(project(floorPlan)).thermal)
+  }
+  const access = shared(true)
+  close(access.surfaces.Access, 6)
+  close(access.surfaces.ToAtticWall, 4 * 12 - 6)
+  close(access.volume, 14 * 12 * 8)
+  assert.equal(shared(false).surfaces.Access, undefined)
+})

@@ -6,10 +6,13 @@ import type { EditorAction, EditorState, Project } from '../types'
 import type { LayoutSession } from '../layout/LayoutSession'
 import { createInitialEditorState, editorReducer } from './editorReducer'
 
-type Chain = { id?: string; start: Point } | null
+type Chain = Point[]
 interface EditorContextValue {
   toolSettings: MapEntity
   configureTool: (e: MapEntity) => void
+  locked: boolean
+  setLocked: (v: boolean) => void
+  completePlacement: () => void
   chain: Chain
   setChain: (c: Chain) => void
   showDetails: boolean
@@ -39,7 +42,8 @@ export function EditorProvider({
     integration?.observe(state.project)
   }, [integration, state])
   const [settings, setSettings] = useState<Settings>({})
-  const [chain, setChain] = useState<Chain>(null)
+  const [chain, setChain] = useState<Chain>([])
+  const [locked, setLocked] = useState(false)
   const [showDetails, setShowDetails] = useState(false)
   const key = JSON.stringify([state.project.projectId, state.project.activeFloorId, state.activeTool])
   const toolSettings = useMemo(
@@ -52,12 +56,20 @@ export function EditorProvider({
       ),
     [key, settings, state.activeTool, state.project],
   )
-  useEffect(() => setChain(null), [key])
+  useEffect(() => {
+    setChain([])
+    setLocked(false)
+  }, [key])
   const value = {
     state,
     dispatch,
     integration,
     toolSettings,
+    locked,
+    setLocked,
+    completePlacement: () => {
+      if (!locked) dispatch({ type: 'SET_TOOL', tool: 'select' })
+    },
     chain,
     setChain,
     showDetails,

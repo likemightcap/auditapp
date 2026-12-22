@@ -1,5 +1,5 @@
 import {DoorPicker,ExtraEdit} from '../tools/Panels'
-import {Drawing,Mark} from '../tools/Drawing'
+import {Drawing,Mark,VertexHandles} from '../tools/Drawing'
 import {bilcoFits,isStair,vertices,worldVertices} from '../utils/paths'
 import {configure} from '../tools/settings'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -69,7 +69,6 @@ interface InteractionState {
     | "drag-entity"
     | "drag-wall-point"
     | "draw-rect"
-    | "draw-line"
     | "resize-rect"
     | "drag-cape-cod-divider"
     | "resize-window"
@@ -2910,6 +2909,33 @@ function expandBounds(bounds: WorldBounds | null, candidate: WorldBounds): World
   };
 }
 
+const toWorldPoint = (entity: MapEntity, localX: number, localY: number): Point => {
+  const rotationRad = (entity.rotation * Math.PI) / 180;
+  const cos = Math.cos(rotationRad);
+  const sin = Math.sin(rotationRad);
+  return {
+    x: entity.x + localX * cos - localY * sin,
+    y: entity.y + localX * sin + localY * cos,
+  };
+};
+
+const orientedRectPoints = (
+  entity: MapEntity,
+  centerX: number,
+  centerY: number,
+  width: number,
+  height: number,
+): Point[] => {
+  const halfW = width / 2;
+  const halfH = height / 2;
+  return [
+    toWorldPoint(entity, centerX - halfW, centerY - halfH),
+    toWorldPoint(entity, centerX + halfW, centerY - halfH),
+    toWorldPoint(entity, centerX + halfW, centerY + halfH),
+    toWorldPoint(entity, centerX - halfW, centerY + halfH),
+  ];
+};
+
 function getEntityWorldBounds(entity: MapEntity): WorldBounds | null {
   if (entity.type === "rectangle") {
     const rect = rectBoundsFromEntity(entity);
@@ -2930,6 +2956,10 @@ function getEntityWorldBounds(entity: MapEntity): WorldBounds | null {
     };
   }
 
+  if(entity.type==='door'&&entity.metadata.doorKind==='bilco'){
+    const pts=orientedRectPoints(entity,0,-2,entity.width,4)
+    return {minX:Math.min(...pts.map(p=>p.x)),maxX:Math.max(...pts.map(p=>p.x)),minY:Math.min(...pts.map(p=>p.y)),maxY:Math.max(...pts.map(p=>p.y))}
+  }
   if (entity.type === "window" || entity.type === "door") {
     const half = Math.max(0.5, Math.abs(entity.width) / 2);
     return {
@@ -2940,7 +2970,7 @@ function getEntityWorldBounds(entity: MapEntity): WorldBounds | null {
     };
   }
 
-  if (entity.type === "skylight" || isUtilityEntityType(entity.type)) {
+  if (entity.type === "skylight" || isStair(entity.type) || isUtilityEntityType(entity.type)) {
     const halfWidth = Math.max(0.5, Math.abs(entity.width) / 2);
     const halfHeight = Math.max(0.5, Math.abs(entity.height) / 2);
     return {
@@ -4010,7 +4040,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       const nextIndex = currentIndex >= 0 ? (currentIndex + 1) % ORIENTATION_ORDER.length : 0;
       dispatch({ type: "SET_ORIENTATION", orientation: ORIENTATION_ORDER[nextIndex] });
     };
-  const { state, dispatch, integration,toolSettings:d } = useEditor();
+  const { state, dispatch, integration,toolSettings:d,completePlacement } = useEditor();
   const floor = getFloor(state);
   const activeFloorPreset = floor.floorPreset ?? inferFloorPresetFromName(floor.name);
   const isActiveFloorAttic = isAtticPreset(activeFloorPreset);
@@ -4023,16 +4053,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         ? 6
         : 3;
   const defaultBumpOutLongEdgeFt = Math.max(3, Math.round(Number(state.project.metadata.bumpOutLongEdgeFt ?? 10)));
-
-  const maybeAutoReturnToSelect = (toolId: ToolId) => {
-    if (["rectangle","bumpout","door","window","skylight","line","text"].includes(toolId)) return;
-    const selectedLockedTool = typeof state.project.metadata.lockedToolId === "string" ? state.project.metadata.lockedToolId : null;
-    const lockIsEnabled = Boolean(state.project.metadata.toolLockEnabled);
-    const keepTool = lockIsEnabled && selectedLockedTool === toolId;
-    if (!keepTool) {
-      dispatch({ type: "SET_TOOL", tool: "select" });
-    }
-  };
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const initializedViewRef = useRef(false);
@@ -4367,7 +4387,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     const candidate = floor.entities.find((entity) => entity.id === selection.id);
     const editable =
       candidate &&
-      (candidate.type === "rectangle" ||
+      (isStair(candidate.type) || candidate.type === "rectangle" ||
         candidate.type === "text" ||
         candidate.type === "window" ||
         candidate.type === "skylight" ||
@@ -4616,6 +4636,11 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
   };
 
   const getTouchScreenPoint = (event: { clientX: number; clientY: number }): Point => {
+    const matrix = svgRef.current?.getScreenCTM();
+    if (matrix) {
+      const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+      return { x, y };
+    }
     const rect = svgRef.current?.getBoundingClientRect();
     return {
       x: event.clientX - (rect?.left ?? 0),
@@ -4789,7 +4814,9 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     });
   };
 
+  const [accessId,setAccessId]=useState<string|null>(null);
   const closeSelectionPanels = () => {
+    setAccessId(null);
     setRectangleModalState((current) => (current?.mode === "edit" ? null : current));
     setTextModalState((current) => (current?.mode === "edit" ? null : current));
     setDoorModalState(null);
@@ -4871,6 +4898,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
 
     closeSelectionPanels();
 
+    if(isStair(entity.type)){setAccessId(entity.id);return;}
     if (entity.type === "rectangle") {
       openEditRectangleModal(entity);
       return;
@@ -4897,6 +4925,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
   };
 
   const activeSelectionPanelEntityId = (() => {
+    if(accessId)return accessId;
     if (rectangleModalState?.mode === "edit" && rectangleModalState.entityId) {
       return rectangleModalState.entityId;
     }
@@ -5354,7 +5383,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       }
       dispatch({ type: "UPSERT_ENTITY", entity: configure(placed,d) });
       dispatch({ type: "SET_SELECTION", selection: { kind: "none" } });
-      maybeAutoReturnToSelect("bumpout");
+      completePlacement();
       return;
     }
 
@@ -5420,7 +5449,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       }
       dispatch({ type: "UPSERT_ENTITY", entity: placed });
       dispatch({ type: "SET_SELECTION", selection: { kind: "none" } });
-      maybeAutoReturnToSelect(tool.entityType);
+      completePlacement();
       return;
     }
 
@@ -5448,20 +5477,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       return;
     }
 
-    if (tool.entityType === "line") {
-      const nextEntity = createEntityFromTool(tool.entityType, world.x, world.y);
-      setDraftEntity(nextEntity);
-      interactionRef.current = {
-        type: "draw-line",
-        pointerId: event.pointerId,
-        pointerType: event.pointerType,
-        startScreen: { x: event.clientX, y: event.clientY },
-        startWorld: world,
-        entitySnapshot: nextEntity,
-      };
-      svgRef.current?.setPointerCapture(event.pointerId);
-      return;
-    }
+    if (tool.entityType === "line") return;
 
     if (isUtilityEntityType(tool.entityType)) {
       return;
@@ -6189,14 +6205,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       return;
     }
 
-    if (interaction.type === "draw-line" && draftEntity) {
-      const start = interaction.startWorld;
-      const end = snapPointToGrid(world);
 
-      const constrained = constrainOrthogonal(start, end);
-      const nextDraft = { ...draftEntity, width: constrained.x - start.x, height: constrained.y - start.y };
-      setDraftEntity(nextDraft);
-    }
   };
 
   const finishInteraction = () => {
@@ -6265,7 +6274,10 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       dispatch({ type: "SET_SELECTION", selection: { kind: "entity", id: interaction.targetId } });
     }
 
-    if (
+    if (event.type === "pointerup" && interaction.type === "drag-entity" && interaction.entitySnapshot?.type === "stairs" && !interaction.dragStarted) {
+      const e=interaction.entitySnapshot;
+      dispatch({type:"UPSERT_ENTITY",entity:{...e,metadata:{...e.metadata,reverse:!e.metadata.reverse}}})
+    } else if (
       interaction.type === "drag-entity" &&
       interaction.tapAction === "flip-door" &&
       interaction.targetId &&
@@ -6417,10 +6429,10 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         dispatch({ type: "UPSERT_ENTITY", entity: snapped });
         dispatch({ type: "SET_SELECTION", selection: { kind: "none" } });
         if (interaction.entitySnapshot.type === "skylight") {
-          maybeAutoReturnToSelect("skylight");
+          completePlacement();
         }
         if (interaction.entitySnapshot.type === "rectangle") {
-          maybeAutoReturnToSelect("rectangle");
+          completePlacement();
         }
         dispatch({ type: "CLEAR_PREVIEW_ENTITY" });
         setDraftEntity(null);
@@ -6435,7 +6447,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
           if (hostRect && isSkylightInsideRectangle(interaction.entitySnapshot, hostRect)) {
             dispatch({ type: "UPSERT_ENTITY", entity: interaction.entitySnapshot });
             dispatch({ type: "SET_SELECTION", selection: { kind: "none" } });
-            maybeAutoReturnToSelect("skylight");
+            completePlacement();
           }
         } else if (interaction.sourceRectangleId) {
           dispatch({ type: "SET_SELECTION", selection: { kind: "entity", id: interaction.sourceRectangleId } });
@@ -6443,22 +6455,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       }
     }
 
-    if (interaction.type === "draw-line" && draftEntity) {
-      const normalized = {
-        ...draftEntity,
-        x: Math.round(draftEntity.x),
-        y: Math.round(draftEntity.y),
-        width: Math.max(1, Math.round(Math.abs(draftEntity.width))),
-        height: Math.max(1, Math.round(Math.abs(draftEntity.height))),
-      };
-      const snapped = {
-        ...normalized,
-      };
-      dispatch({ type: "UPSERT_ENTITY", entity: snapped });
-      dispatch({ type: "SET_SELECTION", selection: { kind: "none" } });
-      setDraftEntity(null);
-      maybeAutoReturnToSelect("line");
-    }
+
 
     if (
       (interaction.type === "resize-rect" ||
@@ -6723,7 +6720,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       );
       dispatch({ type: "UPSERT_ENTITY", entity: configure(placed,d) });
       dispatch({ type: "SET_SELECTION", selection: { kind: "none" } });
-      maybeAutoReturnToSelect("bumpout");
+      completePlacement();
       return;
     }
 
@@ -6836,7 +6833,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       if (entity.type === "door") {
         const isSelected = state.selection.kind === "entity" && state.selection.id === entity.id;
         if (isSelected) {
-          const canFlipWithTap = !isSlidingDoor(entity);
+          const canFlipWithTap = !isSlidingDoor(entity) && entity.metadata.doorKind!=="bilco";
           interactionRef.current = {
             type: "drag-entity",
             pointerId: event.pointerId,
@@ -6862,7 +6859,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       }
       dispatch({ type: "UPSERT_ENTITY", entity: placed });
       dispatch({ type: "SET_SELECTION", selection: { kind: "none" } });
-      maybeAutoReturnToSelect("door");
+      completePlacement();
       return;
     }
 
@@ -6890,7 +6887,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       }
       dispatch({ type: "UPSERT_ENTITY", entity: placed });
       dispatch({ type: "SET_SELECTION", selection: { kind: "none" } });
-      maybeAutoReturnToSelect("window");
+      completePlacement();
       return;
     }
 
@@ -6942,7 +6939,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     if (state.activeTool === "select" && entity.type === "door") {
       const world = getEventWorld(event);
       if (wasSelected) {
-        const canFlipWithTap = !isSlidingDoor(entity);
+        const canFlipWithTap = !isSlidingDoor(entity) && entity.metadata.doorKind!=="bilco";
         interactionRef.current = {
           type: "drag-entity",
           pointerId: event.pointerId,
@@ -7750,6 +7747,9 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     }
 
     if (entity.type === "door") {
+      if (entity.metadata.doorKind === "bilco") {
+        return <rect x={-entity.width / 2 - 0.2} y={-4.2} width={entity.width + 0.4} height={4.4} stroke="#ffdc86" strokeWidth=".16" fill="none" pointerEvents="none" />;
+      }
       const doorVisualWidth = Math.max(1, getDoorVisualWidth(entity));
       const doorKind = getDoorKind(entity);
       if (doorKind === "sliding") {
@@ -7987,33 +7987,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       };
     };
 
-    const toWorldPoint = (entity: MapEntity, localX: number, localY: number): Point => {
-      const rotationRad = (entity.rotation * Math.PI) / 180;
-      const cos = Math.cos(rotationRad);
-      const sin = Math.sin(rotationRad);
-      return {
-        x: entity.x + localX * cos - localY * sin,
-        y: entity.y + localX * sin + localY * cos,
-      };
-    };
-
-    const orientedRectPoints = (
-      entity: MapEntity,
-      centerX: number,
-      centerY: number,
-      width: number,
-      height: number,
-    ): Point[] => {
-      const halfW = width / 2;
-      const halfH = height / 2;
-      return [
-        toWorldPoint(entity, centerX - halfW, centerY - halfH),
-        toWorldPoint(entity, centerX + halfW, centerY - halfH),
-        toWorldPoint(entity, centerX + halfW, centerY + halfH),
-        toWorldPoint(entity, centerX - halfW, centerY + halfH),
-      ];
-    };
-
     const selection = state.selection;
     if (selection.kind === "none") {
       return null;
@@ -8025,7 +7998,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         return null;
       }
       if (selected.type === "rectangle") {
-        if (isBumpOutRectangle(selected)) {
+        if (hasCustomOutline(selected)) {
           const points = getBumpOutWorldPoints(selected);
           return pathFromWorldPoints(points);
         }
@@ -8053,6 +8026,8 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         return pathFromWorldPoints(points);
       }
 
+      if (selected.type === "door" && selected.metadata.doorKind === "bilco")
+        return pathFromWorldPoints(orientedRectPoints(selected,0,-2,selected.width,4));
       if (selected.type === "door") {
         const doorKind = getDoorKind(selected);
         const doorVisualWidth = Math.max(1, getDoorVisualWidth(selected));
@@ -8420,6 +8395,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
 
                 if (entity.type === "door") {
                   const doorKind = getDoorKind(entity);
+
                   const doorVisualWidth = Math.max(1, getDoorVisualWidth(entity));
                   const flipSign = Boolean(entity.metadata.flipped) ? -1 : 1;
                   const mirrorSign = Boolean(entity.metadata.mirrored) ? -1 : 1;
@@ -8663,6 +8639,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                 ) : entity.type === "door" ? (
                   <g>
                     {(() => {
+
                       const doorVisualWidth = Math.max(1, getDoorVisualWidth(entity));
                       const doorKind = getDoorKind(entity);
                       const flipSign = Boolean(entity.metadata.flipped) ? -1 : 1;
@@ -10095,6 +10072,9 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                 }
 
                 if (entity.type === "door") {
+                  if (entity.metadata.doorKind === "bilco") {
+                    return <rect x={-entity.width / 2 - 0.2} y={-4.2} width={entity.width + 0.4} height={4.4} stroke="#ffdc86" strokeWidth=".16" fill="none" pointerEvents="none" />;
+                  }
                   const doorVisualWidth = Math.max(1, getDoorVisualWidth(entity));
                   const doorKind = getDoorKind(entity);
                   if (doorKind === "sliding") {
@@ -10177,6 +10157,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
           </g>
         )}
 
+        {state.activeTool==="select" && selectedEditableEntity?.metadata.shapeType==="polygon" && <VertexHandles key={selectedEditableEntity.id} entity={selectedEditableEntity}/>}
         {(state.activeTool==="line"||state.activeTool==="pencil"||isStair(state.activeTool))&&<Drawing key={floor.id+state.activeTool} world={event=>screenToWorld(getTouchScreenPoint(event), state.camera)}/>}
       </svg>
 
@@ -10389,7 +10370,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         </div>
       )}
 
-      <ExtraEdit/>
+      <ExtraEdit accessId={accessId} onOk={commitSelectionFocusMode} onCancel={cancelSelectionFocusMode} onCollapse={collapseSelectionPanel}/>
       <RectangleModal
         isOpen={
           rectangleModalState !== null &&
@@ -10568,7 +10549,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
 
           dispatch({ type: "UPSERT_ENTITY", entity: rectangle });
           dispatch({ type: "SET_SELECTION", selection: { kind: "none" } });
-          maybeAutoReturnToSelect("rectangle");
+          completePlacement();
           setRectangleModalState(null);
         }}
       />
@@ -10616,7 +10597,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
           }
           setTextModalState(null);
           if (wasCreate) {
-            maybeAutoReturnToSelect("text");
+            completePlacement();
           }
         }}
         onSubmit={(payload: TextModalSubmit) => {
@@ -10640,7 +10621,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
           dispatch({ type: "UPSERT_ENTITY", entity: textEntity });
           dispatch({ type: "SET_SELECTION", selection: { kind: "none" } });
           setTextModalState(null);
-          maybeAutoReturnToSelect("text");
+          completePlacement();
         }}
       />
 

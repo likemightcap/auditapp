@@ -13,11 +13,6 @@ import { parseLayoutProject } from "../layout/layoutDocument";
 import { useLayoutActivity } from "../layout/useLayoutActivity";
 import { getUtilityIconByToolId, isUtilityToolId } from "../assets/utilityIcons";
 import compassIcon from "../../assets/svgs/compass-icon.svg";
-import doorToolIcon from "../../assets/building-icons/door.png";
-import doubleDoorToolIcon from "../../assets/building-icons/double-door.png";
-import slidingGlassToolIcon from "../../assets/building-icons/sliding-glass.png";
-import windowToolIcon from "../../assets/building-icons/window.png";
-import skylightToolIcon from "../../assets/building-icons/skylight.png";
 import { UtilityLabelModal } from "./UtilityLabelModal";
 import type { UtilityLabelInitialValues, UtilityLabelSubmit } from "./UtilityLabelModal";
 import { ExportPdfModal } from "./ExportPdfModal";
@@ -28,7 +23,6 @@ import type { MapEntity, Orientation, Project, ToolId } from "../types";
 import { FloorSceneClient } from "../layout-export/renderClient";
 import { floorViewport, type ProjectFrame } from "../layout-export/projectFrame";
 
-type DoorToolType = "single" | "double" | "sliding";
 
 const ORIENTATION_LABELS: Record<Orientation, string> = {
   N: "North",
@@ -631,11 +625,9 @@ async function downloadLevelsPdf(
 function ToolIcon({
   toolId,
   fallback,
-  doorType = "single",
 }: {
   toolId: ToolId;
   fallback: string;
-  doorType?: DoorToolType;
 }) {
   if (isUtilityToolId(toolId)) {
     return <img className="tool-icon-image" src={getUtilityIconByToolId(toolId)} alt="" aria-hidden="true" />;
@@ -663,41 +655,7 @@ function ToolIcon({
     );
   }
 
-  if (toolId === "door") {
-    const iconSource =
-      doorType === "double"
-        ? doubleDoorToolIcon
-        : doorType === "sliding"
-          ? slidingGlassToolIcon
-          : doorToolIcon;
-    return (
-      <span
-        className="tool-icon-image tool-icon-building tool-icon-door tool-icon-building-mask"
-        style={{ "--building-icon": `url(${iconSource})` } as React.CSSProperties}
-        aria-hidden="true"
-      />
-    );
-  }
-
-  if (toolId === "window") {
-    return (
-      <span
-        className="tool-icon-image tool-icon-building tool-icon-window tool-icon-building-mask"
-        style={{ "--building-icon": `url(${windowToolIcon})` } as React.CSSProperties}
-        aria-hidden="true"
-      />
-    );
-  }
-
-  if (toolId === "skylight") {
-    return (
-      <span
-        className="tool-icon-image tool-icon-building tool-icon-skylight tool-icon-building-mask"
-        style={{ "--building-icon": `url(${skylightToolIcon})` } as React.CSSProperties}
-        aria-hidden="true"
-      />
-    );
-  }
+  if (toolId === "door" || toolId==="window" || toolId==="skylight") return <Glyph name={toolId}/>;
 
   if (toolId === "text") {
     return <span className="tool-icon-text-heavy">T</span>;
@@ -1377,61 +1335,6 @@ export function LeftToolbar({ collapsed, onToggleCollapse }: LeftToolbarProps) {
                       <strong>{area.areaFt2.toFixed(0)} ft²</strong>
                     </div>
                   ))}
-                </section>
-
-                <section className="details-section">
-                  <h3>WINDOW + DOOR BY ORIENTATION SIDE</h3>
-                  {detailsReport.openingsBySide.map((sideSummary) => {
-                    const sizeBuckets = new Map<string, { count: number; totalAreaFt2: number }>();
-                    for (const opening of sideSummary.openings) {
-                      const key = `${opening.kind === "window" ? "Window" : "Door"} ${opening.sizeLabel}`;
-                      const current = sizeBuckets.get(key) ?? { count: 0, totalAreaFt2: 0 };
-                      sizeBuckets.set(key, {
-                        count: current.count + 1,
-                        totalAreaFt2: current.totalAreaFt2 + opening.areaFt2,
-                      });
-                    }
-
-                    return (
-                      <div key={`side-summary-${sideSummary.side}`} className="details-card">
-                        <div className="details-card-title">
-                          {ORIENTATION_LABELS[sideSummary.side]} ({sideSummary.side}) Side
-                        </div>
-                        <div className="details-breakdown-row">
-                          <span>Total Openings</span>
-                          <strong>{sideSummary.totalCount}</strong>
-                        </div>
-                        <div className="details-breakdown-row">
-                          <span>Windows / Doors</span>
-                          <strong>
-                            {sideSummary.windowCount} / {sideSummary.doorCount}
-                          </strong>
-                        </div>
-                        <div className="details-breakdown-row">
-                          <span>Total Window Area</span>
-                          <strong>{sideSummary.totalWindowAreaFt2.toFixed(0)} ft²</strong>
-                        </div>
-                        <div className="details-breakdown-row">
-                          <span>Total Door Area</span>
-                          <strong>{sideSummary.totalDoorAreaFt2.toFixed(0)} ft²</strong>
-                        </div>
-                        <div className="details-breakdown-row">
-                          <span>Total Opening Area</span>
-                          <strong>{sideSummary.totalAreaFt2.toFixed(0)} ft²</strong>
-                        </div>
-
-                        {[...sizeBuckets.entries()].map(([sizeKey, data]) => (
-                          <div key={`${sideSummary.side}-${sizeKey}`} className="details-breakdown-row details-breakdown-row-indent">
-                            <span>{sizeKey}</span>
-                            <strong>
-                              {data.count} ({data.totalAreaFt2.toFixed(0)} ft²)
-                            </strong>
-                          </div>
-                        ))}
-
-                      </div>
-                    );
-                  })}
                 </section>
 
                 <div className="modal-actions level-modal-actions">

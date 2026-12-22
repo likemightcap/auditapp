@@ -46,3 +46,4 @@ svg.workspace .map-labels-layer text:not(.ceiling-number,.ceiling-caption,.ceili
 }
 svg.workspace :is(.ceiling-height-box,.ceiling-height-badge) { fill: var(--plan-badge); }
 svg.workspace :is(.ceiling-number,.ceiling-caption,.ceiling-label,.ceiling-value) { fill: white; stroke: none; }
+svg.workspace .map-entity-pencil polyline[stroke="#fffefa"] { stroke: var(--plan-ink); }

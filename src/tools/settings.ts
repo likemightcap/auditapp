@@ -40,7 +40,7 @@ export const doorKinds = {
   single: 'Regular',
   double: 'Double',
   sliding: 'Sliding glass',
-  bilco: 'Bilco',
+  bilco: 'Cellar door',
   knee: 'Knee wall hatch',
 }
 export function changeDoor(e: MapEntity, kind: string): MapEntity {

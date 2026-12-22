@@ -348,11 +348,12 @@ function EditorShell() {
             <h1>Home Layout</h1>
             {integration ? <LayoutSaveStatus session={integration} level={activeFloor?.name} /> :
               activeFloor && <span className="stage-header-level">{activeFloor.name}</span>}
+
+          </div>
+          <div className="header-actions">
             <button aria-label="View all details" className="quick-summary" onClick={()=>setShowDetails(true)}>
               <strong>{+summary.conditionedAreaFt2.toFixed(2)} ft²</strong><span>Avg ceiling {summary.averageCeilingHeightFt.toFixed(1)} ft</span>
             </button>
-          </div>
-          <div className="header-actions">
 
             <button type="button" disabled={!canUndo} onClick={() => dispatch({ type: "UNDO" })}>
               Undo

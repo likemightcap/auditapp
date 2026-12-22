@@ -11,16 +11,19 @@ import { isStair, stairNames } from '../utils/paths'
 import { inferFloorPresetFromName } from '../constants/floors'
 
 const paths: Record<string, string> = {
+  door: 'M4 22V2h16v20H4ZM7 22V5h10v17M13 14h2',
+  window: 'M2 3h20v18H2ZM5 6h14v12H5Zm7 0v12M5 12h14',
+  skylight: 'M2 17l5-14h15l-5 14H2Zm1 3h15l4-11M8 6h10l-3 8H5Z',
   pencil: 'M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4M4 16l4 4',
   line: 'M4 18L10 5l10 11M2 16h4v4H2zM8 3h4v4H8zM18 14h4v4h-4z',
   stairs: 'M4 2h16v20H4zM4 6h16M4 10h16M4 14h16M4 18h16M12 20V4l-3 3m3-3 3 3',
-  atticStairs: 'M5 2h14v20H5zM5 2l14 10L5 22M9 5v14m0-9h6m-6 4h6',
+  atticStairs: 'M4 2h16v20H4zM8 5h8v14H8zM8 8h8M8 11h8M8 14h8M8 17h8',
   atticHatch: 'M3 3h18v18H3zM3 3l18 18M3 21L21 3',
   single: 'M3 21V3a18 18 0 0118 18z',
   double: 'M2 18V8a10 10 0 0110 10A10 10 0 0122 8v10Z',
   sliding: 'M2 10h13v2H2zM9 14h13v2H9zM6 6h12l-3-3',
   bilco: 'M3 4h18v16H3zM12 4v16M8 11v3m8-3v3',
-  knee: 'M2 18h20M5 18V7h14v11M5 7l14 11M5 18L19 7',
+  knee: 'M3 21V7a14 14 0 0114 14H3ZM3 11h4M20 3v18',
 }
 export function Glyph({ name }: { name: string }) {
   return (
@@ -100,34 +103,75 @@ function Size({ entity: e, apply }: { entity: MapEntity; apply: (e: MapEntity) =
     </>
   )
 }
-export function ExtraEdit() {
+export function ExtraEdit({
+  accessId,
+  onOk,
+  onCancel,
+  onCollapse,
+}: {
+  accessId: string | null
+  onOk: () => void
+  onCancel: () => void
+  onCollapse: () => void
+}) {
   const { state, dispatch } = useEditor()
   const s = state.selection
   const e = state.project.floors
     .find((f) => f.id === state.project.activeFloorId)
     ?.entities.find((e) => s.kind === 'entity' && e.id === s.id)
-  if (!e || (!isStair(e.type) && !(e.type === 'line' && e.metadata.vertices))) return null
+  if (
+    !e ||
+    (isStair(e.type) && accessId !== e.id) ||
+    (!isStair(e.type) && !(e.type === 'line' && e.metadata.vertices))
+  )
+    return null
   return (
     <div className="modal-backdrop modal-backdrop-docked">
       <section className="rectangle-modal modal-panel-docked">
+        {isStair(e.type) && (
+          <button className="modal-panel-collapse-btn" aria-label="Collapse edit panel" onClick={onCollapse}>
+            ▼
+          </button>
+        )}
         <h2>{isStair(e.type) ? stairNames[e.type] : 'Line'}</h2>
         {isStair(e.type) ? (
           <Size entity={e} apply={(entity) => dispatch({ type: 'UPSERT_ENTITY', entity })} />
         ) : (
           <PathControls key={e.id} e={e} />
         )}
-        <button
-          className="tool-action"
-          onClick={() => dispatch({ type: 'SET_SELECTION', selection: { kind: 'none' } })}
-        >
-          Done
-        </button>
+        {e.type === 'stairs' && <small>Tap selected stairs to reverse the arrow.</small>}
+        {isStair(e.type) ? (
+          <div className="modal-actions">
+            <button className="okay" onClick={onOk}>
+              OKAY
+            </button>
+            <button className="cancel" onClick={onCancel}>
+              CANCEL
+            </button>
+          </div>
+        ) : (
+          <button
+            className="tool-action"
+            onClick={() => dispatch({ type: 'SET_SELECTION', selection: { kind: 'none' } })}
+          >
+            Done
+          </button>
+        )}
       </section>
     </div>
   )
 }
 export function Options() {
-  const { state, toolSettings: e, configureTool: set, chain, setChain, dispatch } = useEditor()
+  const {
+    state,
+    toolSettings: e,
+    configureTool: set,
+    chain,
+    setChain,
+    locked,
+    setLocked,
+    dispatch,
+  } = useEditor()
   const t = state.activeTool
   const f = state.project.floors.find((f) => f.id === state.project.activeFloorId)
   const preset = f?.floorPreset ?? inferFloorPresetFromName(f?.name ?? '')
@@ -161,19 +205,38 @@ export function Options() {
     <div className="tool-options">
       <div className="options-title">
         {isStair(t) ? stairNames[t] : t === 'line' ? 'Line & Shape' : t}
-        <button onClick={() => dispatch({ type: 'SET_TOOL', tool: 'select' })}>Done</button>
+        <button
+          className="lock-toggle"
+          aria-pressed={locked}
+          aria-label={locked ? 'Unlock tool' : 'Lock tool'}
+          title={locked ? 'Keep placing · tap to unlock' : 'Place once · tap to lock'}
+          onClick={() => setLocked(!locked)}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <rect x="5" y="10" width="14" height="11" rx="2" />
+            <path d={locked ? 'M8 10V7a4 4 0 018 0v3' : 'M8 10V7a4 4 0 018 0'} />
+            <path d="M12 14v3" />
+          </svg>
+        </button>
+        <button className="tool-done" onClick={() => dispatch({ type: 'SET_TOOL', tool: 'select' })}>
+          Done
+        </button>
       </div>
       {t === 'line' && (
         <>
           <small>Tap grid points. Return to the first point to close a shape.</small>
-          <button className="tool-action" disabled={!chain} onClick={() => setChain(null)}>
-            Finish open line
+          <button
+            className="tool-action"
+            disabled={!chain.length}
+            onClick={() => setChain(chain.slice(0, -1))}
+          >
+            Undo last point
           </button>
         </>
       )}
       {t === 'pencil' && (
         <>
-          <div className="choices">
+          <div className="swatch-row">
             {['#153e34', '#fffefa', '#ad381f', '#214c80'].map((ink, i) => (
               <button
                 aria-label={['Pine', 'White', 'Rust', 'Navy'][i]}
@@ -184,10 +247,22 @@ export function Options() {
               />
             ))}
           </div>
-          <div className="choices">
+          <div className="choices weights">
             {[0.09, 0.16, 0.28].map((weight, i) => (
-              <button key={weight} aria-pressed={m.weight === weight} onClick={() => update({ weight })}>
-                {['Fine', 'Medium', 'Bold'][i]}
+              <button
+                aria-label={['Fine', 'Medium', 'Bold'][i]}
+                key={weight}
+                aria-pressed={m.weight === weight}
+                onClick={() => update({ weight })}
+              >
+                <svg width="34" height="28" viewBox="0 0 34 28">
+                  <path
+                    d="M6 22L28 6"
+                    stroke="currentColor"
+                    strokeWidth={[1.5, 3.5, 6][i]}
+                    strokeLinecap="round"
+                  />
+                </svg>
               </button>
             ))}
           </div>
@@ -203,15 +278,22 @@ export function Options() {
               onChange={(event) => set({ ...e, label: event.target.value })}
             />
           </label>
-          <div className="choices">
+          <div className="swatch-row">
             {['WHITE', 'GREEN', 'RED', 'YELLOW'].map((color) => (
               <button
                 key={color}
+                aria-label={color}
+                style={{
+                  background: (
+                    { WHITE: '#ffffff', GREEN: '#00ff6a', RED: '#e00000', YELLOW: '#ffed00' } as Record<
+                      string,
+                      string
+                    >
+                  )[color],
+                }}
                 aria-pressed={(m.color ?? 'WHITE') === color}
                 onClick={() => update({ color })}
-              >
-                {color}
-              </button>
+              />
             ))}
           </div>
           <div className="choices">

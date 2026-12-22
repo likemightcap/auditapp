@@ -210,6 +210,7 @@ function panel() {
       ['Cantilever', 'b2527c', 'Exposed floors', data.exposed],
       ['BoundaryGlass', '3382aa', 'Windows & skylights'],
       ['BoundaryDoor', '9e552c', 'Doors'],
+      ['Access', '9c4683', 'Attic & knee wall access'],
     ]
       .filter((k) => data.materials.includes(k[0]))
       .map((k) => k.slice(1))

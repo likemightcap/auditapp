@@ -1,4 +1,4 @@
-import { accessFeatures } from './access.ts'
+import { accessFeatures, type AccessCuts } from './access.ts'
 import type { Project } from '../types.ts'
 import { calculateProjectMetrics } from '../utils/calculations.ts'
 import { sortFloorsByPresetOrder } from '../constants/floors.ts'
@@ -60,7 +60,7 @@ const icons: Record<string, string> = {
 const sideNames = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
 const directions = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest']
 
-function horizontal(state: BuildState, parts: Cell[], outline: Shape) {
+function horizontal(state: BuildState, parts: Cell[], outline: Shape, cuts: AccessCuts) {
   const { shell, house, pins } = state
   const floors = new Map<number, Shape>()
   for (const c of parts) {
@@ -88,10 +88,18 @@ function horizontal(state: BuildState, parts: Cell[], outline: Shape) {
       attic = role === 'attic'
     // A profiled attic is a thin assembly directly over the mapped ceiling.
     if (c.seat) {
-      roof(state, c, shape, outline, c.room?.conditioned ? shape : [])
+      roof(
+        state,
+        c,
+        shape,
+        outline,
+        c.room?.conditioned ? (c.conditioned ? shape : cuts.deck(c)) : [],
+        undefined,
+        cuts.deck(c),
+      )
       continue
     }
-    let floor = conditioned && role !== 'open' ? shape : []
+    let floor = conditioned && role !== 'open' ? cuts.deck(c) : []
     const contact = state.contacts.get(layer) ?? { overGarage: 0, exposed: 0 }
     state.contacts.set(layer, contact)
     const baseSurface = (mat: Material, p: Shape, label: string) => {
@@ -146,7 +154,7 @@ function horizontal(state: BuildState, parts: Cell[], outline: Shape) {
       (p) => p.order === c.order + 1 || (p.role === 'attic' && p.order > c.order + 1),
     )
     let surface = shape,
-      skin = conditioned ? shape : []
+      skin = conditioned ? cuts.ceiling(c, shape) : []
     for (const d of above) {
       if (d.seat) {
         if (d.seat !== c.height) continue
@@ -155,8 +163,8 @@ function horizontal(state: BuildState, parts: Cell[], outline: Shape) {
         continue
       }
       if (!flat(c) || Math.abs(d.bottom - c.height(0, 0)) > eps) continue
-      const covered = clip(surface, d.shape)
-      surface = minus(surface, covered)
+      const covered = clip(skin, d.shape)
+      surface = minus(surface, d.shape)
       if (!skin.length || !covered.length) continue
       skin = minus(skin, covered)
       if (!d.conditioned) {
@@ -185,11 +193,11 @@ function horizontal(state: BuildState, parts: Cell[], outline: Shape) {
       })
       shell.group(layer, 'Flat ceiling').plate('ToAttic', skin, (x, y) => [x, y, c.top])
       state.flat += area(skin)
-      house.group('Roof', 'Ceiling').slab('Limewash', surface, c.top, c.top + 0.18)
+      house.group('Roof', 'Ceiling').slab('Limewash', cuts.ceiling(c, surface), c.top, c.top + 0.18)
     } else if (garage) {
       const { Y } = bounds(surface)
       const height = (x: number, y: number) => c.height(x, y) + 0.24 + (Y - y) * 0.083
-      house.group('GarageRoof', 'Garage ceiling').slab('Chalk', surface, c.top, c.top + 0.12)
+      house.group('GarageRoof', 'Garage ceiling').slab('Chalk', cuts.ceiling(c, surface), c.top, c.top + 0.12)
       // Side cheeks close the low shed roof over the uncovered garage.
       edges(surface, (a, b) => {
         const p = point(a, c.top + 0.1),
@@ -237,14 +245,14 @@ function fitDecks(cells: Cell[]) {
   })
 }
 
-function floorDecks(state: BuildState, cells: Cell[]) {
+function floorDecks(state: BuildState, cells: Cell[], cuts: AccessCuts) {
   const { house } = state
   for (const layer of new Set(cells.map((c) => c.layer))) {
     const parts = cells.filter((c) => c.layer === layer && !c.seat && c.role !== 'open')
     for (const base of new Set(parts.map((c) => c.base))) {
       const at = parts.filter((c) => c.base === base)
       const c = at[0],
-        shape = shapeOf(at)
+        shape = merge(...at.map((c) => cuts.deck(c)))
       const { role, order } = c
       const h = house.group(layer, 'Floor structure')
       if (order < 0) {
@@ -258,7 +266,7 @@ function floorDecks(state: BuildState, cells: Cell[]) {
         for (const bottom of new Set(at.map((p) => p.bottom))) {
           h.slab(
             'Floor',
-            shapeOf(at.filter((p) => p.bottom === bottom)),
+            merge(...at.filter((p) => p.bottom === bottom).map((c) => cuts.deck(c))),
             order === 0 ? base - 0.63 : bottom,
             base,
             'Chalk',
@@ -309,11 +317,11 @@ export function buildModel(project: Project) {
   const parts = fitDecks(alignAttics(plan.parts, warnings))
   const attic = parts.filter((c) => c.role === 'attic')
   if (!parts.length) throw new Error('Draw a floor before switching to 3D.')
-  floorDecks(state, parts)
-  accessFeatures(house, parts)
+  const cuts = accessFeatures(state, parts)
+  floorDecks(state, parts, cuts)
   supports(state, parts)
   walls(state, parts)
-  horizontal(state, parts, shape)
+  horizontal(state, parts, shape, cuts)
   const openings = project.floors
     .flatMap((f) => f.entities)
     .filter((e) => ['door', 'window', 'skylight'].includes(e.type))

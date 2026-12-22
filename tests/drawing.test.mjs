@@ -91,7 +91,7 @@ test('Access elements and ink survive round trips without changing floor area, a
   assert.deepEqual(parseLayoutProject(JSON.parse(JSON.stringify(p))), p)
   assert.equal(calculateProjectMetrics(p).conditionedAreaFt2, 600)
   const glb = Buffer.from(buildModel(p).house).toString()
-  for (const name of ['Stairs', 'Attic Stairs', 'Attic Hatch', 'Bilco door'])
+  for (const name of ['Stairs', 'Attic Stairs', 'Attic Hatch', 'Cellar door'])
     assert.ok(glb.includes(name), name)
   assert.throws(() => project({ ...shape, x: 0.5 }), /grid/)
   assert.throws(

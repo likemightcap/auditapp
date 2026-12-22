@@ -84,21 +84,23 @@ to the job. Use a disposable profile because the fixture resets test records.
 ## Drawing and placement
 
 Choose a tool and set its options before drawing. Settings stay with the tool
-on that floor during the editing session. Choose **Done** or **Select** to
+on that floor during the editing session. Lock a tool to repeat placements. Otherwise it returns to Select after one placement. Choose **Done** or **Select** to
 edit an existing object. Tap the area and height in the header for job
 details. **Files & Export** holds Save, Load and Export PDF.
 
 - **Line** snaps to grid vertices. Drag a point to check the distance, then
-  release to place it. Tap the starting point to close a room, or choose
-  **Finish open line** to leave it as a reference. Select a path to adjust
-  individual vertices. Closed outlines use the room presets and ceiling
-  controls. Area and HVAC shares account for diagonal cuts and overlaps.
-- **Pencil** records freehand marks in plan coordinates. Ink and open lines
-  have no floor area or volume.
-- **Stairs**, **Attic Stairs** and **Attic Hatch** show approximate access
-  footprints. In 3D they need a containing building surface. They do not
-  cut structural openings or change insulation or area measurements.
-- **Bilco** requires an exterior rectangle edge with four feet of clearance.
+  release to place it. Tap the starting point to close a room. Leaving
+  the tool discards unfinished points. Select a room and drag its corners
+  to adjust it. Area and HVAC shares account for diagonal cuts and overlaps.
+- **Pencil** records freehand marks in plan coordinates. Ink and previously
+  saved open lines have no floor area or volume.
+- **Stairs** reverse direction when tapped again while focused.
+- **Attic Stairs** and **Attic Hatch** cut a mapped deck and ceiling.
+  Mark the opening on the attic or on the floor below. Overlapping markers
+  at the same elevation represent a single opening. Keep its footprint
+  inside a continuous surface. The thermal view marks access across the
+  envelope without changing floor area or insulation measurements.
+- **Cellar door** requires an exterior rectangle edge with four feet of clearance.
   **Knee wall hatch** is a separate door choice. Existing Other labels
   remain readable.
 - Irregular ceilings follow the outline with pitch defined along a bounding

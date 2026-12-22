@@ -1,3 +1,4 @@
+import { doorType, doorGlassCoverage } from '../shared/openings.ts'
 import {
   add,
   area,
@@ -171,11 +172,15 @@ export function walls(state: BuildState, cells: Cell[]) {
       const name =
         (wdw
           ? 'Window'
-          : e.metadata.doorKind === 'bilco' ? 'Bilco door' : e.metadata.doorKind === 'knee' ? 'Knee wall hatch' : e.metadata.doorKind === 'double'
-            ? 'Double door'
-            : e.metadata.doorKind === 'sliding'
-              ? 'Sliding door'
-              : 'Door') +
+          : e.metadata.doorKind === 'bilco'
+            ? 'Cellar door'
+            : e.metadata.doorKind === 'knee'
+              ? 'Knee wall hatch'
+              : e.metadata.doorKind === 'double'
+                ? 'Double door'
+                : e.metadata.doorKind === 'sliding'
+                  ? 'Sliding door'
+                  : 'Door') +
         ' · ' +
         w +
         ' × ' +
@@ -183,7 +188,13 @@ export function walls(state: BuildState, cells: Cell[]) {
         ' ft'
       if (conditioned) {
         const path = clip(cut, merge(boundary, ...adjacent.map((r) => r.shape)))
-        shell.group(layer, name).plate(wdw ? 'BoundaryGlass' : 'BoundaryDoor', path, local)
+        shell
+          .group(layer, name)
+          .plate(
+            wdw ? 'BoundaryGlass' : e.metadata.doorKind === 'knee' ? 'Access' : 'BoundaryDoor',
+            path,
+            local,
+          )
         if (wdw && w >= 5) {
           shell
             .group(layer, 'Sashes')
@@ -199,9 +210,9 @@ export function walls(state: BuildState, cells: Cell[]) {
       house.group(layer, name)
       if (e.metadata.doorKind === 'bilco') {
         const grade = Math.max(0, base)
-        box('Fascia', l, grade, r, grade + .48, 0, 4)
-        box('Frame', l, grade+.48, center-.04, grade+.56, 0, 4)
-        box('Frame', center+.04, grade+.48, r, grade+.56, 0, 4)
+        box('Fascia', l, grade, r, grade + 0.48, 0, 4)
+        box('Frame', l, grade + 0.48, center - 0.04, grade + 0.56, 0, 4)
+        box('Frame', center + 0.04, grade + 0.48, r, grade + 0.56, 0, 4)
       }
       box('Fascia', l - 0.14, sill, l, j + 0.12, -0.11, 0.13)
       box('Fascia', r, sill, r + 0.14, j + 0.12, -0.11, 0.13)
@@ -212,7 +223,7 @@ export function walls(state: BuildState, cells: Cell[]) {
         for (const q of [y, Y - t]) box(mat, x + t, q, X - t, q + t, -depth, 0.055)
       }
       frame('Frame', l, r, sill, j, 0.115)
-      if (wdw || e.metadata.doorKind === 'double' || e.metadata.doorKind === 'sliding') {
+      if (wdw || e.metadata.doorKind === 'sliding') {
         const count = w >= 5 || !wdw ? 2 : 1
         for (let i = 0; i < count; i++) {
           const x = l + 0.115 + (i * (w - 0.23)) / count,
@@ -229,15 +240,42 @@ export function walls(state: BuildState, cells: Cell[]) {
             -0.094,
           )
           if (wdw && h >= 3.9) box('Frame', x, j - 1.49, X, j - 1.42, -0.2, 0.045)
-          if (!wdw)
-            for (let q = 1; q <= 2; q++)
-              box('Oak', x, sill + (q * h) / 3, X, sill + (q * h) / 3 + 0.065, -0.18, 0.01)
         }
+      } else if (e.metadata.doorKind === 'knee') {
+        box('Ash', l + 0.13, sill + 0.13, r - 0.13, j - 0.13, -depth, 0.02)
+        frame('Oak', l + 0.13, r - 0.13, sill + 0.13, j - 0.13, 0.1)
+        box('Brass', r - 0.39, sill + h * 0.42, r - 0.28, sill + h * 0.58, -depth - 0.05, 0.09)
       } else {
-        box('Oak', l + 0.1, sill + 0.1, r - 0.1, j - 0.1, -0.2, -0.03)
-        for (let i = 1; i < 6; i++)
-          box('Walnut', l + 0.1, sill + (h * i) / 6, r - 0.1, sill + (h * i) / 6 + 0.03, -0.05, -0.01)
-        box('Brass', l + 0.32, sill + h * 0.36, l + 0.39, sill + h * 0.54, -0.03, 0.11)
+        const type = doorType(e)
+        const material: Material =
+          type === 'insulated_steel'
+            ? 'Steel'
+            : type === 'fiberglass'
+              ? 'Fiberglass'
+              : type === 'glass'
+                ? 'Aluminum'
+                : 'Oak'
+        const coverage = type === 'glass' ? 'mostly_glass' : doorGlassCoverage(e)
+        const count = e.metadata.doorKind === 'double' ? 2 : 1
+        for (let i = 0; i < count; i++) {
+          const x = l + 0.115 + (i * (w - 0.23)) / count,
+            X = x + (w - 0.23) / count
+          const bottom = sill + 0.115,
+            top = j - 0.115,
+            leafHeight = top - bottom
+          const rail = Math.min(0.21, (X - x) * 0.12)
+          const low = coverage === 'partial' ? bottom + 0.59 * leafHeight : bottom + 0.11 * leafHeight
+          const high = top - 0.08 * leafHeight
+          if (coverage === 'partial' || coverage === 'mostly_glass') {
+            box(material, x, bottom, X, low, -0.2, 0.01)
+            box(material, x, high, X, top, -0.2, 0.01)
+            for (const edge of [x, X - rail]) box(material, edge, low, edge + rail, high, -0.2, 0.01)
+            box('Glass', x + rail, low, X - rail, high, -0.12, -0.08)
+          } else box(material, x, bottom, X, top, -0.2, 0.01)
+          const handle = i === 0 && (count === 2 || !e.metadata.mirrored) ? X - rail * 0.62 : x + rail * 0.62
+          box('Brass', handle - 0.035, sill + h * 0.4, handle + 0.035, sill + h * 0.51, 0.01, 0.12)
+          if (count === 2 && i === 0) box('Reveal', X - 0.024, bottom, X + 0.024, top, 0.01, 0.04)
+        }
       }
       const facing = Math.abs(dx) > 0.7 ? (dx < 0 ? 'front' : 'rear') : dy < 0 ? 'left' : 'right'
       if (!wdw || facing === 'left' || facing === 'right') {
@@ -245,9 +283,11 @@ export function walls(state: BuildState, cells: Cell[]) {
           ? c.order > 0
             ? 'Upper window'
             : 'Window'
-          : facing === 'front'
-            ? 'Entry door'
-            : name.split(' · ')[0]
+          : e.metadata.doorKind === 'knee' || e.metadata.doorKind === 'bilco'
+            ? name.split(' · ')[0]
+            : facing === 'front'
+              ? 'Entry door'
+              : name.split(' · ')[0]
         pins.push({
           layer,
           mode: facing,
@@ -259,7 +299,9 @@ export function walls(state: BuildState, cells: Cell[]) {
     }
     // A short paved walk is context only. Stop before any other footprint.
     if (c.order === 0 && dx < -0.999 && !garage) {
-      const door = openings.find((e) => e.type === 'door' && !['bilco','knee'].includes(String(e.metadata.doorKind)) && used.has(e))
+      const door = openings.find(
+        (e) => e.type === 'door' && !['bilco', 'knee'].includes(String(e.metadata.doorKind)) && used.has(e),
+      )
       if (door) {
         const x = door.x,
           y = door.y,
@@ -360,15 +402,7 @@ export function walls(state: BuildState, cells: Cell[]) {
       )
       continue
     }
-    const bay = source.metadata.shapeType === 'bumpout' || Math.min(source.width, source.height) <= 1.2
-    const oak =
-      bay ||
-      (!below &&
-        !garage &&
-        dx < -0.99 &&
-        ((c.order > 0 && source.height < source.width * 1.4 && length <= 14 && source.width <= 15) ||
-          openings.some((e) => e.type === 'door')))
-    const wallColor = below ? 'Concrete' : oak ? 'Larch' : 'Chalk'
+    const wallColor = below ? 'Concrete' : 'Chalk'
     house
       .group(layer, key)
       .plate(
@@ -387,13 +421,12 @@ export function walls(state: BuildState, cells: Cell[]) {
     const visible = minus(punched, ...trim, ...adjacent.map((p) => p.shape))
     if (!visible.length) continue
     house.group(layer, 'Exterior trim')
-    const vertical = oak || attic || c.order > 0
-    courses(visible, vertical, oak ? 0.52 : vertical ? 1.04 : 0.54, (l, r) => {
-      const w = oak ? 0.024 : vertical ? 0.085 : 0.026
+    const vertical = attic || c.order > 0
+    courses(visible, vertical, vertical ? 1.04 : 0.54, (l, r) => {
+      const w = vertical ? 0.085 : 0.026
       const a = local(...l, 0.012),
         b = local(...r, 0.012)
-      if (Math.hypot(...sub(a, b)) > 0.05)
-        house.beam(oak ? 'Spruce' : vertical ? 'Limewash' : 'Reveal', a, b, w, w)
+      if (Math.hypot(...sub(a, b)) > 0.05) house.beam(vertical ? 'Limewash' : 'Reveal', a, b, w, w)
     })
     for (const s of [0.08, length - 0.08]) {
       const corner = clip(visible, rect(s - 0.078, base, s + 0.078, Math.min(top(a), top(b))))

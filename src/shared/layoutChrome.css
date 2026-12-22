@@ -200,8 +200,8 @@ html .studio-footer button:disabled,.tool-action:disabled {opacity:.5;cursor:def
 .file-shade {position:fixed;inset:0;z-index:25}
 .file-menu {position:absolute;bottom:170px;left:0;width:278px;z-index:26;background:var(--ui-paper);padding:12px;border:1px solid var(--ui-border);box-shadow:0 8px 28px #193f3730;border-radius:14px;display:grid;gap:8px}
 html .stage-header-title button[aria-label^="Layout: Saved locally"] [role=status]{display:none}
-html .stage-header-title .quick-summary {background:#edf4ee;color:var(--ui-pine);border:1px solid #ccdcd2;border-radius:9px;display:grid;justify-items:start;min-height:44px;font-size:14px;line-height:1.2;padding:4px 10px;cursor:pointer}
-html .stage-header-title .quick-summary span {font-size:11px}
+html .header-actions .quick-summary {background:#edf4ee;color:var(--ui-pine);border:1px solid #ccdcd2;border-radius:9px;display:grid;justify-items:start;min-height:44px;font-size:14px;line-height:1.2;padding:4px 10px;cursor:pointer}
+html .header-actions .quick-summary span {font-size:11px}
 html .modal-backdrop-docked {left:8px;top:8px;bottom:8px;width:280px;max-width:100%;padding:0}
 html .modal-panel-docked::before {display:none}
 html .modal-panel-docked {padding:12px;border-radius:13px;border:1px solid var(--ui-border);overflow:auto;min-width:0}
@@ -241,3 +241,19 @@ html .collapsed-config {bottom:166px;top:0;left:-1px}
 html .collapsed:has(.collapsed-config) .sidebar-collapse-btn {left:278px;right:auto}
 html .file-shade {z-index:70}
 html .file-menu {z-index:71}
+html .tool-options{padding:0 9px 10px;background:#f1f6f1;border:1px solid #b6cec2;border-radius:11px;isolation:isolate}
+html .tool-options .options-title{margin:0 -9px 10px;padding:7px 8px;background:#d9eae0;gap:5px;font-size:14px;color:#153e34;border-radius:10px 10px 0 0;z-index:6}
+html .options-title .lock-toggle{margin-left:auto;background:#fffefa;color:#175849;padding:0;width:40px;height:40px;border-color:#a2c3b3}
+html .options-title .lock-toggle[aria-pressed=true]{background:#175849;color:white;box-shadow:inset 0 0 0 3px #175849,inset 0 0 0 4px #fff9}
+html .options-title .tool-done {min-height:40px;padding:0 10px}
+html .modal-panel-docked:not(.tool-options *){display:flex;flex-direction:column;scroll-padding-bottom:74px}
+html .modal-panel-docked:not(.tool-options *)>*{flex-shrink:0}
+html .modal-panel-docked:not(.tool-options *)>.modal-actions{position:sticky;bottom:-12px;margin:auto -12px -12px;max-width:none;padding:10px 12px;background:#fffefa;border-top:1px solid #cfddd5;z-index:8;display:flex;gap:8px}
+html .modal-panel-docked>.modal-actions button{min-height:44px}
+.swatch-row{display:flex;gap:12px;padding:6px 4px}
+html .swatch-row button,html .modal-chip-row .modal-color-chip{width:32px;height:32px;min-height:32px;min-width:32px;flex:none;border-radius:50%;padding:0;border:1px solid #0003}
+html .swatch-row button[aria-pressed=true],html .modal-chip-row .modal-color-chip.is-active{outline:2px solid #175849;outline-offset:3px;box-shadow:0 0 0 3px white}
+.weights{grid-template-columns:repeat(3,1fr)}
+.weights button{display:grid;place-items:center}
+.modal-panel-docked select:disabled{opacity:.6;background:#e3e7e3}
+.vertex-handles{touch-action:none;cursor:grab}
