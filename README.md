@@ -27,6 +27,11 @@ On `codex-experiment`, open a map and choose **3D Model** in the Home Layout
 header. [Viewer controls, model assumptions and developer checks](./docs/home-layout-3d.md)
 cover both standalone and job-linked layouts.
 
+## Redesign
+
+[The redesign notes](./docs/redesign.md) cover the shared visual style, the Home Layout
+canvas, recorded framing in 3D, and on-device nameplate scanning.
+
 ## Audit foundation (Phase 1A)
 
 The new audit domain, conditional validation/completion, and isolated IndexedDB
@@ -42,8 +47,8 @@ checks with `npm run test:audit:types`. IndexedDB tests use a development-only
 ## HVAC zones (Phase 11)
 
 HVAC & DHW organizes heating, cooling and distribution into automatically numbered
-**Zones** shared with Home Layout. In a job's layout, the yellow **ZONES** button opens
-zone mode to assign conditioned spaces; zones created in either place appear in the
+**Zones** shared with Home Layout. In a job's layout, the **ZONES** button at the top left of
+the canvas opens zone mode to assign conditioned spaces; zones created in either place appear in the
 other. Zone loads are estimated from mapped conditioned area and can be overridden.
 See [Phase 11 HVAC zones](./docs/phase-11-hvac-zones.md) for the data model, workflows,
 load allocation, Snugg Pro relationship and the approved map seams.

@@ -4,6 +4,7 @@ import { ModalHeading } from '../../DesignSystem'
 import { Icon } from '../../Icon'
 import { useEditingDialog } from '../../useEditingDialog'
 import { confirmedValue, nameplateFields, type NameplateRecord, type NameplateTarget } from './applyNameplate'
+import { readerMissing } from './warm'
 import './nameplate.css'
 
 interface Area { x: number; y: number; width: number; height: number }
@@ -89,7 +90,7 @@ export function NameplateScanner({ item, separate, onApply, onClose }: {
     task.current = job
     setProgress(0); setError(null)
     try {
-      const { recognizeLabel } = await import('./recognize')
+      const { recognizeLabel } = await import('./recognize').catch(() => { throw new Error(readerMissing) })
       const result = await recognizeLabel(crop(photo, area), setProgress, job.signal)
       setRaw(result.text)
       setRows(result.readings.map(reading => ({

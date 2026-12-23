@@ -4,6 +4,7 @@ import plainCoreUrl from 'tesseract.js-core/tesseract-core-lstm.wasm.js?url'
 import englishUrl from '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz?url'
 import { mergeReadings, parseNameplate, type Reading, type TextLine } from '../../../domain/nameplate/parse'
 import { flattenLight } from './enhance'
+import { readerMissing } from './warm'
 
 // A module that uses one SIMD instruction. iPadOS before 16.4 needs the plain engine.
 const simd = () => WebAssembly.validate(new Uint8Array(
@@ -71,7 +72,7 @@ export async function recognizeLabel(canvas: HTMLCanvasElement, onProgress: (sha
     return new Uint8Array(await response.arrayBuffer())
   }).catch(() => {
     signal.throwIfAborted()
-    throw new Error('The text reader has not been saved for offline use yet. Connect once and try again, or enter the values by hand.')
+    throw new Error(readerMissing)
   })
   let pass = 0
   const reader = startReader(share => onProgress((pass + share) / passes.length))

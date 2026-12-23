@@ -40,9 +40,27 @@ The HTML includes the job label and plans. Treat it like a copy of the drawing.
   labels. The 3D model matches the attic to ceiling planes by overlap.
   If an older Flat label covers a pitched room, Notes flags the mismatch.
   Edit that label in 2D to change the audit's insulation classification.
-- The editor, PDF preview and default PDF use a sage background. **Plans**
-  and the audit Layout overview share the light theme with the grid hidden.
+- The editor, PDF preview and default PDF use a light blue background with
+  one dot per foot. **Plans** and the audit Layout overview share the light
+  theme with the grid hidden.
   On touch tablets the viewer follows Home Layout's landscape orientation.
+
+## Framing and insulation
+
+Exploded and Section show the framing and insulation recorded in **Envelope**:
+joists, rafters, trusses or studs, their size and spacing, and the insulation
+type and thickness. The list beside the model marks each line **Recorded**,
+**Partial** or **Assumed**. Anything not entered is drawn as 2x6 lumber at 24 in
+on center with 6 in pink fiberglass batts.
+
+- When a surface has several recorded areas, the largest one is shown.
+- Floors use the record for over garage, over crawlspace or cantilever.
+- Masonry and concrete walls are drawn solid.
+- Framing between heated floors and rafters above a flat ceiling are illustrative.
+- **Open in Envelope** saves the layout and opens the matching record. Selecting
+  a wall, opening, attic or foundation part offers the same link. Downloads have
+  no links.
+- Construction never changes the thermal boundary, areas or volumes.
 
 ## Interpretation
 
@@ -71,6 +89,8 @@ builds geometry in feet and writes the GLBs. The Vite plugin in
 `scripts/viewerDocument.ts` packages the same controller, fonts and Three.js
 for the embedded and downloaded viewer. Snapshots and interactive viewing require WebGL 2.
 Plans and downloads are available without WebGL. Generation runs locally.
+`construction.ts` reads the audit records, `framing.ts` builds the members, and
+`viewer/materials.js` holds the procedural finishes, so no texture files are loaded.
 
 Run `npm test` for geometry and existing application tests. Run `npm run build`
 and `npm run test:shell:build` for the two production entries and protected

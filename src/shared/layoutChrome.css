@@ -276,7 +276,7 @@ html .header-actions .quick-summary span { font-size: 11px; font-weight: 600; op
 /* Floating floor selector */
 html .floor-tabs {
   position: absolute; z-index: 13; left: 50%; bottom: 14px; transform: translateX(-50%);
-  width: max-content; max-width: calc(100% - 28px); height: auto; padding: 7px; gap: 6px;
+  width: max-content; max-width: calc(100% - 144px); height: auto; padding: 7px; gap: 6px;
   border: 1px solid var(--ui-border); border-radius: 14px; box-shadow: 0 2px 4px #0f1d2b14, 0 8px 24px #0f1d2b1f;
 }
 html .floor-tabs-left { gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 0 1 auto; }
@@ -386,13 +386,16 @@ html .hz-launch { left: 14px; right: auto; top: 14px; bottom: auto; align-items:
 
 @media (max-width: 1180px) {
   html .stage-header-level { max-width: 130px; }
-  html .floor-tabs .floor-tab { min-width: 72px; padding: 0 12px; }
+  html .floor-tabs .floor-tab { min-width: 62px; padding: 0 10px; }
+  html .floor-tabs .floor-tab.install { max-width: 76px; padding: 0 6px; font-size: 11.5px; }
+  html .floor-tabs, html .floor-tabs-left { gap: 5px; }
 }
 @media (max-width: 1000px) {
   html .header-actions .history-btn span { display: none; }
   html .header-actions .history-btn { width: 44px; padding: 0; }
   html .stage-header h1 { font-size: 18px; }
-  html .header-actions .save-status span { max-width: 64px; line-height: 1.15; text-align: left; }
+  html .header-actions .save-status { font-size: 12px; }
+  html .header-actions .save-status span { max-width: 52px; line-height: 1.15; text-align: left; white-space: normal; }
 }
 @media (max-width: 720px), (max-height: 480px) {
   html .stage-header { height: 52px; padding: 0 8px; gap: 6px; }

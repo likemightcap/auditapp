@@ -70,13 +70,13 @@ The equipment editor keeps all existing fields and conditional logic, grouped as
 
 ## Home Layout: zone mode
 
-In a job-linked layout, a small yellow **ZONES** button beside the zoom/focus controls
+In a job-linked layout, a **ZONES** button at the top left of the canvas
 opens zone mode (its badge shows the zone count). Opening it never creates a zone:
 
 - the zone editor opens as a docked edit panel over the left toolbar, the same way the
   rectangle and other edit panels do;
 - the real map stays in place and uses the map's focus dimming, with every conditioned
-  space on the current floor left un-dimmed; floor tabs, zoom slider and frame control
+  space on the current floor left un-dimmed; floor tabs, zoom buttons and fit control
   remain available, and pan/pinch work as usual;
 - the panel lists zone tabs and **+ New zone** (next number), and for the selected zone
   shows conditioned area, share of the home, spaces by floor and unassigned area;
