@@ -220,6 +220,28 @@ export function decodeAuditRecord(value: unknown): AuditJob {
         building: { bathFans: { present: empty, count: empty, improperCount: empty },
           ...building, ...splitHomeType(building) } };
     }
+    if (input.schemaVersion === 15) {
+      const envelope = record(input.envelope, "$.envelope");
+      const list = (value: unknown, path: string) => {
+        if (!Array.isArray(value)) throw new AuditDataError(path, "Expected an array");
+        return value;
+      };
+      const framed = (value: unknown, path: string) => {
+        const assembly = record(value, path);
+        const framing = record(assembly.framing, `${path}.framing`);
+        if (Object.hasOwn(framing, "type")) throw new AuditDataError(`${path}.framing.type`, "Unexpected field in legacy record");
+        return { ...assembly, framing: { type: { state: "unanswered" }, ...framing } };
+      };
+      const assemblies = (key: "ceilings" | "walls" | "floors") =>
+        list(envelope[key], `$.envelope.${key}`).map((value, index) => framed(value, `$.envelope.${key}[${index}]`));
+      input = { ...input, schemaVersion: 16, envelope: { ...envelope,
+        ceilings: assemblies("ceilings"), walls: assemblies("walls"), floors: assemblies("floors"),
+        foundations: list(envelope.foundations, "$.envelope.foundations").map((value, index) => {
+          const path = `$.envelope.foundations[${index}]`, foundation = record(value, path);
+          return { ...foundation, assemblies: list(foundation.assemblies, `${path}.assemblies`)
+            .map((item, part) => framed(item, `${path}.assemblies[${part}]`)) };
+        }) } };
+    }
     if (input.schemaVersion !== AUDIT_SCHEMA_VERSION) {
       throw new AuditRepositoryError("unsupported_schema",
         `Unsupported audit record schema ${String(input.schemaVersion)}; original data has not been changed.`);

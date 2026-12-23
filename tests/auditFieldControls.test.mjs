@@ -121,9 +121,9 @@ test('numeric presets are exact shortcuts; values outside them reveal exact entr
   const presets = buildingInputPresets.floorsAboveGrade
   assert.equal(presetCode(cell('2.0'), presets), '2')
   for (const raw of ['', '0x1', '2e0']) assert.equal(presetCode(cell(raw), presets), undefined)
-  const html = renderField('/building/floorsAboveGrade', cell('2.75'))
+  const html = renderField('/building/floorsAboveGrade', cell('3.5'))
   assert.match(html, /aria-label="Floors above grade: exact value"/)
-  assert.ok(html.includes('value="2.75"'))
+  assert.ok(html.includes('value="3.5"'))
   assert.match(renderField('/building/floorsAboveGrade', blank, { customMode: true }), /id="[^"]+-exact"/)
 })
 

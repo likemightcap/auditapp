@@ -139,20 +139,20 @@
 .audit-document .audit-design-modal {
   position: fixed; width: min(96%, 1400px);
   height: calc(var(--audit-viewport-height, 100dvh) * .94); max-height: calc(var(--audit-viewport-height, 100dvh) * .94); top: var(--audit-viewport-top, 0);
-  border: 1px solid var(--ui-border); border-radius: 24px; background: var(--audit-surface);
-  box-shadow: 0 22px 70px #18382e80; color: var(--audit-ink);
+  border: 1px solid var(--ui-border); border-radius: 18px; background: var(--audit-surface);
+  box-shadow: 0 22px 70px #01353366; color: var(--audit-ink);
 }
-.audit-document .audit-design-modal::backdrop { background: #18382e9c; backdrop-filter: blur(3px); }
+.audit-document .audit-design-modal::backdrop { background: #01302eb0; }
 .audit-document .audit-design-modal .audit-attic-modal-header {
-  padding: 14px 28px; border-bottom: 3px solid var(--ui-border); background: var(--ui-paper);
+  padding: 12px 24px; border-bottom: 1px solid var(--ui-border); background: var(--ui-paper);
 }
 .audit-modal-heading { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .audit-modal-heading > div { min-width: 0; }
-.audit-document .audit-design-modal h2 { font-size: 27px; font-weight: var(--audit-heading-weight); letter-spacing: -.035em; overflow-wrap: anywhere; }
+.audit-document .audit-design-modal h2 { font-size: 23px; font-weight: var(--audit-heading-weight); letter-spacing: -.035em; overflow-wrap: anywhere; }
 .audit-modal-heading p { margin: 2px 0 0; font-size: 14px; line-height: 1.4; color: var(--audit-muted); }
 .audit-document .audit-design-modal .audit-attic-modal-close { display: grid; place-items: center; flex: 0 0 44px; border: 1px solid var(--ui-border); border-radius: var(--audit-control-radius); background: var(--ui-light); }
 .audit-document .audit-design-modal .audit-attic-modal-body { padding: 18px 30px 24px; gap: 18px 30px; overscroll-behavior: contain; scroll-padding-block: 16px; }
-.audit-document .audit-design-modal .audit-attic-modal-footer { padding: 14px 24px; background: var(--ui-light); flex-wrap: wrap; }
+.audit-document .audit-design-modal .audit-attic-modal-footer { padding: 12px 24px; background: var(--ui-paper); border-top: 1px solid var(--ui-border); flex-wrap: wrap; }
 .audit-document .audit-design-modal .audit-attic-modal-footer .audit-attic-delete { padding: 8px 16px; border: 1px solid #ffc7c7; color: var(--audit-danger); background: #fff4f4; border-radius: var(--audit-control-radius); }
 .audit-document .audit-design-modal .audit-attic-modal-footer > .audit-button:first-of-type { margin-left: auto; }
 .audit-document .audit-design-modal .audit-attic-modal-footer > .audit-button:last-child { min-width: 200px; }

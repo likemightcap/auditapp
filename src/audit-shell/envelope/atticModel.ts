@@ -71,3 +71,7 @@ export function availableAtticObjects(map: MapMeasurements | null, category: Att
 }
 
 export const insulationOptions = catalogs.insulationTypes
+
+// Knee walls are framed as walls; the other attic assemblies follow the ceiling or roof.
+export const framingChoices = (category: AtticCategory | null) => catalogs.framingTypes.filter(option =>
+  category === 'KNEE WALL' ? option.code !== 'joist' && option.code !== 'truss' : option.code !== 'stud')

@@ -56,8 +56,10 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
     (field.buttonFirst ? choices.length <= 8 : choices.length + (field.unknownChoice ? 1 : 0) <= 4)
   const allowUnknownToggle = access.editable && field.unknownChoice && !field.contextualStates?.length && !segmented && field.kind !== 'chips' &&
     field.kind !== 'option' && !field.counterStep && !(field.kind === 'number' && field.presets)
+  // Presets that already name their unit do not repeat it underneath.
+  const labelled = Boolean(field.presets?.length && field.presets.every(item => /[a-z]/i.test(item.label)))
   const descriptionId = [error && `${id}-error`, access.caption && `${id}-source`, observation && `${id}-observation`,
-    field.unit && !(field.unit === 'ft' && field.presets) && `${id}-unit`, requirement && `${id}-requirement`].filter(Boolean).join(' ') || undefined
+    field.unit && !(field.presets && (field.unit === 'ft' || labelled)) && `${id}-unit`, requirement && `${id}-requirement`].filter(Boolean).join(' ') || undefined
   const displayValue = observation ? `${stateLabel}${cell.reason ? `: ${cell.reason}` : ''}` :
     cell.state === 'unanswered' ? 'Not entered' : field.kind === 'chips'
       ? (Array.isArray(cell.input) ? cell.input.map((code) => choices?.find((choice) => choice.code === code)?.label ?? code).join(', ') : '') || 'No concerns'
@@ -72,7 +74,7 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(enterText(cell, event.target.value), false),
   }
   const secondaryStates = field.observationActions && access.editable && (field.kind !== 'option' || segmented)
-  const presetUnit = field.unit === 'ft' ? ' ft' : ''
+  const presetUnit = field.unit === 'ft' && !labelled ? ' ft' : ''
   const presets = presetUnit ? field.presets?.map(item => ({ ...item, label: `${item.label}${presetUnit}` })) : field.presets
   const inlineUnit = field.unit && field.kind === 'number' && !field.presets && !field.units && access.editable && !field.yearPicker
   const requirementCheck = requirement === 'required_satisfied' ? <CheckGlyph /> : null
@@ -154,7 +156,7 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
         Unknown
       </button>
     </div>}
-    {field.unit && !inlineUnit && !(presetUnit && field.presets) && <span id={`${id}-unit`} className="audit-input-unit">{field.unit}</span>}
+    {field.unit && !inlineUnit && !(field.presets && (field.unit === 'ft' || labelled)) && <span id={`${id}-unit`} className="audit-input-unit">{field.unit}</span>}
     {field.units && <label className="audit-measurement-unit">Units
       <select aria-label={`${field.label}: units`} disabled={!access.editable} value={cell.unit ?? field.units[0]?.code}
         onChange={event => onChange(convertPitchUnit(cell, event.target.value), true)}>

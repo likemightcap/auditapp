@@ -11,7 +11,9 @@ import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { formatMeasurement } from '../fields/measurementFormatting'
 import { ChoiceField, ConditionField, MapSelection, MeasureField, NumberField, TextField, ThicknessField } from './EnvelopeControls'
 import { fieldArea, fieldText, useEnvelopeFields } from './envelopeFieldModel'
-import { rValuePresets } from './atticModel'
+import { rValuePresets, spacingPresets } from './atticModel'
+import { MaterialField, materialName } from '../fields/IllustratedChoice'
+import { illustration, materialSwatch } from '../illustrations'
 import type { AtticSession, AtticSnapshot } from './AtticSession'
 
 type Wall = AuditJob['envelope']['walls'][number]
@@ -49,8 +51,7 @@ function WallEditor({ initial, snapshot, session, close }: {
             <button type="button" className="audit-attic-link" onClick={() =>
               update(next => { next[key] = [] })}>Remove continuous insulation</button>}</div>
         <div className="audit-attic-modal-grid">
-          <ChoiceField id={`${item.id}-material`} label="Insulation material" value={item.material} controls={controls}
-            options={catalogs.insulationTypes} update={field => change(next => { next.material = field })} />
+          <MaterialField value={item.material} onChange={field => change(next => { next.material = field })} />
           <ThicknessField value={item.thickness} update={field => change(next => { next.thickness = field })} />
           <MeasureField id={`${item.id}-r`} label="R-value" unit="r_value"
             presets={rValuePresets.map(code => ({ code, label: `R-${code}` }))}
@@ -108,6 +109,12 @@ function WallEditor({ initial, snapshot, session, close }: {
       <ChoiceField id="wall-construction" label="Construction" value={wall.construction}
         controls={controls} options={catalogs.wallConstruction}
         update={field => update(next => { next.construction = field })} />
+      <ChoiceField id="wall-framing-type" label="Framing type" value={wall.framing.type} controls={controls}
+        options={catalogs.framingTypes.filter(option => option.code === 'stud' || option.code === 'other' || option.code === valueOf(wall.framing.type))}
+        update={field => update(next => { next.framing.type = field })} />
+      <MeasureField id="wall-framing-spacing" label="Framing spacing" value={wall.framing.spacing} unit="in" controls={controls}
+        presets={spacingPresets.map(code => ({ code, label: `${code} in` }))}
+        update={field => update(next => { next.framing.spacing = field })} />
       <ChoiceField id="wall-siding" label="Exterior finish" value={wall.siding}
         controls={controls} options={catalogs.sidingTypes}
         update={field => update(next => { next.siding = field })} />
@@ -144,29 +151,33 @@ function WallEditor({ initial, snapshot, session, close }: {
 export function WallsSection({ session, snapshot }: { session: AtticSession; snapshot: AtticSnapshot }) {
   const [editor, setEditor] = useState<Wall | null>(null)
   const walls = snapshot.draft?.envelope.walls ?? []
-  return <div className="audit-attic-category">
-    <div className="audit-attic-category-header"><strong>Wall systems</strong>
-      <small>Describe each construction or insulation assembly separately.</small></div>
-    {walls.map(wall => <button key={wall.id} type="button"
-      className="audit-attic-summary audit-attic-assembly-row" onClick={() => setEditor(wall)}>
-      <strong>{valueOf(wall.system) ? `${fieldText(wall.system, catalogs.wallSystems)} Wall` : 'Wall system'}</strong>
-      <span>{fieldArea(wall.area) === null ? 'Area unmeasured' :
-        `${formatMeasurement(fieldArea(wall.area)!, 'area')} sq ft`}</span>
-      <span>{valueOf(wall.construction) ? fieldText(wall.construction, catalogs.wallConstruction) : 'Construction unrecorded'}
-        {' · '}{wall.insulation.length ? valueOf(wall.insulation[0].material)
-          ? fieldText(wall.insulation[0].material, catalogs.insulationTypes) : 'Cavity material unrecorded'
-          : 'No cavity observation'}
-        {wall.insulation.length > 1 && ` + ${wall.insulation.length - 1} saved configurations`}
-        {wall.continuousInsulation.length > 0 && ' · Continuous insulation'}</span>
-      {snapshot.preferences.envelopeLinks.some(link => link.kind === 'wall' && link.recordId === wall.id) &&
-        <small>From Home Layout</small>}
-    </button>)}
-    <button type="button" className="audit-attic-add" onClick={() => {
-      const wall = wallSchema.create(); wall.id = identifier.create()
-      const cavity = insulationSchema.create(); cavity.id = identifier.create(); wall.insulation.push(cavity)
-      setEditor(wall)
-    }}>+ Add wall system</button>
+  return <>
+    <div className="audit-assembly-intro"><img src={illustration('wall-frame')} alt="" />
+      <div><h3>Wall systems</h3><p>Record each construction or insulation assembly separately.</p>
+        <button type="button" className="audit-button" onClick={() => {
+          const wall = wallSchema.create(); wall.id = identifier.create()
+          const cavity = insulationSchema.create(); cavity.id = identifier.create(); wall.insulation.push(cavity)
+          setEditor(wall)
+        }}><Icon name="plus" />Add wall system</button></div></div>
+    <div className="audit-record-list">{walls.map(wall => {
+      const layer = wall.insulation[0], material = layer && valueOf(layer.material), spacing = valueOf(wall.framing.spacing)
+      const swatch = materialSwatch(material), thickness = layer && valueOf(layer.thickness)
+      return <button key={wall.id} type="button" className="audit-attic-summary audit-attic-assembly-row audit-record-row"
+        data-review-record={`/envelope/walls/${encodeURIComponent(wall.id)}`} onClick={() => setEditor(wall)}>
+        <span className="audit-record-picture">{swatch ? <img src={swatch} alt="" /> : <Icon name="wall" />}</span>
+        <span className="audit-record-text"><strong>{valueOf(wall.system) ? `${fieldText(wall.system, catalogs.wallSystems)} Wall` : 'Wall system'}</strong>
+          <span>{[valueOf(wall.construction) ? fieldText(wall.construction, catalogs.wallConstruction) : 'Construction unrecorded',
+            spacing && spacing.kind !== 'range' ? `${formatMeasurement(spacing.value, 'length')}″ o.c.` : null,
+            wall.insulation.length ? materialName(catalogs.insulationTypes, material) ?? 'Cavity material unrecorded' : 'No cavity observation',
+            thickness && thickness.kind !== 'range' ? `${formatMeasurement(thickness.value, 'length')}″` : null,
+            wall.insulation.length > 1 ? `+ ${wall.insulation.length - 1} saved configurations` : null,
+            wall.continuousInsulation.length > 0 ? 'Continuous insulation' : null].filter(Boolean).join(' · ')}</span></span>
+        <span className="audit-record-value">{fieldArea(wall.area) === null ? 'Area unmeasured' : `${formatMeasurement(fieldArea(wall.area)!, 'area')} ft²`}
+          {snapshot.preferences.envelopeLinks.some(link => link.kind === 'wall' && link.recordId === wall.id) && <small>From Home Layout</small>}</span>
+        <Icon name="next" />
+      </button>
+    })}</div>
     {editor && <WallEditor key={editor.id} initial={editor} snapshot={snapshot} session={session}
       close={() => setEditor(null)} />}
-  </div>
+  </>
 }

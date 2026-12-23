@@ -6,6 +6,7 @@ import { valueOf } from '../../domain/audit/fields'
 import { catalogs } from '../../domain/options/catalogs'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { formatMeasurement } from '../fields/measurementFormatting'
+import { illustration } from '../illustrations'
 import { FramingFields, InsulationLayers, OptionalField } from './FloorFoundationFields'
 import { foundationCategories, foundationTitle, foundationAssemblyTitle, foundationAssemblyActions, foundationAssemblyApplicable,
   foundationLayoutArea, measuredValue, newFoundation, newFoundationAssembly,
@@ -17,6 +18,8 @@ type Category = (typeof foundationCategories)[number]['code']
 type Editor = { kind: 'foundation'; record: Foundation; isNew: boolean } |
   { kind: 'assembly'; parent: Foundation; record: FoundationAssembly; isNew: boolean; parentNew?: boolean }
 const foundationType = (record: Foundation) => valueOf(record.type)
+
+const foundationPictures = { basement: 'found-basement', crawlspace: 'found-crawl', slab: 'found-slab' } as const
 
 export function FoundationsWorkspace({ session, snapshot }: { session: AtticSession; snapshot: AtticSnapshot }) {
   const [editor, setEditor] = useState<Editor | null>(null)
@@ -54,8 +57,8 @@ export function FoundationsWorkspace({ session, snapshot }: { session: AtticSess
       const group = foundations.filter(item => foundationType(item) === category.code)
       const mapped = category.code === 'slab' ? null : foundationLayoutArea(snapshot, category.code)
       return <section className="audit-attic-category" key={category.code}>
-        <div className="audit-attic-category-header"><strong>{category.label}</strong>
-          <small>{group.length} recorded</small></div>
+        <div className="audit-assembly-heading"><img src={illustration(foundationPictures[category.code])} alt="" />
+          <div><strong>{category.label}</strong><small>{group.length} recorded</small></div></div>
         {mapped !== null && <p className="audit-attic-category-coverage">From Home Layout · {formatMeasurement(mapped, 'area')} sq ft</p>}
         {group.map(item => <div key={item.id}>
           <button type="button" className="audit-attic-summary audit-attic-assembly-row"
@@ -73,7 +76,7 @@ export function FoundationsWorkspace({ session, snapshot }: { session: AtticSess
           </button>)}
         </div>)}
         <button type="button" className="audit-attic-add" onClick={() => openNew(category.code)}>
-          Add {category.label.toLowerCase()}</button>
+          <Icon name="plus" />Add {category.label.toLowerCase()}</button>
       </section>
     })}</div>
     {unassigned.length > 0 && <section className="audit-attic-category audit-ff-legacy" aria-label="Unassigned foundation records">

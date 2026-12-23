@@ -137,6 +137,10 @@ export const framingSizes = catalog({
   two_by_four: "2x4", two_by_six: "2x6", two_by_eight: "2x8", two_by_ten: "2x10",
   two_by_twelve: "2x12", other: "Other",
 });
+// How the cavity is framed. Optional context for the 3D assemblies; it does not change any calculation.
+export const framingTypes = catalog({
+  joist: "Joists", rafter: "Rafters", truss: "Trusses", stud: "Studs", other: "Other",
+}, "application");
 export const sidingTypes = catalog({
   vinyl: "Vinyl", aluminum: "Aluminum", wood: "Wood", fiber_cement: "Fiber Cement",
   stucco: "Stucco", brick: "Brick", stone: "Stone", masonry: "Masonry", other: "Other",
@@ -274,7 +278,7 @@ export const shieldingTypes = catalog({ well_shielded: "Well Shielded", normal: 
 export const catalogs = Object.freeze({
   programs, jobTemplates, jobStages, attachedTypes, jobStatuses, billAvailability, retrievalMethods, concerns, homeTypes,
   orientations, foundationTypes, locations, assemblyLocations, fuels, insulationTypes, ceilingTypes,
-  entranceTypes, wallConstruction, framingSizes, sidingTypes, glazingTypes, frameTypes, doorTypes,
+  entranceTypes, wallConstruction, framingSizes, framingTypes, sidingTypes, glazingTypes, frameTypes, doorTypes,
   conditioning, crawlConditions, basementConditioningModes, crawlInsulationConfigurations,
   equipmentCategories, equipmentTypes, ventingTypes, flowDirections,
   waterHeaterTypes, replacements, ventilationTypes, safetyObservations, thermostatTypes, billModes,

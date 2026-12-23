@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { answered, valueOf } from '../../domain/audit/fields'
 import type { AuditJob } from '../../domain/audit/model'
 import { catalogs } from '../../domain/options/catalogs'
@@ -6,14 +6,17 @@ import type { AtticCategory, MeasurementSettingsInput, ObjectReference } from '.
 import { measureSelectedMapArea } from '../../measurements/MapDataAdapter'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { SubsectionNavigation } from '../SubsectionNavigation'
-import { ModalHeading, PanelHeading, RecordRequirement } from '../DesignSystem'
+import { ModalHeading, PanelHeading } from '../DesignSystem'
+import { IllustratedChoice } from '../fields/IllustratedChoice'
+import { illustration } from '../illustrations'
+import { InsulationAreaCard } from './InsulationAreaCard'
 import { Icon } from '../Icon'
 import { useEditingDialog } from '../useEditingDialog'
 import { useSubsectionPreference } from '../useSubsectionPreference'
 import { LayoutSourceNote } from '../fields/LayoutSourceNote'
 import { formatMeasurement } from '../fields/measurementFormatting'
 import { atticArea, atticCategories, atticCoverage, ceilingCategory,
-  createAtticAssembly, createAtticEntrance, insulationOptions } from './atticModel'
+  createAtticAssembly, createAtticEntrance } from './atticModel'
 import { AtticEditorModal } from './AtticEditorModal'
 import { AtticSession, type AtticSnapshot } from './AtticSession'
 import { WallsSection } from './WallsSection'
@@ -25,11 +28,11 @@ import './envelope-information.css'
 
 type Subsection = 'attics' | 'walls' | 'openings' | 'floors' | 'foundations'
 const sections = [
-  { id: 'attics', navLabel: 'Attics & Ceilings', icon: 'envelope' },
-  { id: 'walls', navLabel: 'Walls', icon: 'building' },
-  { id: 'openings', navLabel: 'Windows & Doors', icon: 'home' },
-  { id: 'floors', navLabel: 'Floors', icon: 'layout' },
-  { id: 'foundations', navLabel: 'Foundations', icon: 'badge' },
+  { id: 'attics', navLabel: 'Attics & Ceilings', icon: 'attic' },
+  { id: 'walls', navLabel: 'Walls', icon: 'wall' },
+  { id: 'openings', navLabel: 'Windows & Doors', icon: 'window' },
+  { id: 'floors', navLabel: 'Floors', icon: 'floors' },
+  { id: 'foundations', navLabel: 'Foundations', icon: 'foundation' },
 ] as const
 type Editor = { kind: 'ceiling'; category: AtticCategory; record: AuditJob['envelope']['ceilings'][number] } |
   { kind: 'entrance'; record: AuditJob['envelope']['entrances'][number] }
@@ -114,11 +117,22 @@ function AreaEditor({ category, session, snapshot, onClose }: {
   </dialog>
 }
 
+const categoryNames: Record<AtticCategory, { tile: string; title: string; image: string }> = {
+  FLAT: { tile: 'Flat', title: 'Flat attic', image: 'attic-flat' },
+  SLOPE: { tile: 'Slope', title: 'Sloped ceiling', image: 'attic-slope' },
+  'KNEE WALL': { tile: 'Knee wall', title: 'Knee wall', image: 'attic-knee' },
+  VAULT: { tile: 'Vault', title: 'Vaulted ceiling', image: 'attic-vault' },
+}
+
 function AtticWorkspace({ session, snapshot }: { session: AtticSession; snapshot: AtticSnapshot }) {
   const job = snapshot.draft
   if (!job) throw new Error('Attic editor needs a loaded audit.')
   const [editor, setEditor] = useState<Editor | null>(null)
   const [areaEditor, setAreaEditor] = useState<AtticCategory | null>(null)
+  const [selected, select] = useState<AtticCategory | null>(null)
+  const [openArea, setOpenArea] = useState<string | null | undefined>(undefined)
+  const deducted = snapshot.map?.attic.deductedStorageArea
+  const storage = deducted?.status === 'valid' ? deducted.value : 0
   const other = job.envelope.ceilings.filter(item => ceilingCategory(item.type) === null)
   const mappedArea = (category: AtticCategory, objects: ObjectReference[]): number | null => {
     if (!snapshot.layout || !snapshot.map ||
@@ -127,7 +141,59 @@ function AtticWorkspace({ session, snapshot }: { session: AtticSession; snapshot
     const result = measureSelectedMapArea(snapshot.layout, category, objects)
     return result.status === 'valid' ? result.value : null
   }
+  const categories = atticCategories.map(category => {
+    const result = atticArea(snapshot.map, snapshot.preferences, category)
+    const effective = valueOf(result.effective)
+    const area = effective?.kind === 'exact' || effective?.kind === 'estimate' ? effective.value : null
+    return { category, result, effective, area, records: job.envelope.ceilings.filter(item => ceilingCategory(item.type) === category) }
+  })
+  const chosen = selected ?? categories.find(item => item.records.length || item.area)?.category ?? 'FLAT'
+  const current = categories.find(item => item.category === chosen)!
+  const { result, effective, area, records } = current
+  const coverage = atticCoverage(job, chosen, area, snapshot.preferences)
+  const mapValue = result.mapCalculated?.status === 'valid' ? result.mapCalculated.value : null
+  const areaText = (value: typeof effective) => !value ? null : value.kind === 'range'
+    ? `${formatMeasurement(value.lower, 'area')}–${formatMeasurement(value.upper, 'area')} ft²` : `${formatMeasurement(value.value, 'area')} ft²`
+  const share = area ? coverage.assigned / area * 100 : 0
+  const name = categoryNames[chosen]
+  const recordTitle = (record: typeof records[number], index: number) => chosen === 'KNEE WALL'
+    ? `Knee wall ${valueOf(record.kneeWallSubtype) === 'vertical' ? 'vertical ' : valueOf(record.kneeWallSubtype) === 'flat' ? 'flat ' : ''}area ${index + 1}`
+    : `Insulation area ${index + 1}`
+  const openId = openArea === undefined ? records[0]?.id : openArea
   return <>
+    <IllustratedChoice label="Attic and ceiling assemblies" value={chosen} onChange={category => { select(category); setOpenArea(undefined) }}
+      options={categories.map(item => ({ code: item.category, label: categoryNames[item.category].tile, image: illustration(categoryNames[item.category].image),
+        detail: item.records.length || item.area ? `${areaText(item.effective) ?? 'No area'} · ${item.records.length} recorded` : undefined }))} />
+    <section className="audit-attic-category" aria-label={`${chosen} insulation`}>
+      <header className="audit-attic-category-title"><h3>{name.title}</h3>
+        {mapValue !== null && <span className="audit-source-chip"><Icon name="layout" />From Home Layout{result.discrepancy?.difference ? ` · ${formatMeasurement(mapValue, 'area')} ft²` : ''}</span>}
+        {result.discrepancy?.difference ? <span className="audit-attic-muted">Manual area differs</span> : null}
+        <button type="button" className="audit-button audit-button-secondary" onClick={() => setAreaEditor(chosen)}
+          aria-label={`Edit ${chosen} effective area`}><Icon name="edit" />{effective ? 'Edit total' : 'Enter total'}</button>
+      </header>
+      <div className="audit-area-meter" role="status">
+        <span><b>{formatMeasurement(coverage.assigned, 'area')} ft²</b> assigned</span>
+        <span className="audit-area-meter-bar" data-over={coverage.exceeds || undefined} data-low={share < 14 || undefined}
+          style={{ '--audit-share': `${Math.min(100, share)}%` } as CSSProperties}>{area !== null && <span>{Math.round(share)}%</span>}</span>
+        <span>{coverage.exceeds ? <b>{formatMeasurement(coverage.assigned - area!, 'area')} ft² over</b> :
+          coverage.remaining !== null ? `${formatMeasurement(coverage.remaining, 'area')} ft² remaining` : coverage.overlap ? 'Shared area' : 'Remaining unknown'}</span>
+        <span>{effective ? <><b>{areaText(effective)}</b> total</> : 'Total not entered'}</span>
+      </div>
+      {(coverage.overlap || coverage.incomplete || coverage.exceeds || chosen === 'FLAT' && storage > 0) && <p className="audit-attic-muted">
+        {[coverage.overlap && 'Areas share a mapped rectangle; review coverage.', coverage.exceeds && 'Coverage exceeds the total area.',
+          coverage.incomplete && 'Some areas are not entered.', chosen === 'FLAT' && storage > 0 && `Storage already excluded: ${formatMeasurement(storage, 'area')} ft².`].filter(Boolean).join(' ')}</p>}
+      {records.map((record, index) => <InsulationAreaCard key={record.id} ceiling={record} title={recordTitle(record, index)} session={session}
+        open={openId === record.id} toggle={() => setOpenArea(openId === record.id ? null : record.id)}
+        edit={() => setEditor({ kind: 'ceiling', category: chosen, record })} />)}
+      <button type="button" className="audit-attic-add" onClick={() => {
+        const copy = structuredClone(job)
+        setEditor({ kind: 'ceiling', category: chosen, record: createAtticAssembly(copy, chosen) })
+      }}><Icon name="plus" />Add insulation area</button>
+    </section>
+    {/* Review findings open a record by its stable path, including ones in a category that is not showing. */}
+    <div hidden>{categories.filter(item => item.category !== chosen).flatMap(item => item.records.map(record =>
+      <button key={record.id} type="button" data-review-record={`/envelope/ceilings/${encodeURIComponent(record.id)}`}
+        onClick={() => { select(item.category); setEditor({ kind: 'ceiling', category: item.category, record }) }} />))}</div>
     <section className="audit-attic-entrances" aria-label="Attic entrances">
       <h3>Attic entrances</h3>
       <div className="audit-attic-entrance-list">
@@ -145,69 +211,9 @@ function AtticWorkspace({ session, snapshot }: { session: AtticSession; snapshot
         <button type="button" className="audit-attic-add" onClick={() => {
           const copy = structuredClone(job)
           setEditor({ kind: 'entrance', record: createAtticEntrance(copy) })
-        }}>+ Add attic entrance</button>
+        }}><Icon name="plus" />Add attic entrance</button>
       </div>
     </section>
-    <div className="audit-attic-overview">
-      {atticCategories.map(category => {
-        const result = atticArea(snapshot.map, snapshot.preferences, category)
-        const effective = valueOf(result.effective)
-        const area = effective?.kind === 'exact' || effective?.kind === 'estimate' ? effective.value : null
-        const coverage = atticCoverage(job, category, area, snapshot.preferences)
-        const mapValue = result.mapCalculated?.status === 'valid' ? result.mapCalculated.value : null
-        return <section className="audit-attic-category" key={category} aria-label={`${category} insulation`}>
-          <button type="button" className="audit-attic-category-header" onClick={() => setAreaEditor(category)}
-            aria-label={`Edit ${category} effective area`}>
-            <strong>{category}</strong>
-            <span>{effective ? effective.kind === 'range'
-              ? `${formatMeasurement(effective.lower, 'area')}–${formatMeasurement(effective.upper, 'area')} sq ft`
-              : `${formatMeasurement(effective.value, 'area')} sq ft` : 'Area not entered'}</span>
-            {mapValue !== null && <small>From Home Layout · {formatMeasurement(mapValue, 'area')} sq ft
-              {result.discrepancy?.difference ? ' · Manual area differs' : ''}</small>}
-            {category === 'FLAT' && snapshot.map?.attic.deductedStorageArea.status === 'valid' &&
-              snapshot.map.attic.deductedStorageArea.value > 0 &&
-              <small>Storage excluded · {formatMeasurement(snapshot.map.attic.deductedStorageArea.value, 'area')} sq ft</small>}
-          </button>
-          <div className="audit-attic-category-coverage" role="status">
-            Assigned {formatMeasurement(coverage.assigned, 'area')} sq ft
-            {coverage.remaining !== null && <> · Remaining {formatMeasurement(coverage.remaining, 'area')} sq ft</>}
-            {coverage.overlap && <> · Shared mapped area; review coverage</>}
-            {coverage.exceeds && <> · Coverage exceeds category area</>}
-            {coverage.incomplete && <> · Some areas unanswered</>}
-          </div>
-          {job.envelope.ceilings.filter(item => ceilingCategory(item.type) === category).map((ceiling, index, records) => {
-            const layer = ceiling.insulation[0]
-            const material = insulationOptions.find(option => option.code === (layer ? valueOf(layer.material) : undefined))?.label
-            const coverageArea = valueOf(ceiling.area)
-            const framing = catalogs.framingSizes.find(option => option.code === valueOf(ceiling.framing.nominalSize))?.label
-            const spacing = valueOf(ceiling.framing.spacing)
-            const thickness = layer ? valueOf(layer.thickness) : undefined
-            const rValue = layer ? valueOf(layer.rValue) : undefined
-            return <button type="button" className="audit-attic-summary audit-attic-assembly-row" key={ceiling.id}
-              data-review-record={`/envelope/ceilings/${encodeURIComponent(ceiling.id)}`}
-              onClick={() => setEditor({ kind: 'ceiling', category, record: ceiling })}>
-              <strong>{category === 'KNEE WALL'
-                ? `Knee Wall ${valueOf(ceiling.kneeWallSubtype) === 'vertical' ? 'Vertical' : valueOf(ceiling.kneeWallSubtype) === 'flat' ? 'Flat' : 'Area'}`
-                  + ` ${records.slice(0, index + 1).filter(item => valueOf(item.kneeWallSubtype) === valueOf(ceiling.kneeWallSubtype)).length}`
-                : `${category[0]}${category.slice(1).toLowerCase()} Area ${index + 1}`} <RecordRequirement path={`/envelope/ceilings/${encodeURIComponent(ceiling.id)}`} /></strong>
-              <span>{coverageArea ? coverageArea.kind === 'range'
-                ? `${formatMeasurement(coverageArea.lower, 'area')}–${formatMeasurement(coverageArea.upper, 'area')} sq ft`
-                : `${formatMeasurement(coverageArea.value, 'area')} sq ft` : 'Area not entered'}</span>
-              {framing && <span>{framing}{spacing && spacing.kind !== 'range'
-                ? ` / ${formatMeasurement(spacing.value, 'length')}″ OC` : ''}</span>}
-              <span>{material ?? 'Insulation not recorded'}{ceiling.insulation.length > 1 ? ` · ${ceiling.insulation.length} layers` : ''}</span>
-              {thickness && thickness.kind !== 'range' && <span>{formatMeasurement(thickness.value, 'length')}″</span>}
-              {rValue && rValue.kind !== 'range' && <span>R-{formatMeasurement(rValue.value, 'rValue')}</span>}
-              {layer && valueOf(layer.condition) && <span>{valueOf(layer.condition)}</span>}
-            </button>
-          })}
-          <button type="button" className="audit-attic-add" onClick={() => {
-            const copy = structuredClone(job)
-            setEditor({ kind: 'ceiling', category, record: createAtticAssembly(copy, category) })
-          }}>+ Add insulation area</button>
-        </section>
-      })}
-    </div>
     {snapshot.map?.issues.length ? <p className="audit-attic-muted">Some mapped classifications need review in Home Layout.</p> : null}
     {other.length > 0 && <p className="audit-attic-muted">{other.length} other existing ceiling
       {other.length === 1 ? '' : 's'} retained outside these four categories.</p>}

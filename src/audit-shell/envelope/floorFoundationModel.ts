@@ -109,7 +109,7 @@ export function foundationLayoutArea(snapshot: AtticSnapshot, type: 'basement' |
 }
 function foundationAssemblyFactory(): FoundationAssembly {
   return { id: identifier.create(), type: { state: 'unanswered' }, linearLength: { state: 'unanswered' },
-    floorArea: { state: 'unanswered' }, framing: { nominalSize: { state: 'unanswered' },
+    floorArea: { state: 'unanswered' }, framing: { type: { state: 'unanswered' }, nominalSize: { state: 'unanswered' },
       depth: { state: 'unanswered' }, spacing: { state: 'unanswered' } },
     slabInsulationLocation: { state: 'unanswered' },
     insulation: [], notes: { state: 'unanswered' } } satisfies FoundationAssembly

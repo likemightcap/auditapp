@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { answered, valueOf, type Field, type Measurement } from '../../domain/audit/fields'
 import { catalogs } from '../../domain/options/catalogs'
 import { formatMeasurement } from '../fields/measurementFormatting'
+import { MaterialField } from '../fields/IllustratedChoice'
 import { spacingPresets } from './atticModel'
 import { newInsulation, type Floor, type Insulation } from './floorFoundationModel'
 
@@ -108,6 +109,8 @@ export function FramingFields({ framing, onChange, onInvalid }: {
   onInvalid: (field: 'depth' | 'spacing', invalid: boolean) => void
 }) {
   return <>
+    <OptionalField label="Framing type" value={framing.type} options={catalogs.framingTypes} observations
+      onChange={field => onChange(item => { item.type = field })} />
     <OptionalField label="Framing depth" value={framing.nominalSize} options={catalogs.framingSizes} observations
       onChange={field => { onInvalid('depth', false); onChange(item => { item.nominalSize = field }) }} />
     {(valueOf(framing.nominalSize) === 'other' || framing.depth.state !== 'unanswered') &&
@@ -135,8 +138,7 @@ export function InsulationLayers({ layers, onChange, onInvalid, singleConfigurat
         {!singleConfiguration && <button type="button" className="audit-attic-link"
           onClick={() => onChange(layers.filter(item => item.id !== layer.id))}>Remove layer</button>}</div>
       <div className="audit-attic-modal-grid">
-        <OptionalField label="Insulation material" value={layer.material} options={catalogs.insulationTypes} observations
-          onChange={field => update(layer.id, item => { item.material = field })} />
+        <MaterialField value={layer.material} onChange={field => update(layer.id, item => { item.material = field })} />
         <ThicknessField layer={layer} update={change => update(layer.id, change)}
           onInvalid={invalid => onInvalid(`${layer.id}-thickness`, invalid)} />
         <OptionalField label="R-value" value={layer.rValue} unit="r_value"

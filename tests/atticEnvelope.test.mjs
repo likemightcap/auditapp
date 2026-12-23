@@ -5,7 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
-import { createAuditJob } from '../src/domain/audit/model.ts'
+import { AUDIT_SCHEMA_VERSION, createAuditJob, wallSchema } from '../src/domain/audit/model.ts'
+import { newFloor, newFoundation, newFoundationAssembly } from '../src/audit-shell/envelope/floorFoundationModel.ts'
 import { answered } from '../src/domain/audit/fields.ts'
 import { createMeasurementSettings } from '../src/measurements/model.ts'
 import { IndexedDbAuditRepository } from '../src/repositories/IndexedDbAuditRepository.ts'
@@ -84,6 +85,7 @@ test('version 3 ceilings migrate without changing stable IDs, observations or at
   ceiling.locationDescription = answered('Existing ceiling')
   const legacy = structuredClone(job)
   legacy.schemaVersion = 3
+  for (const ceiling of legacy.envelope.ceilings) delete ceiling.framing.type
   for (const item of legacy.envelope.ceilings) delete item.kneeWallSubtype
   const migrated = decodeAuditRecord(legacy)
   assert.equal(migrated.envelope.ceilings[0].id, ceiling.id)
@@ -176,6 +178,28 @@ test('category overrides remain independent, survive layout revisions, and reset
   await session.flush()
   assert.equal(atticArea(session.getSnapshot().map, session.getSnapshot().preferences, 'FLAT').effective.value.value, 1200)
   assert.equal((await repo.getMeasurementContext(job.id)).settings.overrides.FLAT.state, 'unanswered')
+})
+
+test('version 15 framing gains an unanswered type without touching recorded depth, spacing or insulation', () => {
+  const job = createAuditJob()
+  const { ceilings, floors, foundations, walls } = job.envelope
+  createAtticAssembly(job, 'FLAT')
+  ceilings[0].framing.nominalSize = answered('two_by_eight')
+  ceilings[0].framing.spacing = answered({ kind: 'exact', value: 16, unit: 'in' })
+  walls.push({ ...wallSchema.create(), id: 'wall' })
+  floors.push(newFloor('over_garage'))
+  foundations.push({ ...newFoundation('basement'), assemblies: [newFoundationAssembly('rim_joist')] })
+  const old = structuredClone({ ...job, schemaVersion: 15 })
+  const assemblies = value => [...value.envelope.ceilings, ...value.envelope.walls, ...value.envelope.floors, ...value.envelope.foundations[0].assemblies]
+  for (const assembly of assemblies(old)) delete assembly.framing.type
+  const migrated = decodeAuditRecord(old)
+  assert.equal(migrated.schemaVersion, AUDIT_SCHEMA_VERSION)
+  assert.equal(assemblies(migrated).length, 4)
+  for (const [index, assembly] of assemblies(migrated).entries()) {
+    const { type, ...framing } = assembly.framing
+    assert.deepEqual(type, { state: 'unanswered' })
+    assert.deepEqual({ ...assembly, framing }, assemblies(old)[index])
+  }
 })
 
 test('repeatable assemblies preserve IDs, material, layers, framing, entrances, and honest coverage', async t => {
@@ -328,10 +352,11 @@ test('Attics overview renders five tabs, four compact categories, sources and su
   session.edit(draft => { createAtticAssembly(draft, 'FLAT').area = area(600); createAtticEntrance(draft) })
   const html = renderToStaticMarkup(createElement(EnvelopeInformation, { session, snapshot: session.getSnapshot() }))
   assert.equal((html.match(/role="tab"/g) ?? []).length, 5)
-  assert.match(html, /FLAT area|SLOPE|KNEE WALL|VAULT/)
+  for (const category of ['FLAT', 'SLOPE', 'KNEE WALL', 'VAULT']) assert.match(html, new RegExp(`aria-pressed="${category === 'FLAT'}" data-value="${category}"`))
+  assert.match(html, /Flat attic/)
   assert.match(html, /From Home Layout/)
-  assert.match(html, /Storage excluded · 100 sq ft/)
-  assert.match(html, /Remaining 300 sq ft/)
+  assert.match(html, /Storage already excluded: 100 ft²/)
+  assert.match(html, /300 ft² remaining/)
   assert.match(html, /Add insulation area|Attic entrances/)
   assert.doesNotMatch(html, /audit-attic-modal|Framing depth|Coverage area/)
   assert.doesNotMatch(html, /Layout Revision|Revision \d|home-layout-metrics-and/)

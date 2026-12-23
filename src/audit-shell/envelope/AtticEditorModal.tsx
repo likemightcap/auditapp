@@ -11,7 +11,8 @@ import { AuditFieldInput, type AuditFieldDefinition } from '../fields/AuditField
 import { formatMeasurement, formatMeasurementDifference } from '../fields/measurementFormatting'
 import type { InputCell } from '../fields/fieldInput'
 import { cellFrom } from '../job-info/fields'
-import { entranceDimensionPresets, insulationOptions, rValuePresets, spacingPresets } from './atticModel'
+import { MaterialField } from '../fields/IllustratedChoice'
+import { entranceDimensionPresets, framingChoices, rValuePresets, spacingPresets } from './atticModel'
 import type { AtticSession, AtticSnapshot } from './AtticSession'
 
 type Ceiling = AuditJob['envelope']['ceilings'][number]
@@ -174,7 +175,7 @@ export function AtticEditorModal({ editor, session, snapshot, onClose, mappedAre
   return <dialog ref={dialog} className="audit-attic-modal audit-design-modal" aria-labelledby="audit-attic-modal-title"
     onCancel={event => { if (saving) event.preventDefault(); else onClose() }}>
     <header className="audit-attic-modal-header"><ModalHeading id="audit-attic-modal-title" icon="envelope"
-      title={editor.kind === 'entrance' ? 'Attic entrance' : `${editor.category} insulation area`}
+      title={editor.kind === 'entrance' ? 'Attic entrance' : `${editor.category === 'KNEE WALL' ? 'Knee wall' : editor.category[0] + editor.category.slice(1).toLowerCase()} insulation area`}
       subtitle={editor.kind === 'entrance' ? 'Access and insulation observations' : 'Coverage, framing and insulation'} />
       <button type="button" className="audit-attic-modal-close" aria-label="Close without saving"
         disabled={saving} onClick={onClose}><Icon name="close" /></button></header>
@@ -228,6 +229,9 @@ export function AtticEditorModal({ editor, session, snapshot, onClose, mappedAre
           {difference && <> · Manual value differs by {difference} sq ft</>}
           {manualCoverage && !difference && ' · Using mapped value'}</p>}
         {chosen.length > 0 && mapped === null && <p className="audit-attic-modal-note">Mapped geometry needs review. Enter coverage manually.</p>}
+        <ModalField id="framing-type" label="Framing type" value={ceiling.framing.type}
+          kind="option" options={framingChoices(category)} parse={raw => catalogSchema(catalogs.framingTypes).parse(raw)}
+          onCommit={value => modify(next => { next.framing.type = value })} {...fieldState} />
         <ModalField id="framing-depth" label="Framing depth" value={ceiling.framing.nominalSize}
           kind="option" options={catalogs.framingSizes} parse={raw => catalogSchema(catalogs.framingSizes).parse(raw)}
           onCommit={value => modify(next => { next.framing.nominalSize = value })} {...fieldState} />
@@ -242,9 +246,8 @@ export function AtticEditorModal({ editor, session, snapshot, onClose, mappedAre
           <div className="audit-attic-modal-layer-title"><h3>
             {ceiling.insulation.length > 1 ? `Saved insulation configuration ${index + 1}` : 'Insulation'}</h3></div>
           <div className="audit-attic-modal-grid">
-            <ModalField id={`material-${layer.id}`} label="Insulation type" value={layer.material}
-              kind="option" buttonFirst={false} options={insulationOptions} parse={raw => catalogSchema(insulationOptions).parse(raw)}
-              onCommit={value => modify(next => { next.insulation.find(item => item.id === layer.id)!.material = value })} {...fieldState} />
+            <MaterialField value={layer.material} label="Insulation type"
+              onChange={value => modify(next => { next.insulation.find(item => item.id === layer.id)!.material = value })} />
             <div className="audit-attic-thickness" data-field-id={`/envelope/ceilings/${encodeURIComponent(ceiling.id)}/insulation/${encodeURIComponent(layer.id)}/thickness`}>
               <label htmlFor={`thickness-${layer.id}`}>Thickness <RecordRequirement path={`/envelope/ceilings/${encodeURIComponent(ceiling.id)}/insulation/${encodeURIComponent(layer.id)}/thickness`} /></label>
               <select id={`thickness-${layer.id}`} value={layer.thickness.state === 'answered' &&

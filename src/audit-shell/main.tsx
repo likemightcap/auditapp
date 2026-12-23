@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AuditShell } from './AuditShell'
+import { warmIllustrations } from './illustrations'
 import '../shared/tokens.css'
 import './audit-shell.css'
 import './jobs/jobs.css'
@@ -19,6 +20,7 @@ if (window.parent !== window && new URLSearchParams(window.location.search).has(
       console.warn('Home Audit could not register the service worker.', error)
     })
   }
+  warmIllustrations()
   const repository = new IndexedDbAuditRepository()
   window.addEventListener('pagehide', (event) => { if (!event.persisted) repository.close() })
   createRoot(root).render(<StrictMode><AuditShell repository={repository} /></StrictMode>)

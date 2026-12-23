@@ -6,10 +6,15 @@ import { answered, valueOf } from '../../domain/audit/fields'
 import { catalogs } from '../../domain/options/catalogs'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { formatMeasurement } from '../fields/measurementFormatting'
+import { materialName } from '../fields/IllustratedChoice'
+import { illustration } from '../illustrations'
+import { framingSummary } from './InsulationAreaCard'
 import { FramingFields, InsulationLayers, OptionalField } from './FloorFoundationFields'
 import { floorCategories, floorTitle, cantileverOverlap, garageCoverage, garageOverlap, measuredValue, newFloor, type Floor } from './floorFoundationModel'
 import type { AtticSession, AtticSnapshot } from './AtticSession'
 import './floor-foundation.css'
+
+const floorPictures = { over_garage: 'floor-garage', cantilever: 'floor-cantilever', over_crawlspace: 'floor-crawl', other: 'floor-other' } as const
 
 export function FloorsWorkspace({ session, snapshot }: { session: AtticSession; snapshot: AtticSnapshot }) {
   const [record, setRecord] = useState<Floor | null>(null)
@@ -24,8 +29,8 @@ export function FloorsWorkspace({ session, snapshot }: { session: AtticSession; 
     <div className="audit-attic-overview">{floorCategories.map(category => {
       const entries = floors.filter(item => valueOf(item.type) === category.code)
       return <section key={category.code} className="audit-attic-category">
-        <div className="audit-attic-category-header"><strong>{category.label}</strong>
-          <small>{entries.length} insulation {entries.length === 1 ? 'assembly' : 'assemblies'}</small></div>
+        <div className="audit-assembly-heading"><img src={illustration(floorPictures[category.code])} alt="" />
+          <div><strong>{category.label}</strong><small>{entries.length} insulation {entries.length === 1 ? 'assembly' : 'assemblies'}</small></div></div>
         {category.code === 'over_garage' && mapped !== null &&
           <p className="audit-attic-category-coverage">From Home Layout · conditioned floor overlap: {formatMeasurement(mapped, 'area')} sq ft
             {coverage.assigned > 0 && coverage.difference !== null &&
@@ -35,13 +40,15 @@ export function FloorsWorkspace({ session, snapshot }: { session: AtticSession; 
         {category.code === 'cantilever' && cantilever !== null &&
           <p className="audit-attic-category-coverage">From Home Layout · cantilever / overhang area: {formatMeasurement(cantilever, 'area')} sq ft</p>}
         {entries.map(item => <button key={item.id} type="button" className="audit-attic-summary audit-attic-assembly-row"
+          data-review-record={`/envelope/floors/${encodeURIComponent(item.id)}`}
           onClick={() => { setIsNew(false); setRecord(item) }}>
           <strong>{floorTitle(item)}</strong>
           <span>{measuredValue(item.area) === null ? 'Area not entered' : `${formatMeasurement(measuredValue(item.area)!, 'area')} sq ft`}</span>
-          <span>{item.insulation.length} insulation {item.insulation.length === 1 ? 'layer' : 'layers'}</span>
+          <span>{[materialName(catalogs.insulationTypes, item.insulation[0] && valueOf(item.insulation[0].material)) ?? 'Insulation not recorded',
+            item.insulation.length > 1 ? `${item.insulation.length} layers` : null, framingSummary(item)].filter(Boolean).join(' · ')}</span>
         </button>)}
         <button type="button" className="audit-attic-add" onClick={() => { setIsNew(true); setRecord(newFloor(category.code)) }}>
-          Add floor assembly</button>
+          <Icon name="plus" />Add floor assembly</button>
       </section>
     })}</div>
     {record && <FloorModal key={record.id} initial={record} isNew={isNew} session={session} snapshot={snapshot}

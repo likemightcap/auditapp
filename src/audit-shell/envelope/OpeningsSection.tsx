@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { ModalHeading } from '../DesignSystem'
 import { Icon } from '../Icon'
+import { illustration } from '../illustrations'
 import { useEditingDialog } from '../useEditingDialog'
 import { answered } from '../../domain/audit/fields'
 import { doorSchema, windowSchema, type AuditJob } from '../../domain/audit/model'
@@ -21,6 +22,7 @@ type Window = AuditJob['envelope']['windows'][number]
 type Door = AuditJob['envelope']['doors'][number]
 type Editor = { kind: 'windows' | 'skylights'; record: Window } | { kind: 'doors'; record: Door }
 const titles: Record<Kind, string> = { windows: 'Windows', skylights: 'Skylights', doors: 'Exterior doors' }
+const openingPictures = { windows: 'open-window', skylights: 'open-skylight', doors: 'open-door' } as const
 function OpeningEditor({ editor, snapshot, session, close }: {
   editor: Editor; snapshot: AtticSnapshot; session: AtticSession; close: () => void
 }) {
@@ -178,16 +180,16 @@ export function OpeningsSection({ session, snapshot }: { session: AtticSession; 
       const mapped = mappedOpeningCount(snapshot, kind)
       const summary = openingCountSummary(job.envelope[kind], mapped)
       return <section key={kind} className="audit-attic-category">
-      <div className="audit-attic-category-header"><strong>{titles[kind]}</strong>
-        <small>{job.envelope[kind].length} recorded {kind === 'doors' ? 'systems' : 'types'}
-          {mapped !== null && ` · Home Layout: ${mapped}`}</small></div>
+      <div className="audit-assembly-heading"><img src={illustration(openingPictures[kind])} alt="" />
+        <div><strong>{titles[kind]}</strong><small>{job.envelope[kind].length} recorded {kind === 'doors' ? 'systems' : 'types'}
+          {mapped !== null && ` · Home Layout: ${mapped}`}</small></div></div>
       {mapped !== null && job.envelope[kind].length > 0 &&
         <p className="audit-attic-category-coverage">Recorded: {summary.recorded}{!summary.complete && ' + unmeasured'}
           {' · '}From Home Layout: {mapped}
           {summary.difference !== null && summary.difference !== 0 &&
             ' · Entered total differs from mapped count'}</p>}
       {job.envelope[kind].map(item => <button key={item.id} type="button"
-        className="audit-attic-summary audit-attic-assembly-row" onClick={() =>
+        className="audit-attic-summary audit-attic-assembly-row" data-review-record={`/envelope/${kind}/${encodeURIComponent(item.id)}`} onClick={() =>
           setEditor(kind === 'doors' ? { kind, record: item as Door } : { kind, record: item as Window })}>
         <strong>{openingTitle(kind, item)}</strong>
         {(isLayoutManaged(item) || snapshot.preferences.envelopeLinks.some(link => link.kind === mapKinds[kind] &&
@@ -200,7 +202,7 @@ export function OpeningsSection({ session, snapshot }: { session: AtticSession; 
           record.count = answered(mapped, { source: 'map_geometry', reference: snapshot.layout?.id ?? null,
             recordedAt: new Date().toISOString() })
         setEditor(kind === 'doors' ? { kind, record: record as Door } : { kind, record: record as Window })
-      }}>+ Add {kind === 'doors' ? 'exterior door' : kind === 'windows' ? 'window type' : 'skylight type'}</button>
+      }}><Icon name="plus" />Add {kind === 'doors' ? 'exterior door' : kind === 'windows' ? 'window type' : 'skylight type'}</button>
     </section>})}
     {editor && <OpeningEditor key={editor.record.id} editor={editor} snapshot={snapshot}
       session={session} close={() => setEditor(null)} />}

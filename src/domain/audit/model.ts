@@ -2,7 +2,7 @@ import * as s from "./schema.ts";
 import * as f from "./fields.ts";
 import { catalogs as c, catalogSchema, ductLeakageAssumptions, electricUtilities, gasUtilities, utilityProviderSchema } from "../options/catalogs.ts";
 
-export const AUDIT_SCHEMA_VERSION = 15;
+export const AUDIT_SCHEMA_VERSION = 16;
 export const attachmentSections = ['job', 'building', 'envelope', 'hvac-dhw', 'testing', 'layout'] as const;
 export type AttachmentSection = typeof attachmentSections[number];
 const t = f.textField;
@@ -25,7 +25,7 @@ export const insulationSchema = s.object({
   ...entity, material: option(c.insulationTypes), thickness: measured(f.measurement(["in"])),
   rValue: measured(f.measurement(["r_value"])), condition: t, coveragePercent: n, ...notes,
 });
-const framing = s.object({ nominalSize: option(c.framingSizes), depth: measured(f.length), spacing: measured(f.measurement(["in"])) });
+const framing = s.object({ type: option(c.framingTypes), nominalSize: option(c.framingSizes), depth: measured(f.length), spacing: measured(f.measurement(["in"])) });
 const assembly = {
   ...entity, location: option(c.assemblyLocations), locationDescription: t,
   area: measured(f.area), framing, insulation: s.array(insulationSchema), ...notes,

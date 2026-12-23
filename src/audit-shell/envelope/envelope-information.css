@@ -100,3 +100,52 @@
   .audit-attic-modal { width: calc(100vw - 12px); }
   .audit-attic-modal-header, .audit-attic-modal-body, .audit-attic-modal-footer { padding-left: 12px; padding-right: 12px; }
 }
+
+/* Assembly workspace */
+.audit-envelope-information .audit-attic-category { margin-top: 12px; padding: 12px 14px 14px; gap: 12px; }
+.audit-attic-overview .audit-attic-category { margin-top: 0; }
+.audit-attic-category-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.audit-envelope-information .audit-attic-category-title h3 { font-size: 19px; font-weight: 800; }
+.audit-attic-category-title > .audit-button { margin-left: auto; }
+.audit-attic-category > .audit-area-meter { padding-bottom: 12px; border-bottom: 1px solid var(--ui-border); }
+.audit-insulation-area { padding-bottom: 12px; border-bottom: 1px solid var(--ui-border); }
+.audit-insulation-heading { display: flex; align-items: center; gap: 10px; }
+.audit-insulation-toggle { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; min-height: 44px; padding: 4px 0; border: 0; background: transparent; color: var(--ui-ink); font: inherit; text-align: left; cursor: pointer; }
+.audit-insulation-toggle img { width: 62px; height: 40px; border-radius: 6px; object-fit: cover; }
+.audit-insulation-toggle strong { display: block; font-size: 15px; font-weight: 750; }
+.audit-insulation-toggle small { display: block; margin-top: 1px; font-size: 13px; color: var(--ui-muted); }
+.audit-insulation-toggle > svg { width: 20px; height: 20px; color: var(--ui-muted); }
+.audit-insulation-quick { display: grid; grid-template-columns: 172px 176px minmax(0, 1fr); gap: 0 22px; margin-top: 12px; }
+.audit-insulation-quick > * + * { padding-left: 22px; border-left: 1px solid var(--ui-border); }
+.audit-insulation-facts { display: flex; flex-wrap: wrap; align-content: center; gap: 6px 26px; margin: 0; }
+.audit-insulation-facts dt { font-size: 12.5px; color: var(--ui-muted); }
+.audit-insulation-facts dd { margin: 2px 0 0; font-size: 14.5px; font-weight: 700; color: var(--ui-ink); }
+.audit-attic-add svg { width: 19px; height: 19px; }
+.audit-attic-category > .audit-attic-add { justify-self: start; align-self: start; }
+.audit-envelope-information .audit-attic-entrances { margin: 14px 0 0; }
+
+.audit-assembly-intro { display: flex; align-items: center; gap: 20px; margin-bottom: 12px; padding: 10px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-paper); box-shadow: var(--ui-shadow); }
+.audit-assembly-intro img { width: 210px; height: 124px; border-radius: 8px; object-fit: cover; background: #fff; }
+.audit-assembly-intro h3 { font-size: 19px; font-weight: 800; } .audit-assembly-intro p { margin: 3px 0 12px; font-size: 14px; color: var(--ui-muted); }
+.audit-record-list { display: grid; gap: 9px; }
+.audit-document .audit-record-row { display: flex; align-items: center; gap: 14px; width: 100%; padding: 8px 14px 8px 8px; box-shadow: var(--ui-shadow); text-align: left; }
+.audit-record-row .audit-record-picture { display: grid; place-items: center; width: 76px; height: 52px; background: var(--ui-light); color: var(--ui-pine); }
+.audit-record-text { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.audit-document .audit-record-text strong { font-size: 15.5px; font-family: inherit; font-weight: 750; }
+.audit-record-value { font-weight: 750; text-align: right; font-variant-numeric: tabular-nums; }
+.audit-record-value small { display: block; font-weight: 500; color: var(--ui-muted); }
+.audit-assembly-heading { display: flex; align-items: center; gap: 14px; }
+.audit-assembly-heading img { flex: 0 0 128px; width: 128px; height: 82px; border-radius: 8px; border: 1px solid var(--ui-border); object-fit: cover; background: #fff; }
+.audit-assembly-heading strong { display: block; font-size: 16px; font-weight: 800; letter-spacing: -.02em; line-height: 1.25; color: var(--ui-ink); }
+.audit-assembly-heading small { display: block; margin-top: 4px; font-size: 13px; color: var(--ui-muted); }
+.audit-attic-summary strong { font-family: inherit !important; font-weight: 750 !important; }
+@container audit-main (max-width: 640px) {
+  .audit-insulation-quick { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 12px; }
+  .audit-insulation-quick > :last-child { grid-column: 1 / -1; padding: 0; border: 0; }
+  .audit-assembly-intro img { width: 130px; height: 96px; }
+}
+.audit-document .audit-attic-object { display: flex; align-items: center; justify-content: flex-start; gap: 12px; }
+.audit-document .audit-attic-object > span { flex: 1; text-align: left; }
+.audit-document .audit-attic-mapped-grid { margin-top: 8px; }
+.audit-insulation-area .audit-field-heading { height: 24px; margin-bottom: 2px; }
+.audit-document .audit-attic-mapped > .audit-attic-object > span { text-align: right; font-weight: 700; }
