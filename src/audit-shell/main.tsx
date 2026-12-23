@@ -5,6 +5,7 @@ import '../shared/tokens.css'
 import './audit-shell.css'
 import './jobs/jobs.css'
 import './refinement.css'
+import './shell.css'
 import '../shared/touchEntry'
 import { IndexedDbAuditRepository } from '../repositories/IndexedDbAuditRepository'
 

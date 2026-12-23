@@ -1,5 +1,6 @@
 import { useRef, type InputHTMLAttributes } from 'react'
-import { chooseObservation, enterText, formatPhoneForDisplay, hasObservation, presetCode, type InputCell } from './fieldInput'
+import { Icon } from '../Icon'
+import { chooseObservation, enterText, formatPhoneForDisplay, hasObservation, isNumericInput, presetCode, type InputCell } from './fieldInput'
 
 export function TelephoneInput(props: InputHTMLAttributes<HTMLInputElement> & { value: string }) {
   const formatted = formatPhoneForDisplay(props.value)
@@ -25,6 +26,27 @@ export function SegmentedChoice({ id, label, value, choices, describedBy, invali
     {choices.map((choice) => <button key={choice.code} type="button" aria-pressed={value === choice.code}
       data-value={choice.code} title={value === choice.code && clearSelected ? 'Select again to clear' : undefined}
       onClick={() => onChange(value === choice.code && clearSelected ? 'unanswered' : choice.code)}>{choice.label}</button>)}
+  </div>
+}
+
+// Text entry stays available for exact values; the buttons only move by the field's natural step.
+export function CounterInput({ label, cell, step, min = 0, inputProps, unit, onChange }: {
+  label: string; cell: InputCell; step: number; min?: number; unit?: string
+  inputProps: InputHTMLAttributes<HTMLInputElement>
+  onChange: (cell: InputCell, immediate: boolean) => void
+}) {
+  const raw = typeof cell.input === 'string' ? cell.input.trim() : ''
+  const current = cell.state === 'answered' && isNumericInput(raw) ? Number(raw) : null
+  const move = (direction: 1 | -1) => {
+    const next = current === null ? Math.max(min, direction > 0 ? Math.max(1, step) : min) :
+      Math.max(min, Math.round((current + direction * step) * 1000) / 1000)
+    onChange(enterText(cell, String(next)), true)
+  }
+  return <div className="audit-counter" role="group" aria-label={label}>
+    <button type="button" aria-label={`Decrease ${label.toLowerCase()}`} disabled={current === null || current <= min}
+      onClick={() => move(-1)}><Icon name="minus" /></button>
+    <span className="audit-counter-value"><input {...inputProps} type="text" autoComplete="off" />{unit && <span>{unit}</span>}</span>
+    <button type="button" aria-label={`Increase ${label.toLowerCase()}`} onClick={() => move(1)}><Icon name="plus" /></button>
   </div>
 }
 

@@ -9,10 +9,10 @@ import type { BuildingMeasurementKey } from '../../measurements/BuildingMeasurem
 
 export type BuildingSection = 'general' | 'configuration' | 'foundation' | 'systems'
 export const buildingSections: readonly (SubsectionTab<BuildingSection> & { label: string })[] = [
-  { id: 'general', navLabel: 'General', label: 'General building', icon: 'building' },
-  { id: 'configuration', navLabel: 'Configuration', label: 'Home configuration', icon: 'home' },
-  { id: 'foundation', navLabel: 'Foundation', label: 'Foundation distribution', icon: 'envelope' },
-  { id: 'systems', navLabel: 'Systems', label: 'Property systems', icon: 'hvac-dhw' },
+  { id: 'general', navLabel: 'General', label: 'Building profile', icon: 'home' },
+  { id: 'configuration', navLabel: 'Configuration', label: 'Home configuration', icon: 'zones' },
+  { id: 'foundation', navLabel: 'Foundation', label: 'Foundation distribution', icon: 'foundation' },
+  { id: 'systems', navLabel: 'Systems', label: 'Property systems', icon: 'settings' },
 ]
 export type BuildingField = BoundField<BuildingSection> & { derivedKey?: BuildingMeasurementKey }
 const derivedFields: Record<string, BuildingMeasurementKey> = {
@@ -91,13 +91,13 @@ export const buildingFields: readonly BuildingField[] = [
   field('/building/recessedLighting/present', 'Recessed lighting', 'systems', 'boolean', f.booleanField,
     job => job.building.recessedLighting.present, (job, value) => { job.building.recessedLighting.present = value }),
   { ...field('/building/recessedLighting/count', 'Total recessed lights', 'systems', 'number', f.numberField,
-    job => job.building.recessedLighting.count, (job, value) => { job.building.recessedLighting.count = value }), unit: 'lights' },
+    job => job.building.recessedLighting.count, (job, value) => { job.building.recessedLighting.count = value }), unit: 'lights', numericMode: 'numeric', counterStep: 1 },
   field('/building/bathFans/present', 'Bath fans', 'systems', 'boolean', f.booleanField,
     job => job.building.bathFans.present, (job, value) => { job.building.bathFans.present = value }),
   { ...field('/building/bathFans/count', 'Total number of bath fans', 'systems', 'number', f.numberField,
-    job => job.building.bathFans.count, (job, value) => { job.building.bathFans.count = value }), unit: 'fans', numericMode: 'numeric' },
+    job => job.building.bathFans.count, (job, value) => { job.building.bathFans.count = value }), unit: 'fans', numericMode: 'numeric', counterStep: 1 },
   { ...field('/building/bathFans/improperCount', 'Bath fans needing proper venting and/or insulation', 'systems', 'number', f.numberField,
-    job => job.building.bathFans.improperCount, (job, value) => { job.building.bathFans.improperCount = value }), unit: 'fans', numericMode: 'numeric' },
+    job => job.building.bathFans.improperCount, (job, value) => { job.building.bathFans.improperCount = value }), unit: 'fans', numericMode: 'numeric', counterStep: 1 },
   field('/building/electricallyHeatedHotTub', 'Electrically heated hot tub', 'systems', 'boolean', f.booleanField,
     job => job.building.electricallyHeatedHotTub, (job, value) => { job.building.electricallyHeatedHotTub = value }),
   field('/building/solar/present', 'Existing solar PV', 'systems', 'boolean', f.booleanField,
@@ -105,6 +105,7 @@ export const buildingFields: readonly BuildingField[] = [
   ...(['installedYear', 'panelCount'] as const).map((key): BuildingField => ({
     ...field(`/building/solar/${key}`, key === 'installedYear' ? 'Solar installation year' : 'Solar panel count', 'systems', 'number', f.numberField,
       job => job.building.solar[key], (job, value) => { job.building.solar[key] = value }), numericMode: 'numeric', yearPicker: key === 'installedYear',
+      counterStep: key === 'panelCount' ? 1 : undefined, observationActions: key === 'panelCount',
   })),
   { ...field('/building/solar/size', 'Solar system size', 'systems', 'number', f.field(f.measurement(['kw'])),
     job => job.building.solar.size, (job, value) => { job.building.solar.size = value }), measurementUnit: 'kw', unit: 'kW' },

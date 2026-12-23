@@ -1,7 +1,5 @@
 .audit-conditioned-area { min-width: 0; grid-column: 1 / -1; }
 .audit-derived-field { min-width: 0; }
-.audit-building-information .audit-info-field > label:not(.audit-measurement-unit),
-.audit-building-information .audit-info-field > .audit-info-label { display: flex; align-items: center; min-height: 44px; margin-bottom: 0; }
 .audit-derived-source { font-size: 12px; color: var(--ui-muted); margin-top: 6px; overflow-wrap: anywhere; }
 .audit-derived-source p { margin: 4px 0; }
 .audit-foundation-extra > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
@@ -16,7 +14,44 @@
 .audit-shared-household span { font-size: 12px; font-weight: 400; color: var(--ui-muted); margin-left: 8px; }
 .audit-building-information .audit-info-savebar > [role="status"] { min-width: 0; flex: 1; }
 .audit-building-information .audit-info-savebar { flex-wrap: wrap; }
-.audit-building-information .audit-info-fields { gap: 16px; }
+.audit-building-information .audit-info-fields { gap: 14px 20px; }
+.audit-building-profile { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 0 24px; padding: 4px 2px 12px; }
+.audit-building-figure { display: flex; flex-direction: column; min-width: 0; padding-right: 24px; border-right: 1px solid var(--ui-border); }
+.audit-building-figure .audit-home-preview { flex: 1; }
+.audit-building-measures { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 10px; align-items: start; }
+.audit-building-measures .audit-info-field label { white-space: nowrap; font-size: 12.5px !important; }
+.audit-building-measures .audit-observation-menu, .audit-building-measures .audit-observation-menu summary { width: 28px; flex-basis: 28px; }
+.audit-building-measures .audit-field-heading { gap: 0; }
+.audit-building-facts { display: grid; align-content: start; gap: 9px; min-width: 0; }
+/* A plain source note sits beside its label; differences and resets keep a full line below. */
+.audit-building-facts .audit-derived-field { position: relative; }
+.audit-building-facts .audit-derived-field:not([data-derived-field="/building/averageWallHeight"]) .audit-derived-source:not(:has(.audit-layout-reset, .audit-area-discrepancy, p)) { position: absolute; top: 5px; right: 46px; margin: 0; }
+.audit-building-information .audit-conditioned-area { grid-column: auto; }
+.audit-building-information .audit-layout-source-note { font-size: 11.5px; line-height: 1.35; }
+.audit-household-strip { margin: 0 -16px -16px; padding: 11px 16px 14px; border-top: 1px solid var(--ui-border); background: var(--ui-panel); }
+.audit-household-strip h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 16px; font-weight: 800; }
+.audit-household-strip h3 span { font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--ui-muted); }
+.audit-household-strip > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.audit-household-counter { display: flex; align-items: center; gap: 10px; min-width: 0; padding-inline: 16px; }
+.audit-household-counter:first-child { padding-left: 0; }
+.audit-household-counter + .audit-household-counter { border-left: 1px solid var(--ui-border); }
+.audit-household-counter > svg { width: 25px; height: 25px; }
+.audit-household-counter .audit-info-field { flex: 1; }
+.audit-share-bar { display: flex; gap: 2px; height: 10px; overflow: hidden; border-radius: 10px; background: var(--ui-track); }
+.audit-share-bar i { background: var(--ui-pine); }
+.audit-share-bar i[data-share="1"] { background: #3f8f7b; } .audit-share-bar i[data-share="2"] { background: #8abfae; }
+.audit-share-bar i[data-share="3"] { background: #c48a4a; } .audit-share-bar i[data-share="4"] { background: #8a96a0; }
+@container audit-main (max-width: 800px) {
+  .audit-household-counter { flex-wrap: wrap; padding-inline: 10px; }
+  .audit-household-counter > svg { display: none; }
+}
+@container audit-main (max-width: 640px) {
+  .audit-building-profile { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .audit-building-figure { padding: 0 0 14px; border-right: 0; border-bottom: 1px solid var(--ui-border); }
+  .audit-building-measures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .audit-household-strip > div { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .audit-household-counter, .audit-household-counter:first-child { padding: 0; border: 0; }
+}
 @media (max-width: 600px) {
   .audit-foundation-fields { grid-template-columns: minmax(0, 1fr); }
   .audit-building-information .audit-info-savebar > [role="status"] { flex-basis: 100%; }

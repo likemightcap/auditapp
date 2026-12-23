@@ -39,17 +39,16 @@ export function RecentJobs({ repository }: { repository: AuditRepository }) {
           <p className="audit-list-summary">{state.data.length} {state.data.length === 1 ? 'job' : 'jobs'} · Most recently modified first</p>
           <ul className="audit-job-list">{state.data.map((job) =>
             <li key={job.id}><a className="audit-job-row" href={workspaceHref(job.id)} aria-label={`Open job at ${jobAddress(job)}`}>
-              <div className="audit-job-identity"><span className={`audit-section-emblem${thumbnails.has(job.id) ? ' has-photo' : ''}`}>
-                  {thumbnails.has(job.id) ? <JobThumbnail image={thumbnails.get(job.id)} /> : <Icon name="home" />}</span>
-                <div><h2>{jobAddress(job)}</h2><p>{jobCustomer(job)}</p></div>
-                <span className="audit-job-status">{jobStatus(job)}</span></div>
+              <span className={`audit-job-photo${thumbnails.has(job.id) ? ' has-photo' : ''}`}>
+                {thumbnails.has(job.id) ? <JobThumbnail image={thumbnails.get(job.id)} /> : <Icon name="home" />}</span>
+              <div className="audit-job-identity"><h2>{jobAddress(job)}</h2><p>{jobCustomer(job)}</p></div>
+              <span className="audit-job-status" data-status={job.status === 'complete' || job.status === 'submitted' ? 'done' : undefined}>{jobStatus(job)}</span>
               <dl className="audit-job-facts">
                 <div><dt>Audit date</dt><dd>{fieldText(job.auditMetadata.auditDate)}</dd></div>
-                <div><dt>Completion</dt><dd title="A completion policy has not been approved.">Not configured</dd></div>
                 <div><dt>Submission</dt><dd>{submissionStatus(job)}</dd></div>
                 <div><dt>Last modified</dt><dd><time dateTime={job.updatedAt}>{modifiedDate.format(new Date(job.updatedAt))}</time></dd></div>
               </dl>
-              <span className="audit-card-action">Open Job <Icon name="arrow" /></span>
+              <Icon name="next" />
             </a></li>)}</ul>
         </>)}
     </div>

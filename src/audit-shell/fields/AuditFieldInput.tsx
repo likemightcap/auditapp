@@ -2,9 +2,10 @@ import type { FieldPresentation } from '../../domain/audit/fieldOwnership'
 import { useState } from 'react'
 import { chooseObservation, convertPitchUnit, enterDate, enterText, formatNumericInput, formatPhoneForDisplay, hasObservation, observationStates, type InputCell } from './fieldInput'
 import type { MeasurementFormat } from './measurementFormatting'
-import { PresetWithCustomInput, SegmentedChoice, TelephoneInput } from './InputControls'
+import { CounterInput, PresetWithCustomInput, SegmentedChoice, TelephoneInput } from './InputControls'
 import { YearInput } from './YearInput'
 import { CheckGlyph } from '../DesignSystem'
+import { Icon } from '../Icon'
 import { useFieldRequirement } from '../review/ReviewContext'
 import type { RequirementState } from '../progress'
 import './field-controls.css'
@@ -19,6 +20,8 @@ export interface AuditFieldDefinition {
   numericMode?: 'numeric' | 'decimal'
   presets?: readonly { code: string; label: string }[]
   unit?: string
+  /** Shows - / + buttons around exact entry. */
+  counterStep?: number
   units?: readonly { code: string; label: string }[]
   contextualStates?: readonly ('not_observed' | 'not_applicable')[]
   buttonFirst?: boolean
@@ -52,9 +55,9 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
   const segmented = field.kind === 'boolean' || field.kind === 'option' && choices !== undefined &&
     (field.buttonFirst ? choices.length <= 8 : choices.length + (field.unknownChoice ? 1 : 0) <= 4)
   const allowUnknownToggle = access.editable && field.unknownChoice && !field.contextualStates?.length && !segmented && field.kind !== 'chips' &&
-    field.kind !== 'option' && !(field.kind === 'number' && field.presets)
+    field.kind !== 'option' && !field.counterStep && !(field.kind === 'number' && field.presets)
   const descriptionId = [error && `${id}-error`, access.caption && `${id}-source`, observation && `${id}-observation`,
-    field.unit && `${id}-unit`, requirement && `${id}-requirement`].filter(Boolean).join(' ') || undefined
+    field.unit && !(field.unit === 'ft' && field.presets) && `${id}-unit`, requirement && `${id}-requirement`].filter(Boolean).join(' ') || undefined
   const displayValue = observation ? `${stateLabel}${cell.reason ? `: ${cell.reason}` : ''}` :
     cell.state === 'unanswered' ? 'Not entered' : field.kind === 'chips'
       ? (Array.isArray(cell.input) ? cell.input.map((code) => choices?.find((choice) => choice.code === code)?.label ?? code).join(', ') : '') || 'No concerns'
@@ -69,13 +72,15 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(enterText(cell, event.target.value), false),
   }
   const secondaryStates = field.observationActions && access.editable && (field.kind !== 'option' || segmented)
+  const presetUnit = field.unit === 'ft' ? ' ft' : ''
+  const presets = presetUnit ? field.presets?.map(item => ({ ...item, label: `${item.label}${presetUnit}` })) : field.presets
   const inlineUnit = field.unit && field.kind === 'number' && !field.presets && !field.units && access.editable && !field.yearPicker
   const requirementCheck = requirement === 'required_satisfied' ? <CheckGlyph /> : null
   const fieldLabel = (field.kind === 'chips' || segmented) && access.editable ? <span className="audit-info-label" data-requirement={requirement}>{field.label}{requirementCheck}</span> : <label htmlFor={id} data-requirement={requirement}>{field.label}{requirementCheck}</label>
   return <div className={`audit-info-field${field.kind === 'chips' || field.kind === 'notes' ? ' audit-info-field-wide' : ''}`}
     data-field-id={field.id} data-read-only={!access.editable} data-button-first={field.buttonFirst}>
     {secondaryStates ? <div className="audit-field-heading">{fieldLabel}
-      <details className="audit-observation-menu"><summary aria-label={`${field.label}: more options`}>...</summary>
+      <details className="audit-observation-menu"><summary aria-label={`${field.label}: more options`}><Icon name="more" /></summary>
         <div role="group" aria-label={`${field.label}: observation options`}>
           {observationStates.map(([state, name]) => <button key={state} type="button" data-observation={state}
             aria-pressed={cell.state === state} onClick={event => {
@@ -123,8 +128,10 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
         customMode={customMode} onCustomMode={custom => onCustomMode?.(custom)}
         onObservation={state => onChange(chooseObservation(cell, state), true)}
         onChange={value => onChange(enterText(cell, value), true)} /> :
-      field.kind === 'number' && field.presets ? <PresetWithCustomInput
-        id={id} label={field.label} cell={cell} presets={field.presets} inputProps={textProps}
+      field.kind === 'number' && field.counterStep ? <CounterInput label={field.label} cell={cell} step={field.counterStep}
+        inputProps={{ ...textProps, placeholder: observation ? stateLabel : '–' }} onChange={onChange} /> :
+      field.kind === 'number' && presets ? <PresetWithCustomInput
+        id={id} label={field.label} cell={cell} presets={presets} inputProps={textProps}
         buttonFirst={field.buttonFirst} customLabel={field.customLabel} clearSelected={field.clearSelected}
         unknownChoice={field.unknownChoice && !field.buttonFirst}
         contextualStates={field.contextualStates}
@@ -147,7 +154,7 @@ export function AuditFieldInput({ field, cell, access, error, onChange, onFocus,
         Unknown
       </button>
     </div>}
-    {field.unit && !inlineUnit && <span id={`${id}-unit`} className="audit-input-unit">{field.unit}</span>}
+    {field.unit && !inlineUnit && !(presetUnit && field.presets) && <span id={`${id}-unit`} className="audit-input-unit">{field.unit}</span>}
     {field.units && <label className="audit-measurement-unit">Units
       <select aria-label={`${field.label}: units`} disabled={!access.editable} value={cell.unit ?? field.units[0]?.code}
         onChange={event => onChange(convertPitchUnit(cell, event.target.value), true)}>

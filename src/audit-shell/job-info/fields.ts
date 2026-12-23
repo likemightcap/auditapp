@@ -8,7 +8,6 @@ import { binding, type BoundField, type BindingContext as Context, type FieldVal
 import { buildingFields } from '../building/fields.ts'
 import type { SubsectionTab } from '../SubsectionNavigation'
 import { isNumericInput, type InputCell } from '../fields/fieldInput.ts'
-import { jobInputPresets } from '../../domain/options/inputPresets.ts'
 import { effectiveFoundation } from '../../measurements/BuildingBridge.ts'
 import { syncBathFanFinding } from '../../domain/building/bathFans.ts'
 import type { MapMeasurements } from '../../measurements/model.ts'
@@ -87,7 +86,7 @@ export const jobFields: readonly JobField[] = [
       ...binding(`/household/${key}`, ['Years owned', 'Number of occupants', 'Bedrooms', 'Bathrooms'][index],
         'household', 'number', f.numberField, (job) => job.household[key], (job, value) => { job.household[key] = value }),
       numericMode: key === 'occupants' || key === 'bedrooms' ? 'numeric' as const : 'decimal' as const,
-      presets: key === 'yearsOwned' ? undefined : jobInputPresets[key],
+      counterStep: key === 'bathrooms' ? 0.5 : 1, observationActions: true,
     })),
   binding('/household/hoa', 'HOA membership', 'household', 'boolean', f.booleanField,
     (job) => job.household.hoa, (job, value) => { job.household.hoa = value }),

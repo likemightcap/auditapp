@@ -57,11 +57,11 @@ export function PhotoActions({ scope, onTake, onAdd }: { scope: string; onTake?:
   return <>
     <button className="audit-button audit-photo-action" type="button" disabled={!onTake} onClick={onTake}
       title={onTake ? `${scope}: use the camera where supported, or select a file` : 'Open a saved audit section to take photos'}>
-      <Icon name="camera" /><span>Take Photos</span>
+      <Icon name="camera" /><span>Take photo</span>
     </button>
     <button className="audit-button audit-button-secondary audit-photo-action" type="button" disabled={!onAdd} onClick={onAdd}
       title={onAdd ? `${scope}: select images from this device` : 'Open a saved audit section to add photos'}>
-      <Icon name="gallery" /><span>Add Photos</span>
+      <Icon name="gallery" /><span>Add photos</span>
     </button>
   </>
 }

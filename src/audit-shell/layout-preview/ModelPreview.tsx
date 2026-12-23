@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import type { LayoutDocument } from '../../layout/layoutDocument'
-import { Icon } from '../Icon'
 
 const snapshots = new Map<string, Blob>()
 
@@ -47,19 +46,13 @@ async function exterior(layout: LayoutDocument, signal: AbortSignal) {
   return image
 }
 
-export function ModelPreview({
-  layout,
-  open,
-  opening,
-}: {
-  layout: LayoutDocument
-  open: () => void
-  opening: boolean
-}) {
+/** Object URL of the exterior snapshot, 'error', or null while it renders. */
+export function useExterior(layout: LayoutDocument) {
   const [result, setResult] = useState<string | null>(null)
   useEffect(() => {
     const controller = new AbortController()
     let url: string | undefined
+    setResult(null)
     void exterior(layout, controller.signal)
       .then((image) => {
         if (controller.signal.aborted) return
@@ -74,33 +67,5 @@ export function ModelPreview({
       if (url) URL.revokeObjectURL(url)
     }
   }, [layout])
-
-  return (
-    <article className="audit-model-tile">
-      <button
-        type="button"
-        className="audit-model-open"
-        onClick={open}
-        disabled={opening}
-        aria-label="View exterior in 3D"
-      >
-        <span className="audit-model-name">
-          3D Exterior
-          <Icon name="cube" />
-        </span>
-        {result && result !== 'error' ? (
-          <img
-            className="audit-model-image"
-            src={result}
-            alt="Three-quarter exterior view of the home"
-            draggable={false}
-          />
-        ) : (
-          <span className="audit-model-image audit-floor-message" role="status">
-            {result === 'error' ? 'Exterior preview unavailable' : 'Rendering exterior…'}
-          </span>
-        )}
-      </button>
-    </article>
-  )
+  return result
 }

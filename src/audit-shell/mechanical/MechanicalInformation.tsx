@@ -760,7 +760,7 @@ function ZoneModal({ zoneId, session, snapshot, close }: {
   </dialog>
 }
 export function MechanicalInformation({ session, snapshot, onOpenLayout }: {
-  session: AtticSession; snapshot: AtticSnapshot; onOpenLayout?: () => void
+  session: AtticSession; snapshot: AtticSnapshot; onOpenLayout?: () => void; repository?: object
 }) {
   const preference = useSubsectionPreference<Section>(session.id, 'hvac-dhw', sections, 'zones')
   const section = preference.selected

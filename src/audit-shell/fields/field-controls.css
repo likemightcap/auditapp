@@ -1,8 +1,25 @@
-.audit-segmented-choice { display: flex; flex-wrap: wrap; gap: 6px; }
-.audit-segmented-choice button { flex: 1 1 auto; min-width: 44px; max-width: 100%; white-space: nowrap; min-height: 44px; padding: 9px 10px;
-  border: 1px solid var(--ui-border); border-radius: 7px; background: var(--ui-panel); color: var(--ui-ink); font: inherit; font-size: 16px; cursor: pointer; }
-.audit-segmented-choice [aria-pressed="true"] { background: var(--ui-pine); border-color: var(--ui-pine); color: #fff; }
-.audit-segmented-choice button:focus-visible { outline: 2px solid var(--ui-pine); outline-offset: 2px; }
+/* One joined control: options share a frame, the choice is a solid block. */
+.audit-segmented-choice {
+  display: flex; flex-wrap: wrap; gap: 1px; padding: 0; overflow: hidden; border: 1px solid var(--ui-border); border-radius: var(--ui-control-radius);
+  background: var(--ui-border); box-shadow: 0 1px 2px #0f1d2b0a;
+}
+.audit-segmented-choice > button {
+  flex: 1 1 auto; min-width: 44px; max-width: 100%; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 0;
+  background: #fbfaf9; color: var(--ui-ink); font: inherit; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; cursor: pointer;
+}
+.audit-segmented-choice > button:hover:not([aria-pressed="true"]) { background: var(--ui-light); }
+.audit-segmented-choice > button[aria-pressed="true"] { position: relative; background: linear-gradient(180deg, #03584a, var(--ui-pine)); color: #fff; font-weight: 750; border-radius: 6px; box-shadow: 0 0 0 1px var(--ui-pine); }
+.audit-segmented-choice > button:focus-visible { position: relative; z-index: 1; outline: 3px solid var(--ui-focus); outline-offset: -3px; }
+.audit-segmented-choice[aria-invalid="true"] { border-color: var(--ui-danger); }
+
+/* Counter: large targets around an exact, editable value. */
+.audit-counter { display: grid; grid-template-columns: 46px minmax(48px, 1fr) 46px; max-width: 220px; overflow: hidden; border: 1px solid var(--ui-border); border-radius: var(--ui-control-radius); background: #fff; box-shadow: 0 1px 2px #0f1d2b0a; }
+.audit-counter > button { display: grid; place-items: center; min-height: 44px; border: 0; background: #fbfaf9; color: var(--ui-ink); cursor: pointer; }
+.audit-counter > button:hover:not(:disabled) { background: var(--ui-light); }
+.audit-counter > button svg { width: 19px; height: 19px; }
+.audit-counter-value { display: flex; align-items: center; justify-content: center; border-inline: 1px solid var(--ui-border); }
+.audit-document .audit-counter-value > input:not([type="checkbox"]):not([type="radio"]) { width: 100%; min-width: 0; min-height: 44px; padding: 4px; border: 0; border-radius: 0; box-shadow: none; background: transparent; text-align: center; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.audit-counter:focus-within { border-color: var(--ui-pine); }
 .audit-preset-input { display: flex; flex-wrap: wrap; gap: 8px; }
 .audit-preset-input > select { flex: 1 1 130px; }
 .audit-preset-input > input { flex: 1 1 100px; }
@@ -15,18 +32,18 @@
 .audit-info-field input[type="date"] { min-inline-size: 0; max-inline-size: 100%; appearance: auto; }
 .audit-info-field input[type="date"] { display: block; inline-size: 100%; box-sizing: border-box; -webkit-appearance: none; }
 .audit-info-field input[type="date"]::-webkit-date-and-time-value { text-align: left; min-width: 0; }
-.audit-field-heading { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 44px; }
+.audit-field-heading { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 28px; margin-bottom: 4px; }
 .audit-field-heading > label, .audit-field-heading > .audit-info-label { margin: 0; font-size: 14px; font-weight: 600; }
 .audit-observation-menu { flex: 0 0 44px; }
-.audit-observation-menu summary { list-style: none; display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; color: var(--ui-muted); border-radius: 6px; }
+.audit-observation-menu summary { list-style: none; display: grid; place-items: center; width: 44px; height: 44px; margin-block: -8px; cursor: pointer; color: var(--ui-muted); border-radius: 6px; }
 .audit-observation-menu summary::-webkit-details-marker { display: none; }
 .audit-observation-menu[open] { z-index: 3; }
-.audit-observation-menu > div { position: absolute; right: 0; top: 44px; width: min(190px, 100%); padding: 6px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-paper); box-shadow: 0 6px 20px #18382e22; }
+.audit-observation-menu > div { position: absolute; right: 0; top: 34px; width: 190px; max-width: 80vw; padding: 6px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-paper); box-shadow: 0 6px 20px #18382e22; }
 .audit-observation-menu button { display: block; width: 100%; min-height: 44px; background: var(--ui-paper); border: 0; text-align: left; padding: 8px; font: inherit; font-size: 16px; color: var(--ui-ink); cursor: pointer; }
 .audit-observation-menu button[aria-pressed="true"] { background: var(--ui-panel); }
 .audit-preset-input > .audit-segmented-choice { flex: 1 1 100%; }
-.audit-info-field[data-button-first="true"] .audit-segmented-choice:not(.audit-compass-choice) button { flex: 1 1 auto; max-width: 100%; overflow-wrap: anywhere; }
 .audit-compass-choice { display: grid; grid-template-columns: repeat(3, minmax(44px, 1fr)); max-width: 280px; }
+.audit-compass-choice::before { content: ""; grid-area: 2 / 2; background: #fbfaf9; }
 .audit-compass-choice [data-value="value:n"] { grid-area: 1 / 2; }
 .audit-compass-choice [data-value="value:ne"] { grid-area: 1 / 3; }
 .audit-compass-choice [data-value="value:e"] { grid-area: 2 / 3; }

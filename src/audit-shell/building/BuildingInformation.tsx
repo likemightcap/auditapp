@@ -15,8 +15,15 @@ import { ConditionedArea } from './ConditionedArea'
 import { DerivedBuildingField } from './DerivedBuildingField'
 import { effectiveFoundation } from '../../measurements/BuildingBridge'
 import { formatMeasurement } from '../fields/measurementFormatting'
+import { HomePreview, useSavedLayout } from '../layout-preview/HomePreview'
+import { Icon, type IconName } from '../Icon'
 import '../job-info/job-information.css'
 import './building-information.css'
+
+const figureFields = ['/building/conditionedArea', '/building/houseLength', '/building/houseWidth']
+const householdIcons: Record<string, IconName> = {
+  '/household/occupants': 'users', '/household/bedrooms': 'bed', '/household/bathrooms': 'bath',
+}
 
 export function BuildingInformation({ session, snapshot, repository }: {
   session: JobSession; snapshot: JobSnapshot; repository: AuditRepository
@@ -24,6 +31,7 @@ export function BuildingInformation({ session, snapshot, repository }: {
   const body = useRef<HTMLDivElement>(null)
   const layout = useBuildingLayout(repository, session.id)
   const map = layout.state.status === 'ready' ? layout.state.map : null
+  const saved = useSavedLayout(repository, session.id)
   useEffect(() => { session.setBuildingMeasurements(map) }, [session, map])
   const base = snapshot.base
   if (!base) throw new Error('Building Information needs a loaded record.')
@@ -72,13 +80,14 @@ export function BuildingInformation({ session, snapshot, repository }: {
     : field.derivedKey ? <DerivedBuildingField key={field.id} field={field} session={session} snapshot={snapshot}
       draft={draft} draftError={preview.errors[field.id]} layout={layout.state} />
       : <FieldEditor key={field.id} field={retainedHomeType(field)} session={session} snapshot={snapshot} />
+  const width = map?.building.values.houseWidth
   return <section className="audit-job-information audit-contextual-workspace audit-building-information" aria-label="Building information editor" data-job-id={session.id}>
     <SubsectionNavigation items={buildingSections} selected={section.id} panelId="audit-building-subsection"
       label="Building information subsections" onSelect={select} contextual />
     <div ref={body} id="audit-building-subsection" className="audit-info-body audit-scroll-region" role="tabpanel"
       aria-labelledby={`audit-building-subsection-tab-${section.id}`} tabIndex={0}>
       <SessionMessages session={session} snapshot={snapshot} module="building" />
-      <PanelHeading icon={section.icon} title={section.id === 'general' ? 'General Building Information' : section.label} subsection={section.id} />
+      <PanelHeading icon={section.icon} title={section.label} subsection={section.id} />
       {sourceCaptions.length > 0 && <aside className="audit-source-summary" aria-label="Field sources">
         {sourceCaptions.map(caption => <p key={caption}>{caption}</p>)}
         <p>Shaded values are read-only. Other fields remain editable.</p>
@@ -91,17 +100,32 @@ export function BuildingInformation({ session, snapshot, repository }: {
         <p className="audit-info-hint">Shared-wall percentages describe each side independently.</p>}
       {section.id === 'foundation' && <div className="audit-foundation-total" role="status" data-field-id="/building/foundation/complete">
         <strong><span data-foundation-total>{formatMeasurement(displayedTotal, 'percentage')}</span>% accounted for{total.total > 100 ? ' - exceeds 100% before display rounding' : remaining !== '0' ? ` - ${remaining}% remaining` : ''}</strong>
+        <span className="audit-share-bar" aria-hidden="true">{shares.map((share, index) => {
+          const value = Math.max(0, Math.min(100, valueOf(share) ?? 0))
+          return value ? <i key={index} data-share={index} style={{ width: `${value}%` }} /> : null
+        })}</span>
         {snapshot.errors['/building/foundation/complete'] && <p role="alert">{snapshot.errors['/building/foundation/complete']}</p>}
       </div>}
-      <div className={`audit-info-fields${section.id === 'foundation' ? ' audit-foundation-fields' : ''}`}>
+      {section.id === 'general' ? <>
+        <div className="audit-building-profile">
+          <div className="audit-building-figure">
+            <HomePreview read={saved}>{typeof width?.value === 'number' && <span className="audit-dimension-line"><span>{formatMeasurement(width.value, 'length')}′</span></span>}</HomePreview>
+            <div className="audit-building-measures">{fields.filter(field => figureFields.includes(field.id)).map(renderField)}</div>
+          </div>
+          <div className="audit-building-facts">{fields.filter(field => !figureFields.includes(field.id)).map(renderField)}</div>
+        </div>
+        <section className="audit-household-strip" aria-label="Household">
+          <h3><Icon name="users" />Household <span>Shared with Job</span></h3>
+          <div>{household.map(field => <div key={field.id} className="audit-household-counter"><Icon name={householdIcons[field.id]} />
+            <FieldEditor field={{ ...field, label: field.id === '/household/occupants' ? 'Occupants' : field.label }} session={session} snapshot={snapshot} /></div>)}</div>
+        </section>
+      </> : <div className={`audit-info-fields${section.id === 'foundation' ? ' audit-foundation-fields' : ''}`}>
         {primaryFields.map(renderField)}
         {extraFoundation.length > 0 && <details className="audit-info-field-wide audit-foundation-extra" open={extraRelevant || undefined}>
           <summary>Additional foundation types</summary>
           <div className="audit-info-fields">{extraFoundation.map(renderField)}</div>
         </details>}
-        {household.length > 0 && <h3 className="audit-info-field-wide audit-shared-household">Household <span>Shared with Job</span></h3>}
-        {household.map(field => <FieldEditor key={field.id} field={field} session={session} snapshot={snapshot} />)}
-      </div>
+      </div>}
     </div>
     <SessionSaveBar session={session} snapshot={snapshot} />
   </section>

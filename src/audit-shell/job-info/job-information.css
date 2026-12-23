@@ -9,7 +9,7 @@
 .audit-info-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .audit-info-field { min-width: 0; }
 .audit-info-field-wide { grid-column: 1 / -1; }
-.audit-info-field > label, .audit-info-label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+.audit-info-field > label, .audit-info-label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
 .audit-info-field > input + input, .audit-info-field > select + input { margin-top: 8px; }
 .audit-info-field [aria-invalid="true"] { border-color: #a83232; }
 .audit-info-field input:disabled, .audit-info-field textarea:disabled { color: var(--ui-muted); background: var(--ui-panel); opacity: 1; }
@@ -45,4 +45,40 @@
 @media (max-width: 600px) {
   .audit-info-fields { grid-template-columns: minmax(0, 1fr); }
   .audit-info-body { padding: 14px; }
+}
+
+/* Customer: one person at a time, with the property they belong to. */
+.audit-person-tabs { max-width: 500px; margin: 0 0 12px; }
+.audit-person { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px 22px; align-items: center; padding-bottom: 14px; border-bottom: 1px solid var(--ui-border); }
+.audit-person[hidden] { display: none; }
+.audit-person-avatar { display: grid; place-items: center; width: 74px; height: 74px; border-radius: 50%; background: #bfdbd3; color: #0b2f2c; font-size: 27px; font-weight: 750; letter-spacing: -.02em; }
+.audit-person-avatar svg { width: 34px; height: 34px; }
+.audit-person-row { position: relative; min-width: 0; }
+.audit-person-row:not([data-kind="text"]) { grid-column: 1 / -1; }
+.audit-person-row:not([data-kind="text"]) .audit-info-field { display: grid; grid-template-columns: 152px minmax(0, 1fr); align-items: center; }
+.audit-person-row:not([data-kind="text"]) .audit-info-field > label { margin: 0; }
+.audit-person-row .audit-info-field > :is(.audit-input-preview, .audit-field-error, .audit-observation-note) { grid-column: 2; }
+.audit-person-row > svg { position: absolute; right: 14px; bottom: 11px; width: 21px; height: 21px; color: var(--ui-ink); pointer-events: none; }
+.audit-person-row[data-kind="tel"] .audit-input-preview { position: absolute; right: 48px; bottom: 12px; margin: 0; }
+.audit-person-row:has(.audit-field-error) > svg { display: none; }
+.audit-document .audit-contextual-workspace .audit-person-row input { padding-right: 46px; }
+html.audit-document .audit-contextual-workspace .audit-person-row[data-kind="text"] .audit-info-field input:not([type="checkbox"]):not([type="radio"]) { min-height: 48px; font-size: 23px; font-weight: 750; letter-spacing: -.02em; background: transparent; box-shadow: none; }
+.audit-person-row[data-kind="text"] .audit-info-field > label { margin-bottom: 2px; font-size: 12.5px !important; }
+.audit-property-card { display: flex; align-items: center; gap: 18px; margin-top: 14px; padding: 9px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-paper); box-shadow: var(--ui-shadow); }
+.audit-property-card .audit-property-image { flex-basis: 150px; height: 84px; }
+.audit-property-card > div { flex: 1; min-width: 0; padding-left: 16px; border-left: 1px solid var(--ui-border); }
+.audit-property-card strong { font-size: 19px; font-weight: 800; letter-spacing: -.02em; color: var(--ui-ink); }
+.audit-property-card p { margin: 3px 0 0; font-size: 14px; color: var(--ui-muted); }
+.audit-info-fields-concerns { grid-template-columns: minmax(0, 1fr); }
+.audit-info-fields-household { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.audit-retained-contacts { padding: 14px; }
+.audit-retained-contacts h3 { margin: 0 0 6px; font-size: 16px; }
+.audit-source-chip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border: 1px solid #cfe4dc; border-radius: 7px; background: #e5f1ed; color: var(--ui-pine); font-size: 12px; font-weight: 700; }
+.audit-source-chip svg { width: 15px; height: 15px; }
+@container audit-main (max-width: 580px) {
+  .audit-person { grid-template-columns: 54px minmax(0, 1fr); gap: 10px 12px; }
+  .audit-person-avatar { width: 54px; height: 54px; font-size: 20px; }
+  .audit-person-row:not([data-kind="text"]) .audit-info-field { grid-template-columns: minmax(0, 1fr); }
+  .audit-person-row .audit-info-field > :is(.audit-input-preview, .audit-field-error, .audit-observation-note) { grid-column: 1; }
+  .audit-property-card { flex-wrap: wrap; }
 }

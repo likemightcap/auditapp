@@ -6,7 +6,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { IDBFactory } from 'fake-indexeddb'
 import { enterDate, enterText, formatPhoneForDisplay, presetCode } from '../src/audit-shell/fields/fieldInput.ts'
-import { jobInputPresets } from '../src/domain/options/inputPresets.ts'
+import { buildingInputPresets } from '../src/domain/options/inputPresets.ts'
 import { applyEdits, fieldById, jobFields, sections, jobFieldPresentation } from '../src/audit-shell/job-info/fields.ts'
 import { JobSession } from '../src/audit-shell/job-info/JobSession.ts'
 import { buildNewJob, emptyNewJob } from '../src/audit-shell/jobs/jobDetails.ts'
@@ -98,38 +98,33 @@ test('whole counts and decimal measurements get appropriate keyboard hints, with
   }
 })
 
-test('approved numeric presets are exact shortcuts, with no defaults or changed canonical enumeration', () => {
-  assert.deepEqual(jobInputPresets.occupants.map(({ code }) => code), ['1', '2', '3', '4', '5', '6'])
-  assert.deepEqual(jobInputPresets.bedrooms.map(({ code }) => code), ['0', '1', '2', '3', '4', '5', '6'])
-  assert.deepEqual(jobInputPresets.bathrooms.map(({ code }) => code), ['1', '1.5', '2', '2.5', '3', '3.5', '4'])
-  for (const [key, presets] of Object.entries(jobInputPresets)) {
+test('household counters step from the saved number, keep exact entry, and never invent a starting answer', () => {
+  for (const [key, step] of [['occupants', 1], ['bedrooms', 1], ['bathrooms', 0.5], ['yearsOwned', 1]]) {
     const id = `/household/${key}`
-    assert.match(renderField(id), /value="unanswered" selected/)
-    assert.doesNotMatch(renderField(id), /id="[^"]+-exact"/)
-    for (const preset of presets) {
-      const result = applyEdits(starter(), { [id]: cell(preset.code) }, () => 'test-id')
-      assert.deepEqual(result.errors, {})
-      assert.equal(fieldById(id).get(result.job).value, Number(preset.code))
-      assert.equal(presetCode(cell(preset.code), presets), preset.code)
-    }
+    assert.equal(fieldById(id).counterStep, step)
+    const empty = renderField(id)
+    assert.match(empty, /<button[^>]*aria-label="Decrease [^"]+"[^>]*disabled/)
+    assert.match(empty, /<input[^>]*value=""/)
+    assert.doesNotMatch(empty, /<select/)
+    const result = applyEdits(starter(), { [id]: cell('3') }, () => 'test-id')
+    assert.deepEqual(result.errors, {})
+    assert.equal(fieldById(id).get(result.job).value, 3)
   }
-  assert.equal(presetCode(cell('2.0'), jobInputPresets.bathrooms), '2')
-  assert.equal(presetCode(cell(''), jobInputPresets.bedrooms), undefined)
-  assert.equal(presetCode(cell('0x1'), jobInputPresets.bedrooms), undefined)
-  assert.equal(presetCode(cell('2e0'), jobInputPresets.bathrooms), undefined)
-})
-
-test('custom values, zero outside presets and invalid intermediate input reveal exact entry without coercion', () => {
-  for (const raw of ['0', '9', '.']) {
-    const html = renderField('/household/occupants', cell(raw))
-    assert.match(html, /value="custom" selected/)
-    assert.match(html, /aria-label="Number of occupants: exact value"/)
-    assert.ok(html.includes(`value="${raw}"`))
-  }
-  assert.match(renderField('/household/bathrooms', blank, { customMode: true }), /id="[^"]+-exact"/)
+  assert.match(renderField('/household/occupants', cell('0')), /aria-label="Decrease number of occupants"[^>]*disabled/)
+  for (const raw of ['0', '9', '.', '4.25']) assert.ok(renderField('/household/bathrooms', cell(raw)).includes(`value="${raw}"`))
   assert.equal(enterText(cell('5'), '').state, 'unanswered')
   assert.ok(applyEdits(starter(), { '/household/occupants': cell('.') }, () => 'test-id').errors['/household/occupants'])
   assert.ok(applyEdits(starter(), { '/household/bathrooms': cell('1.25') }, () => 'test-id').errors['/household/bathrooms'])
+})
+
+test('numeric presets are exact shortcuts; values outside them reveal exact entry without coercion', () => {
+  const presets = buildingInputPresets.floorsAboveGrade
+  assert.equal(presetCode(cell('2.0'), presets), '2')
+  for (const raw of ['', '0x1', '2e0']) assert.equal(presetCode(cell(raw), presets), undefined)
+  const html = renderField('/building/floorsAboveGrade', cell('2.75'))
+  assert.match(html, /aria-label="Floors above grade: exact value"/)
+  assert.ok(html.includes('value="2.75"'))
+  assert.match(renderField('/building/floorsAboveGrade', blank, { customMode: true }), /id="[^"]+-exact"/)
 })
 
 test('HOA and bill availability use segmented choices while long catalogs remain selects', () => {
@@ -163,28 +158,28 @@ test('custom-entry UI state and values survive section changes but never create 
   const session = new JobSession(job.id, repository, () => {})
   t.after(() => { session.pause(); repository.close() })
   await session.load()
-  session.setCustomEntry('/household/bathrooms', true)
+  session.setCustomEntry('/building/floorsAboveGrade', true)
   assert.equal(session.getSnapshot().dirty.length, 0, 'Choosing exact mode fabricated an answer')
-  session.edit('/household/bathrooms', cell('4.5'))
+  session.edit('/building/floorsAboveGrade', cell('3.5'))
   session.selectSection('customer')
   await session.save()
-  session.selectSection('household')
-  assert.ok(session.getSnapshot().customFields.includes('/household/bathrooms'))
-  assert.equal(session.cell('/household/bathrooms').input, '4.5')
-  session.setCustomEntry('/household/bathrooms', false)
-  session.edit('/household/bathrooms', cell('2'))
+  session.selectBuildingSection('general')
+  assert.ok(session.getSnapshot().customFields.includes('/building/floorsAboveGrade'))
+  assert.equal(session.cell('/building/floorsAboveGrade').input, '3.5')
+  session.setCustomEntry('/building/floorsAboveGrade', false)
+  session.edit('/building/floorsAboveGrade', cell('2'))
   await session.save()
-  assert.equal(session.cell('/household/bathrooms').input, '2')
-  session.setCustomEntry('/household/bathrooms', true)
-  assert.equal(session.cell('/household/bathrooms').input, '2', 'Hidden custom value overrode the selected preset')
-  session.edit('/household/bathrooms', enterText(cell('2'), ''))
+  assert.equal(session.cell('/building/floorsAboveGrade').input, '2')
+  session.setCustomEntry('/building/floorsAboveGrade', true)
+  assert.equal(session.cell('/building/floorsAboveGrade').input, '2', 'Hidden custom value overrode the selected preset')
+  session.edit('/building/floorsAboveGrade', enterText(cell('2'), ''))
   await session.save()
   const saved = await repository.get(job.id)
-  assert.equal(saved.household.bathrooms.state, 'unanswered')
+  assert.equal(saved.building.floorsAboveGrade.state, 'unanswered')
   assert.deepEqual(Object.keys(saved), Object.keys(job))
   assert.equal(saved.schemaVersion, starter().schemaVersion)
   const reopened = new JobSession(job.id, repository, () => {})
   t.after(() => reopened.pause())
   await reopened.load()
-  assert.equal(reopened.cell('/household/bathrooms').state, 'unanswered')
+  assert.equal(reopened.cell('/building/floorsAboveGrade').state, 'unanswered')
 })

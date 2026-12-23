@@ -217,7 +217,7 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
     : snapshot.error || Object.keys(snapshot.errors).length || attic.snapshot?.error
       ? { state: 'error', label: 'Not saved - review edits' } as const
       : snapshot.dirty.length || attic.snapshot?.dirty
-        ? { state: 'dirty', label: 'Unsaved changes' } as const : undefined
+        ? { state: 'dirty', label: 'Unsaved changes' } as const : { state: 'saved', label: 'Saved locally' } as const
 
   useEffect(() => {
     if (route.page !== 'dashboard') return
@@ -255,6 +255,7 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
       setLayoutError('Audit location could not be remembered. Navigation still works in this tab.')
     }
   }, [activeJobId, restoredJob, currentSection, snapshot.section, snapshot.buildingSection])
+  const showStorage = () => setLayoutError('Jobs and layouts are stored in this browser. Cloud synchronization is not available. Do not clear browser storage.')
   const openLayout = async (view?: '3d') => {
     if (openingLayout) return
     if (document.querySelector('dialog[open]')) return
@@ -354,11 +355,12 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
       onSaved={() => { refreshJob(); onJobSaved() }} resolve={resolveFinding} onResolve={finding => {
         setResolution({ jobId: attachmentJob.id, section: sectionFor(finding.module), finding })
       }} /> :
-      editingJob && session ? <JobInformation key={session.id} session={session} snapshot={snapshot} /> :
+      editingJob && session ? <JobInformation key={session.id} session={session} snapshot={snapshot}
+        photos={'getPropertyPhotos' in repository && 'setPropertyPhoto' in repository ? repository as PropertyPhotoRepository : undefined} /> :
       editingBuilding && session ? <BuildingInformation key={session.id} session={session} snapshot={snapshot} repository={repository} /> :
       editingEnvelope && attic.session && attic.snapshot ? <EnvelopeInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
       editingMechanical && attic.session && attic.snapshot ? <MechanicalInformation key={jobId} session={attic.session} snapshot={attic.snapshot}
-        onOpenLayout={() => { void openLayout() }} /> :
+        onOpenLayout={() => { void openLayout() }} repository={repository} /> :
       editingDiagnostics && attic.session && attic.snapshot ? <DiagnosticsInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
       editingMeasuredWorkspace ? <section role="alert">Editing requires an audit repository with measurement support. No changes were saved.</section> :
       <RouteContent recordsVersion={createdVersion} route={route} repository={repository} jobState={jobState} onRetry={refreshJob}
@@ -400,8 +402,8 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
     }}>Skip to content</a>
     {!hasWorkspace && <header className="audit-header">
       <a className="audit-brand" href="#/" aria-label="Home Audit, Recent Jobs">
-        <span className="audit-brand-mark"><Icon name="home" /></span>
-        <span><strong>HOME AUDIT</strong><span className="audit-brand-subtitle">Field workspace</span></span>
+        <span className="audit-brand-mark"><Icon name="envelope" /></span>
+        <span><strong>Home Audit</strong><span className="audit-brand-subtitle">Field workspace</span></span>
       </a>
       <span className="audit-shell-badge">Local audit workspace</span>
     </header>}
@@ -423,18 +425,18 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
     </div>}
     <div className="audit-shell-body">
       {hasWorkspace && <aside id="audit-navigation" className={`audit-sidebar${navigationOpen ? ' audit-sidebar-open' : ''}`}>
-        <a className="audit-rail-brand" href="#/" aria-label="Home Audit, My Jobs" title="My Jobs"><Icon name="home" /><span>HOME AUDIT</span></a>
+        <a className="audit-rail-brand" href="#/" aria-label="Home Audit, My Jobs" title="My Jobs"><Icon name="envelope" /><span>HOME AUDIT</span></a>
         <nav id="audit-section-links" aria-label="Application navigation" onClick={(event) => {
           if (event.target instanceof Element && event.target.closest('a')) {
             setNavigationOpen(false)
             heading.current?.focus({ preventScroll: true })
           }
         }}>
+          <NavigationLink href="#/" active={false} icon="home" title="My Jobs" />
           <NavigationLink href={workspaceHref(jobId, currentSection ?? 'job')} active icon="job" title="Active Job" />
-          <NavigationLink href="#/" active={false} icon="recent" title="My Jobs" />
           <div className="audit-nav-divider" />
           <button type="button" className="audit-nav-link" title="Local storage only. Cloud sync is not available."
-            aria-label="Storage status: local only, no cloud sync" onClick={() => setLayoutError('Jobs and layouts are stored in this browser. Cloud synchronization is not available. Do not clear browser storage.')}>
+            aria-label="Storage status: local only, no cloud sync" onClick={showStorage}>
             <Icon name="storage" /><span>Local storage</span></button>
           <button type="button" className="audit-nav-link" disabled title="Settings is not available yet"
             aria-label="Settings: not available yet"><Icon name="settings" /><span>Settings · Later</span></button>
@@ -453,7 +455,7 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
             aria-label={navigationOpen ? 'Close navigation' : 'Navigation'} aria-expanded={navigationOpen}
             onClick={() => setNavigationOpen(!navigationOpen)}><Icon name="menu" /></button>
           <JobContext preview={jobId === 'preview'} state={jobState} saveFeedback={saveFeedback} progress={progress.overall}
-            photos={'getPropertyPhotos' in repository && 'setPropertyPhoto' in repository ? repository as PropertyPhotoRepository : undefined} />
+            onStorage={showStorage} photos={'getPropertyPhotos' in repository && 'setPropertyPhoto' in repository ? repository as PropertyPhotoRepository : undefined} />
           <WorkflowNavigation jobId={jobId} section={currentSection ?? 'job'} progress={progress} />
         </>}
         {!hasWorkspace && <div className="audit-context"><span>Your local workspace</span><span className="audit-context-detail">No cloud sync</span></div>}
@@ -475,7 +477,7 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
               onAdd={attachmentKey && photoRepository ? () => photoLaunch.current?.('file-picker') : undefined} />
             <button type="button" className="audit-button audit-button-secondary" disabled={!attachmentKey}
               onClick={() => setNotesOwner(attachmentKey)}>
-              <Icon name="notebook" /><span>Add Note</span></button>
+              <Icon name="notebook" /><span>Add note</span></button>
           </div>}
         </div>
         <div ref={workspace} className={`audit-workspace ${route.page === 'new' || route.page === 'recent' || editingForm || currentSection === 'layout' ? 'audit-workspace-panel' : 'audit-scroll-region'}`}
@@ -491,14 +493,13 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
             {workspaceContent}
           </NotesWorkspace> : workspaceContent}
         </div>
-        {hasWorkspace ? <WorkflowFooter jobId={jobId} section={currentSection ?? 'job'} progress={progress} /> :
+        {hasWorkspace ? <WorkflowFooter jobId={jobId} section={currentSection ?? 'job'}
+          layoutDisabled={!activeJobId || jobState.status !== 'ready' || !jobState.data || openingLayout}
+          onOpenLayout={() => { void openLayout() }} /> :
         <footer className="audit-footer" data-save-state={creationState}><span>HOME AUDIT</span><span role="status">{creationState === 'saving'
           ? 'Saving new job locally...' : creationState === 'error' ? 'New Job was not saved. Return to New Job to retry.'
             : creationState === 'saved' ? 'New job saved locally. No map data was changed.' : 'Local jobs and layouts. No cloud synchronization.'}</span></footer>}
       </main>
-      {hasWorkspace && <button className="audit-layout-dock" type="button" aria-label="Open job layout"
-        disabled={!activeJobId || jobState.status !== 'ready' || !jobState.data || openingLayout}
-        onClick={() => { void openLayout() }}><Icon name="layout" /><span>Layout</span></button>}
     </div>
   </div>
 }

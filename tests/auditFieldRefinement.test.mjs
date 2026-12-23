@@ -74,7 +74,7 @@ test('stored special observations retain state and reason until deliberately rep
 
 test('household/bills use inline Unknown controls instead of expanded observation menus', () => {
   const html = render(fieldById('/household/bedrooms'), cell('0'))
-  assert.match(html, /<option value="unknown">Unknown<\/option>/)
+  assert.match(html, /data-observation="unknown"[^>]*>Unknown</)
   assert.doesNotMatch(html, /Observation options|<details class="audit-observation-options">/)
   const bills = render(fieldById('/billAccess/availability'), { state: 'unknown', input: '', reason: 'Awaiting customer' })
   assert.match(bills, /aria-pressed="true" data-value="unknown"/)

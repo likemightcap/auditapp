@@ -3,6 +3,8 @@ import { validatePhotoFiles, type PropertyPhotoRepository } from '../../reposito
 import { Icon } from '../Icon'
 import { useEditingDialog } from '../useEditingDialog'
 
+const photoChanged = 'audit-property-photo-changed'
+
 export function usePhotoUrl(image: Blob | null | undefined) {
   const [url, setUrl] = useState('')
   useEffect(() => {
@@ -51,11 +53,17 @@ export function PropertyPhoto({ jobId, repository }: { jobId: string; repository
   const url = usePhotoUrl(image)
   useEffect(() => {
     let current = true
+    const load = () => {
+      setLoadError('')
+      void repository?.getPropertyPhotos([jobId]).then(photos => { if (current) setImage(photos.get(jobId)?.image ?? null) },
+        cause => { console.error('Property photo could not be loaded.', cause); if (current) setLoadError('The saved property photo could not be read.') })
+    }
+    // The header and the customer card show the same photo; either one can change it.
+    const changed = (event: Event) => { if ((event as CustomEvent<string>).detail === jobId) load() }
     setImage(null)
-    setLoadError('')
-    void repository?.getPropertyPhotos([jobId]).then(photos => { if (current) setImage(photos.get(jobId)?.image ?? null) },
-      cause => { console.error('Property photo could not be loaded.', cause); if (current) setLoadError('The saved property photo could not be read.') })
-    return () => { current = false }
+    load()
+    window.addEventListener(photoChanged, changed)
+    return () => { current = false; window.removeEventListener(photoChanged, changed) }
   }, [jobId, repository])
   const choose = async (input: HTMLInputElement, method: 'camera-picker' | 'file-picker') => {
     const picked = input.files?.[0]
@@ -84,6 +92,7 @@ export function PropertyPhoto({ jobId, repository }: { jobId: string; repository
       const stored = (await repository.getPropertyPhotos([jobId])).get(jobId)
       if (!stored) throw new Error('The photo was saved but could not be read back from this browser\'s storage.')
       setImage(stored.image)
+      window.dispatchEvent(new CustomEvent(photoChanged, { detail: jobId }))
       setOpen(false)
     } catch (cause) {
       input.value = ''
@@ -93,11 +102,11 @@ export function PropertyPhoto({ jobId, repository }: { jobId: string; repository
   }
   const label = image ? 'Change property photo' : 'Add property photo'
   if (!repository) return <div className="audit-property-image" role="img" aria-label="No property photo">
-    <Icon name="home" /><span>No property photo</span></div>
+    <Icon name="home" /><span>No photo</span></div>
   return <>
     <button type="button" className={`audit-property-image audit-property-image-button${url ? ' has-photo' : ''}`}
       aria-label={label} title={label} onClick={() => { setError(''); setOpen(true) }}>
-      {url ? <img src={url} alt="Property" /> : <><Icon name="home" /><span>Add property photo</span></>}
+      {url ? <img src={url} alt="Property" /> : <><Icon name="home" /><span>Add photo</span></>}
       {url && <span className="audit-property-image-edit"><Icon name="camera" /></span>}
     </button>
     <input ref={camera} type="file" accept="image/*" capture="environment" hidden

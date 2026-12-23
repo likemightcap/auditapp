@@ -1,7 +1,7 @@
 export type IconName = 'home' | 'recent' | 'plus' | 'dashboard' | 'job' | 'building'
   | 'envelope' | 'hvac-dhw' | 'testing' | 'layout' | 'review' | 'arrow' | 'external' | 'menu' | 'collapse' | 'expand'
   | 'users' | 'household' | 'badge' | 'receipt' | 'message' | 'notebook' | 'previous' | 'next'
-  | 'camera' | 'gallery' | 'settings' | 'storage' | 'check' | 'attention' | 'location' | 'close' | 'water-heater' | 'scan' | 'maximize' | 'cube'
+  | 'camera' | 'gallery' | 'settings' | 'storage' | 'check' | 'attention' | 'location' | 'close' | 'water-heater' | 'scan' | 'maximize' | 'cube' | 'more' | 'edit' | 'phone' | 'mail' | 'eye' | 'pdf' | 'chevron-down' | 'chevron-up' | 'minus' | 'backspace' | 'trash' | 'shield' | 'fan' | 'flame' | 'duct' | 'airflow' | 'attic' | 'wall' | 'window' | 'floors' | 'foundation' | 'bars' | 'warning' | 'dimensions' | 'door' | 'bed' | 'bath' | 'zones' | 'drop' | 'map' | 'calendar'
 
 const paths: Record<IconName, string> = {
   home: 'M3 10 12 3l9 7M5 9v12h14V9M9 21v-8h6v8',
@@ -39,6 +39,37 @@ const paths: Record<IconName, string> = {
   attention: 'm12 3 10 18H2zM12 9v5m0 3v1',
   location: 'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0M14 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
   close: 'm6 6 12 12M6 18 18 6',
+  more: 'M5.5 12a.6.6 0 1 1-1.2 0 .6.6 0 0 1 1.2 0M12.6 12a.6.6 0 1 1-1.2 0 .6.6 0 0 1 1.2 0M19.7 12a.6.6 0 1 1-1.2 0 .6.6 0 0 1 1.2 0',
+  edit: 'm4 20 1-5L16 4l4 4L9 19zM14 6l4 4',
+  phone: 'M8 4 5 5q-2 4 4 10t10 4l1-3-4-3-2 2q-3-1-5-5l2-2z',
+  mail: 'M3 5h18v14H3zM3 6l9 7 9-7',
+  eye: 'M2 12q10-14 20 0-10 14-20 0zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  pdf: 'M14 3H5v18h14V8zM14 3v5h5M8 17q4-3 4-7 1 5 4 5-4-1-8 2',
+  'chevron-down': 'm6 9 6 6 6-6',
+  'chevron-up': 'm6 15 6-6 6 6',
+  minus: 'M5 12h14',
+  backspace: 'M9 5h12v14H9l-6-7zM12 9l5 6m0-6-5 6',
+  trash: 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+  shield: 'M12 3 4 6v6q1 6 8 9 7-3 8-9V6zM9 12l2 2 4-4',
+  fan: 'M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0M11 10C4 3 13 0 15 5c1 2-1 4-2 5M14 11c7-7 10 2 5 4-2 1-4-1-5-2M13 14c7 7-2 10-4 5-1-2 1-4 2-5M10 13C3 20 0 11 5 9c2-1 4 1 5 2',
+  flame: 'M12 3q1 4 4 7t2 7a6 6 0 0 1-12 0q0-3 3-6 0 2 1 3 3-4 2-11',
+  duct: 'M3 21v-6q0-8 8-8h2v7h-1q-2 0-2 2v5zM13 5h4v11h-4M17 7h4v7h-4',
+  airflow: 'M3 8h11q3 0 3-2.5T14.5 3 12 5M3 12h16q3 0 3 2.5T19.5 17 17 15M3 16h8q3 0 3 2.5T11.5 21 9 19',
+  attic: 'M2 14 12 5l10 9M6 14v5m12-5v5M9 19v-5h6v5M4 19h16',
+  wall: 'M4 4h16v16H4zM9 4v16m6-16v16',
+  window: 'M4 4h16v16H4zM12 4v16M4 12h16',
+  floors: 'm3 12 9-5 9 5-9 5zM3 12v3l9 5 9-5v-3',
+  foundation: 'M3 8h18v4H3zM5 12v3m5-3v3m4-3v3m5-3v3M3 16h18v4H3z',
+  bars: 'M4 21v-8h4v8zM10 21V9h4v12zM16 21V4h4v17zM3 21h18',
+  warning: 'm12 4 9.5 16h-19zM12 10v5m0 2.5v.500',
+  dimensions: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 8h8v8H8z',
+  door: 'M6 21V3h12v18M4 21h16M14.5 12v1.5',
+  bed: 'M3 19v-8q0-2 2-2h14q2 0 2 2v8M3 15h18M6 9V6h12v3M12 6v3',
+  bath: 'M3 12h18v2q0 4-4 4H7q-4 0-4-4zM6 12V6q0-3 2.5-3T11 5M7 18l-1 3m11-3 1 3',
+  zones: 'M8 3h8v7H8zM3 14h8v7H3zM13 14h8v7h-8zM12 10v4',
+  drop: 'M12 3q7 8 7 12a7 7 0 0 1-14 0q0-4 7-12',
+  map: 'm3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15',
+  calendar: 'M4 5h16v16H4zM8 3v4m8-4v4M4 10h16',
   'water-heater': 'M6 5c0-3 12-3 12 0v14c0 3-12 3-12 0zM6 5c0 3 12 3 12 0M9 22v1m6-1v1M12 10v5',
 }
 

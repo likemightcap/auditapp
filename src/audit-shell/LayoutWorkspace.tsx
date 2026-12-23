@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { parseLayoutDocument, type LayoutDocument, type LayoutRepository } from '../layout/layoutDocument'
 import type { FloorData } from '../types'
 import type { AuditJob } from '../domain/audit/model'
@@ -7,7 +7,11 @@ import { Icon } from './Icon'
 import { ModalHeading, PanelHeading } from './DesignSystem'
 import { useEditingDialog } from './useEditingDialog'
 import { canModel } from '../model3d/canModel'
-import { ModelPreview } from './layout-preview/ModelPreview'
+import { ExteriorImage } from './layout-preview/HomePreview'
+import { LayoutDetails } from './LayoutDetails'
+import { calculateProjectDetailsReport } from '../utils/calculations'
+import { sortFloorsByPresetOrder } from '../constants/floors'
+import { formatMeasurement } from './fields/measurementFormatting'
 import { FloorPreviewRenderer } from './layout-preview/previewRenderer'
 import { SubsectionNavigation } from './SubsectionNavigation'
 import { AttachmentContext } from './attachments/AttachmentContext'
@@ -15,7 +19,14 @@ import './layout-preview/layout-overview.css'
 
 type Zones = AuditJob['hvacZones']
 type LayoutRead = { status: 'loading' | 'error' } | { status: 'ready'; layout: LayoutDocument | null; zones: Zones }
-const layoutTabs = [{ id: 'overview', navLabel: 'Overview', icon: 'layout' }] as const
+const layoutTabs = [
+  { id: 'overview', navLabel: 'Overview', icon: 'layout' },
+  { id: 'levels', navLabel: 'Levels', icon: 'envelope' },
+  { id: 'dimensions', navLabel: 'Dimensions', icon: 'dimensions' },
+  { id: 'openings', navLabel: 'Openings', icon: 'door' },
+] as const
+type LayoutTab = typeof layoutTabs[number]['id']
+const areaLabel = (value: number) => `${formatMeasurement(value, 'area')} ft²`
 
 function EnlargedFloor({ layout, zones, renderer, floorId, navigate, close }: {
   layout: LayoutDocument
@@ -28,7 +39,7 @@ function EnlargedFloor({ layout, zones, renderer, floorId, navigate, close }: {
   const dialog = useEditingDialog(false)
   const [attempt, retry] = useState(0)
   const [result, setResult] = useState<{ url: string } | 'error' | null>(null)
-  const floors = layout.project.floors
+  const floors = useMemo(() => sortFloorsByPresetOrder(layout.project.floors), [layout])
   const index = floors.findIndex(floor => floor.id === floorId)
   const currentIndex = index < 0 ? 0 : index
   const current = floors[currentIndex]
@@ -79,8 +90,8 @@ function EnlargedFloor({ layout, zones, renderer, floorId, navigate, close }: {
   </dialog>
 }
 
-function FloorTile({ layout, zones, floor, renderer, enlarge }: {
-  layout: LayoutDocument; zones: Zones; floor: FloorData; renderer: FloorPreviewRenderer;
+function FloorTile({ layout, zones, floor, area, renderer, enlarge }: {
+  layout: LayoutDocument; zones: Zones; floor: FloorData; area?: number; renderer: FloorPreviewRenderer;
   enlarge: (floorId: string) => void
 }) {
   const card = useRef<HTMLElement>(null)
@@ -112,16 +123,17 @@ function FloorTile({ layout, zones, floor, renderer, enlarge }: {
     })
     return () => { active = false; if (url) URL.revokeObjectURL(url) }
   }, [attempt, visible, renderer, layout, floor.id, zones])
+  const size = area !== undefined && <span className="audit-area-chip">{areaLabel(area)}</span>
   return <article className="audit-floor-tile" ref={card}>
     {result && result !== 'error' ? <button type="button" className="audit-floor-open" aria-label={`Enlarge ${name}`}
       onClick={() => enlarge(floor.id)}>
-      <span className="audit-floor-name">{name}<Icon name="maximize" /></span>
+      <span className="audit-floor-name"><span>{name}</span>{size}</span>
       <img className="audit-floor-image" src={result.url} alt="" draggable={false} onError={() => {
         renderer.invalidate(layout, floor.id, zoneOverlays(zones, layout.project, floor.id))
         setResult('error')
       }} />
     </button> : <>
-      <h3 className="audit-floor-name">{name}</h3>
+      <h3 className="audit-floor-name"><span>{name}</span>{size}</h3>
       <div className="audit-floor-image audit-floor-message">{result === 'error' ?
         <><p role="status">Preview unavailable.</p><button type="button" className="audit-button audit-button-secondary"
           onClick={() => { setResult(null); retry(value => value + 1) }}>Retry preview</button></> : 'Loading floor preview…'}</div>
@@ -129,11 +141,11 @@ function FloorTile({ layout, zones, floor, renderer, enlarge }: {
   </article>
 }
 
-function Floors({ layout, zones, openModel, opening }: {
-  layout: LayoutDocument; zones: Zones; openModel: (() => void) | null; opening: boolean
-}) {
+function Floors({ layout, zones }: { layout: LayoutDocument; zones: Zones }) {
   const [renderer, setRenderer] = useState<FloorPreviewRenderer | null>(null)
   const [enlargedFloorId, setEnlargedFloorId] = useState<string | null>(null)
+  const floors = useMemo(() => sortFloorsByPresetOrder(layout.project.floors), [layout])
+  const areas = useMemo(() => new Map(calculateProjectDetailsReport(layout.project).floorBreakdown.map(item => [item.floorId, item.totalAreaFt2])), [layout])
   useEffect(() => {
     const instance = new FloorPreviewRenderer()
     setRenderer(instance)
@@ -141,9 +153,8 @@ function Floors({ layout, zones, openModel, opening }: {
   }, [])
   return <>
     <div className="audit-floor-grid">
-      {openModel && <ModelPreview layout={layout} open={openModel} opening={opening} />}
-      {renderer && layout.project.floors.map(floor =>
-        <FloorTile key={floor.id} layout={layout} zones={zones} floor={floor} renderer={renderer} enlarge={setEnlargedFloorId} />)}
+      {renderer && floors.map(floor =>
+        <FloorTile key={floor.id} layout={layout} zones={zones} floor={floor} area={areas.get(floor.id)} renderer={renderer} enlarge={setEnlargedFloorId} />)}
     </div>
     {renderer && enlargedFloorId && <EnlargedFloor layout={layout} zones={zones} renderer={renderer}
       floorId={enlargedFloorId} navigate={setEnlargedFloorId} close={() => setEnlargedFloorId(null)} />}
@@ -193,37 +204,52 @@ export function LayoutWorkspace({ jobId, repository, onOpen, opening }: {
       id: `floor:${floor.id}`, floorId: floor.id, navLabel: floor.name || 'Unnamed level',
     })) ?? [])
   }, [registerFloors, layout])
-  const overview = <section className="audit-layout-overview" aria-label="Home Layout overview">
-    <div className="audit-layout-heading"><PanelHeading icon="layout" title="Home Layout">
-      {count ? <span>{count} saved {count === 1 ? 'level' : 'levels'}</span> : undefined}
-    </PanelHeading></div>
-    <div className={`audit-layout-previews${attachments ? '' : ' audit-info-body'}`} tabIndex={0} role="region" aria-label="Saved floorplans">
-      {jobId === 'preview' ? <div className="audit-layout-empty"><h3>Choose a saved job first</h3></div> :
-        read.status === 'loading' ? <p role="status">Loading saved Home Layout…</p> :
-        read.status === 'error' ? <div className="audit-layout-empty"><h3 role="alert">Home Layout could not be loaded</h3>
-          <button type="button" className="audit-button audit-button-secondary"
-            onClick={() => { setRead({ status: 'loading' }); retry(value => value + 1) }}>Retry loading</button></div> :
-        layout && count ? <Floors key={JSON.stringify([layout.id, layout.revision, read.status === 'ready' ? read.zones : []])} layout={layout}
-          openModel={openModel} opening={opening} zones={read.status === 'ready' ? read.zones : []} /> :
-        <div className="audit-layout-empty"><span className="audit-icon-tile"><Icon name="layout" /></span>
-          <h3>{layout ? 'No Saved Levels' : 'No Home Layout Yet'}</h3>
-          <p>{layout ? 'Add a level in Home Layout to see its floorplan here.' : 'Create a layout to view individual floorplans for this property.'}</p>
-        </div>}
-    </div>
-    <div className="audit-layout-actions">
-      <button type="button" className="audit-button" disabled={jobId === 'preview' || opening} onClick={() => onOpen()}>
-        <Icon name="layout" />Open Home Layout
-      </button>
-      <button type="button" className="audit-button" disabled={!openModel || opening} onClick={openModel ?? undefined}>
-        <Icon name="cube" />Open 3D Model
-      </button>
-      <button type="button" className="audit-button audit-button-secondary" disabled>
-        <Icon name="scan" /><span>Scan Paper Layout<small>Coming later</small></span>
-      </button>
-    </div>
+  const [tab, setTab] = useState<LayoutTab>('overview')
+  const conditioned = useMemo(() => layout ? calculateProjectDetailsReport(layout.project).totals.totalSqFt : 0, [layout])
+  const zones = read.status === 'ready' ? read.zones : []
+  const openLayout = <button type="button" className="audit-button" disabled={jobId === 'preview' || opening} onClick={() => onOpen()}>
+    <Icon name="layout" />Open Home Layout</button>
+  const scanPaper = <button type="button" className="audit-button audit-button-secondary" disabled>
+    <Icon name="scan" /><span>Scan Paper Layout<small>Coming later</small></span></button>
+  const message = jobId === 'preview' ? <div className="audit-layout-empty"><h3>Choose a saved job first</h3></div> :
+    read.status === 'loading' ? <p role="status">Loading saved Home Layout…</p> :
+    read.status === 'error' ? <div className="audit-layout-empty"><h3 role="alert">Home Layout could not be loaded</h3>
+      <button type="button" className="audit-button audit-button-secondary"
+        onClick={() => { setRead({ status: 'loading' }); retry(value => value + 1) }}>Retry loading</button></div> :
+    !layout || !count ? <div className="audit-layout-empty"><span className="audit-icon-tile"><Icon name="layout" /></span>
+      <h3>{layout ? 'No Saved Levels' : 'No Home Layout Yet'}</h3>
+      <p>{layout ? 'Add a level in Home Layout to see its floorplan here.' : 'Create a layout to view individual floorplans for this property.'}</p>
+    </div> : null
+  const overview = <section className="audit-layout-overview" aria-label="Home Layout overview" data-empty={message ? true : undefined}>
+    {message && <>{message}<div className="audit-layout-actions">{openLayout}
+      <button type="button" className="audit-button" disabled><Icon name="cube" />Open 3D Model</button>{scanPaper}</div></>}
+    {!message && layout && <>
+      <div className="audit-layout-hero">
+        {openModel ? <button type="button" className="audit-model-open" onClick={openModel} disabled={opening} aria-label="View exterior in 3D">
+          <ExteriorImage layout={layout} /></button> :
+          <div className="audit-layout-empty"><Icon name="cube" /><p>Add a rectangle or close a wall loop to build the 3D model.</p></div>}
+        <p className="audit-layout-area"><strong>{areaLabel(conditioned)}</strong><span>Conditioned</span></p>
+        <button type="button" className="audit-button" disabled={!openModel || opening} onClick={openModel ?? undefined}>
+          <Icon name="cube" />Open 3D Model</button>
+      </div>
+      <div className="audit-layout-levels">
+        <h2>{count} {count === 1 ? 'Level' : 'Levels'}</h2>
+        <div className={`audit-layout-previews${attachments ? '' : ' audit-info-body'}`} tabIndex={0} role="region" aria-label="Saved floorplans">
+          <Floors key={JSON.stringify([layout.id, layout.revision, zones])} layout={layout} zones={zones} />
+        </div>
+        <div className="audit-layout-actions">{openLayout}{scanPaper}</div>
+      </div>
+    </>}
   </section>
+  const active = layoutTabs.find(item => item.id === tab) ?? layoutTabs[0]
   return attachments ? <section className="audit-job-information audit-contextual-workspace audit-layout-context">
-    <SubsectionNavigation contextual items={layoutTabs} selected="overview" onSelect={() => {}} panelId="audit-layout-panel" label="Layout subsections" />
-    <div id="audit-layout-panel" className="audit-info-body audit-layout-panel" role="tabpanel" aria-labelledby="audit-layout-panel-tab-overview">{overview}</div>
+    <SubsectionNavigation contextual items={layoutTabs} selected={tab} onSelect={setTab} panelId="audit-layout-panel" label="Layout subsections" />
+    <div id="audit-layout-panel" className={`audit-info-body audit-layout-panel${tab === 'overview' ? '' : ' audit-scroll-region'}`} role="tabpanel"
+      aria-labelledby={`audit-layout-panel-tab-${tab}`} tabIndex={0}>
+      {tab === 'overview' ? overview : <>
+        <PanelHeading icon={active.icon} title={active.navLabel}><span className="audit-source-chip"><Icon name="layout" />From Home Layout</span></PanelHeading>
+        {message ?? (layout && <LayoutDetails project={layout.project} view={tab} />)}
+      </>}
+    </div>
   </section> : overview
 }

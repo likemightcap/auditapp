@@ -1,5 +1,6 @@
 import { Icon } from './Icon'
-import { AuditProgress, StatusMarker } from './DesignSystem'
+import type { CSSProperties } from 'react'
+import { StatusMarker } from './DesignSystem'
 import { auditSections, workspaceHref, type SectionId } from './routes'
 import type { WorkflowProgress } from './progress'
 
@@ -17,17 +18,20 @@ export function WorkflowNavigation({ jobId, section, progress }: {
   </nav>
 }
 
-export function WorkflowFooter({ jobId, section, progress }: {
-  jobId: string; section: SectionId; progress: WorkflowProgress
+export function WorkflowFooter({ jobId, section, layoutDisabled = false, onOpenLayout }: {
+  jobId: string; section: SectionId; layoutDisabled?: boolean; onOpenLayout?: () => void
 }) {
   const index = auditSections.findIndex(item => item.id === section)
   const current = auditSections[index]
   const previous = auditSections[index - 1]
   const next = auditSections[index + 1]
   return <footer className="audit-workflow-footer">
+    <button className="audit-layout-dock" type="button" aria-label="Open job layout" disabled={layoutDisabled}
+      onClick={onOpenLayout}><Icon name="layout" /><span>Layout</span></button>
     <div className="audit-workflow-current"><span className="audit-icon-tile"><Icon name={section} /></span>
       <span><strong>{current.title}</strong><small>Step {index + 1} of {auditSections.length}</small></span></div>
-    <AuditProgress progress={progress.overall} />
+    <div className="audit-step-progress" style={{ '--audit-step': `${(index + 1) / auditSections.length * 100}%` } as CSSProperties} aria-hidden="true">
+      <span /><span>{index + 1} of {auditSections.length}</span></div>
     <nav aria-label="Workflow previous and next">
       {previous ? <a className="audit-button audit-button-secondary" href={workspaceHref(jobId, previous.id)}
         aria-label={`Previous: ${previous.title}`}><Icon name="previous" /><span>Previous</span></a> :

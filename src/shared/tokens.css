@@ -14,29 +14,31 @@
 :root {
   --ui-font: Manrope, Arial, sans-serif;
   --ui-mono: Plex, monospace;
-  --ui-ink: #1c302d;
-  --ui-text: #243633;
-  --ui-muted: #64736f;
-  --ui-pine: #175849;
-  --ui-light: #e3eee8;
-  --ui-cream: #eff0eb;
-  --ui-paper: #fffefa;
-  --ui-border: #dedfda;
-  --ui-panel: #f5f6f1;
+  --ui-ink: #0f1d2b;
+  --ui-text: #1f2f3a;
+  --ui-muted: #5b6770;
+  --ui-pine: #024c3e;
+  --ui-rail: #013533;
+  --ui-track: #cfcdcb;
+  --ui-light: #ddeee8;
+  --ui-cream: #f3f0ef;
+  --ui-paper: #fbf9f8;
+  --ui-border: #e2ddd9;
+  --ui-panel: #f7f4f2;
   --ui-accent: #bc653f;
   --ui-gold: #d18a52;
-  --ui-success: #247350;
+  --ui-success: #086b55;
   --ui-danger: #a5392f;
   --ui-radius: 12px;
-  --ui-control-radius: 7px;
+  --ui-control-radius: 8px;
   --ui-control-height: 44px;
-  --ui-shadow: 0 2px 4px #172e2910, 0 10px 18px #36483e06;
+  --ui-shadow: 0 1px 2px #0f1d2b14, 0 2px 6px #0f1d2b0a;
   --ui-space: 16px;
   --ui-focus: #d58b5c;
   --ui-primary: var(--ui-pine);
   --ui-primary-border: var(--ui-pine);
   --ui-secondary: var(--ui-paper);
-  --ui-secondary-border: #d3dad3;
+  --ui-secondary-border: #dfdad6;
   --ui-secondary-text: var(--ui-pine);
 }
 

@@ -103,8 +103,7 @@ export function NewJob({ repository, hidden, onCreated, onSaveState }: {
     void submit()
   }}>
     <div className="audit-form-body audit-scroll-region" role="region" aria-label="New job details" tabIndex={0}>
-      <p className="audit-form-intro">Choose the template and stage, then enter the customer and property.
-        Other fields are optional. Details are not saved until you choose Create Job.</p>
+      <p className="audit-form-intro">Name and street address are enough to start. Nothing is saved until you choose Create Job.</p>
       {failure && <div className="audit-save-error" role="alert" tabIndex={-1} ref={failureNotice}>
         <strong>Job was not saved.</strong><p>{failure}</p><p>Your entries are still here. Retry with Create Job.</p>
       </div>}
