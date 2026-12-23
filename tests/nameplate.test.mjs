@@ -31,6 +31,17 @@ test('efficiency versions, tank size and a dual-fuel line are not confused', () 
   assert.deepEqual(read('CAPACITY U.S. GALLONS 50', 'UNIFORM ENERGY FACTOR 0.64', 'MFG DATE 05/2012'), { manufacturedYear: 2012, tankCapacity: 50, uef: 0.64 })
 })
 
+test('capacity follows its printed unit and never takes watts, volts or recovery for something else', () => {
+  const input = (...lines) => parseNameplate(lines.map(text => ({ text, confidence: 92 })), 2026).find(item => item.key === 'inputCapacity')
+  assert.deepEqual([input('TOTAL INPUT 5500 WATTS')].map(item => [item.value, item.source, item.note]), [[18770, 'derived', 'Converted from 5500 W']])
+  assert.equal(input('INPUT 4.5 KW').value, 15350)
+  assert.equal(input('INPUT 208 230 VOLTS'), undefined)
+  assert.equal(input('INPUT BTU/HR 88,000').note, undefined)
+  assert.match(input('INPUT 88,000').note, /No unit/)
+  assert.equal(read('RECOVERY 41.4 GAL/HR', 'CAP. U.S. GALS. 40').tankCapacity, 40)
+  assert.equal(read('RECOVERY RATING 41 GALLONS PER HOUR').tankCapacity, undefined)
+})
+
 test('unreadable or implausible text stays missing', () => {
   assert.deepEqual(read('MODEL NO.', 'VOLTS PHASE', 'SEER 160', 'AFUE 9', 'MFG DATE 2031', '~~ || __'), {})
   assert.equal(decodeSerialYear('Carrier', '9907A45821', 2026), null)

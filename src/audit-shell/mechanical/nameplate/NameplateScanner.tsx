@@ -124,7 +124,11 @@ export function NameplateScanner({ item, separate, onApply, onClose }: {
   const replaced = chosen.filter(row => row.field.recorded !== null).length
 
   return <dialog ref={dialog} className="audit-attic-modal audit-design-modal audit-nameplate" aria-labelledby={heading}
-    onCancel={event => { event.stopPropagation(); onClose() }}>
+    onCancel={event => {
+      // A dismissed camera or photo picker also sends "cancel" up to here. Only Escape on the dialog closes it.
+      event.stopPropagation()
+      if (event.target === event.currentTarget) onClose()
+    }}>
     <header className="audit-attic-modal-header">
       <ModalHeading id={heading} icon="scan" title="Scan nameplate" subtitle={rows ? 'Check each value against the label' : 'Read a label on this device'} />
       <button type="button" className="audit-attic-modal-close" aria-label="Close scanner" onClick={onClose}><Icon name="close" /></button>

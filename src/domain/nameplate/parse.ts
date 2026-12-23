@@ -95,6 +95,22 @@ export function parseNameplate(input: readonly TextLine[], currentYear: number):
     }).sort((a, b) => a.distance - b.distance)[0]?.other
   }
 
+  // Capacities are stored in Btu/h, so the unit printed with the number decides whether it can be used.
+  const capacity = (key: NameplateKey, line: TextLine, pattern: RegExp, low: number, high: number) => {
+    const match = pattern.exec(line.text)
+    if (!match) return
+    const after = line.text.slice(match.index + match[0].length)
+    const value = numeric(match[1])
+    if (value === null || /^[\d.,]*\d/.test(after) || /^\s*(?:V|VOLTS?|VAC|A|AMPS?|HZ|PH|CFM|PSIG?)\b/.test(after)) return
+    const power = /^\s*(K\s*W|W|WATTS?|KILOWATTS?)\b/.exec(after)?.[1] ??
+      (/BTU/.test(line.text) ? undefined : /\b(K\s*W|WATTS?|KILOWATTS?)\b/.exec(line.text)?.[1])
+    if (power) {
+      const btu = Math.round(value * (power.startsWith('K') ? 1000 : 1) * 3.412142 / 10) * 10
+      if (btu >= low && btu <= high) add(key, btu, line, { source: 'derived', note: `Converted from ${match[1].trim()} ${power.startsWith('K') ? 'kW' : 'W'}` })
+    } else if (value >= low && value <= high)
+      add(key, value, line, /BTU/.test(line.text) ? {} : { note: 'No unit was read beside this number. Confirm it is Btu/h' })
+  }
+
   for (const line of lines) for (const [pattern, name] of brands) if (pattern.test(line.text)) add('manufacturer', name, line)
 
   lines.forEach((line, index) => {
@@ -125,10 +141,10 @@ export function parseNameplate(input: readonly TextLine[], currentYear: number):
     else if (/PROPANE|\bL\.?P\.?\s*GAS\b|\bLP\b/.test(text) && !/NATURAL|\bNAT\b/.test(text)) add('fuel', 'propane', line)
     else if (/\bFUEL\s*OIL\b|\bNO\.?\s*2\s*OIL\b|#\s*2\b.*\bOIL\b/.test(text)) add('fuel', 'fuel_oil', line)
 
-    const btu = String.raw`[^\d]{0,24}(\d{1,3}(?:[,\s]\d{3})+|\d{4,6})`
-    if (!/MIN(?:IMUM)?\b/.test(text) || /MAX/.test(text)) amount('inputCapacity', line, new RegExp(String.raw`\bINPUT\b${btu}`), 5000, 500000)
-    if (!/COOLING/.test(text)) amount('outputCapacity', line, new RegExp(String.raw`\b(?:OUTPUT|HEATING\s*CAP\w*)\b${btu}`), 5000, 500000)
-    amount('coolingCapacity', line, new RegExp(String.raw`\bCOOLING\s*(?:CAP\w*|OUTPUT)?${btu}`), 5000, 240000)
+    const btu = String.raw`[^\d]{0,24}(\d{1,3}(?:[,\s]\d{3})+|\d{4,6}|\d{1,2}(?:\.\d{1,2})?(?=\s*K\s*W\b))`
+    if (!/MIN(?:IMUM)?\b/.test(text) || /MAX/.test(text)) capacity('inputCapacity', line, new RegExp(String.raw`\bINPUT\b${btu}`), 5000, 500000)
+    if (!/COOLING/.test(text)) capacity('outputCapacity', line, new RegExp(String.raw`\b(?:OUTPUT|HEATING\s*CAP\w*)\b${btu}`), 5000, 500000)
+    capacity('coolingCapacity', line, new RegExp(String.raw`\bCOOLING\s*(?:CAP\w*|OUTPUT)?${btu}`), 5000, 240000)
     amount('afue', line, /\bA\.?F\.?U\.?E\.?\b[^\d]{0,12}(\d{2}(?:\.\d)?)/, 50, 99.9)
     amount('seer2', line, /\bSEER\s*2\b[^\d]{0,8}(\d{1,2}(?:\.\d{1,2})?)/, 6, 42)
     amount('seer', line, /\bSEER\b(?!\s*2\b)[^\d]{0,8}(\d{1,2}(?:\.\d{1,2})?)/, 6, 42)
@@ -138,6 +154,8 @@ export function parseNameplate(input: readonly TextLine[], currentYear: number):
     amount('hspf', line, /\bHSPF\b(?!\s*2\b)[^\d]{0,8}(\d{1,2}(?:\.\d{1,2})?)/, 4, 16)
     amount('uef', line, /\b(?:UEF|UNIFORM\s*ENERGY\s*FACTOR)\b[^\d]{0,8}(\d?\.\d{1,2})/, 0.3, 5)
     if (!/UNIFORM/.test(text)) amount('ef', line, /\b(?:EF|ENERGY\s*FACTOR)\b[^\d]{0,8}(\d?\.\d{1,2})/, 0.3, 5)
+    // Recovery and first-hour ratings are also printed in gallons.
+    if (/RECOVERY|FIRST\s*HOUR|\bFHR\b|\/\s*HR|PER\s*HOUR|\bGPH\b|\bGPM\b|PER\s*MIN/.test(text)) return
     amount('tankCapacity', line, /(\d{2,3}(?:\.\d)?)\s*(?:U\.?\s?S\.?\s*)?GAL(?:LON|S|\b)/, 2, 130)
     amount('tankCapacity', line, /\b(?:CAP(?:ACITY)?|STORAGE)\b.{0,12}?\bGAL\w*\.?[^\d]{0,6}(\d{2,3}(?:\.\d)?)/, 2, 130)
   })
