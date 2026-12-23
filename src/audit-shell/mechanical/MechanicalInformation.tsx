@@ -11,6 +11,8 @@ import { ModalHeading, PanelHeading, RecordRequirement } from '../DesignSystem'
 import { distributionTitle, equipmentTitle, percentText, waterSummary, waterTitle } from './mechanicalPresentation'
 import { ZonesWorkspace, type ZoneActions } from './ZonesWorkspace'
 import { Icon } from '../Icon'
+import { IllustratedChoice, ObservationMenu } from '../fields/IllustratedChoice'
+import { equipmentIllustration, waterHeaterIllustration } from '../illustrations'
 import { useSubsectionPreference } from '../useSubsectionPreference'
 import { useEditingDialog } from '../useEditingDialog'
 import { formatMeasurement } from '../fields/measurementFormatting'
@@ -27,8 +29,8 @@ import '../envelope/floor-foundation.css'
 import './mechanical.css'
 
 const sections = [
-  { id: 'zones', navLabel: 'Zones', icon: 'hvac-dhw' },
-  { id: 'water', navLabel: 'Water Heating', icon: 'water-heater' },
+  { id: 'zones', navLabel: 'Zones', icon: 'zones' },
+  { id: 'water', navLabel: 'Water Heating', icon: 'drop' },
 ] as const
 type Section = typeof sections[number]['id']
 const recordPath = (kind: 'hvac' | 'distribution' | 'water', id: string) =>
@@ -139,6 +141,23 @@ function InstallationYear({ value, change, invalid }: {
     {bad && <small role="alert">Enter a whole year no later than {new Date().getFullYear()}.</small>}
   </div>
 }
+// Every type stays one tap away; once chosen, the picture collapses so the form starts near the top.
+function TypePicture<T extends string>({ label, value, options, image, onChange }: {
+  label: string; value: Field<T>; options: readonly { code: T; label: string }[]
+  image: (code: string | undefined) => string | null; onChange: (field: Field<T>) => void
+}) {
+  const selected = options.find(item => item.code === valueOf(value))
+  const [open, setOpen] = useState(!selected)
+  return <div className="audit-mechanical-wide audit-type-picture">
+    <div className="audit-field-heading"><span className="audit-info-label">{label}</span>
+      <ObservationMenu label={label} state={value.state} onChange={state => { onChange(state === 'unanswered' ? { state } : { state, reason: '' }); setOpen(true) }} /></div>
+    {open || !selected ? <IllustratedChoice label={label} size="equipment" value={selected?.code} onChange={code => { onChange(answered(code)); setOpen(false) }}
+      options={options.map(item => ({ ...item, image: image(item.code) }))} /> :
+      <div className="audit-type-selected">{image(selected.code) && <img src={image(selected.code)!} alt="" />}<strong>{selected.label}</strong>
+        <button type="button" className="audit-button audit-button-secondary" onClick={() => setOpen(true)}>Change type</button></div>}
+    {value.state !== 'answered' && value.state !== 'unanswered' && <p className="audit-observation-note">Recorded as {value.state.replaceAll('_', ' ')}.</p>}
+  </div>
+}
 function HvacFields({ record, mode, snapshot, update, number, invalid }: {
   record: HvacSystem; mode: 'heating' | 'cooling'; snapshot: AtticSnapshot
   update: (mutate: (item: HvacSystem) => void) => void
@@ -222,11 +241,11 @@ function HvacFields({ record, mode, snapshot, update, number, invalid }: {
       })}>Not assigned</button>
     </div>}
     {group('identification', 'Equipment identification & configuration')}
-    {choice('Equipment type', record.type, field => update(item => {
+    <TypePicture label="Equipment type" value={record.type} image={equipmentIllustration} onChange={field => update(item => {
       const nextType = valueOf(field)
       if (nextType) setEquipmentType(item, nextType)
       else item.type = field
-    }), catalogs.equipmentTypes.filter(item => item.code === type || (mode === 'heating' ? heatingTypes : coolingTypes).some(option => option.code === item.code)))}
+    })} options={catalogs.equipmentTypes.filter(item => item.code === type || (mode === 'heating' ? heatingTypes : coolingTypes).some(option => option.code === item.code))} />
     {dualCapable && choice('Functions', record.category, field => update(item => { item.category = field }),
       catalogs.equipmentCategories)}
     {!dualCapable && <p className="audit-attic-association">Functions<br /><strong>{hasHeating ? 'Heating Only' : 'Cooling Only'}</strong></p>}
@@ -438,11 +457,11 @@ function WaterFields({ record, snapshot, update, number, invalid }: {
   const type = valueOf(record.type)
   const fuel = valueOf(record.fuel)
   return <>
-    {choice('Water heater type', record.type, field => update(item => {
+    <TypePicture label="Water heater type" value={record.type} image={waterHeaterIllustration} onChange={field => update(item => {
       item.type = field
       if (valueOf(item.fuel) && !fuelsForWater(valueOf(field)).some(option => option.code === valueOf(item.fuel)))
         item.fuel = { state: 'unanswered' }
-    }), catalogs.waterHeaterTypes)}
+    })} options={catalogs.waterHeaterTypes} />
     {choice('Fuel', record.fuel, field => update(item => { item.fuel = field }), fuelsForWater(type))}
     {choice('Equipment location', record.equipmentLocation,
       field => update(item => { item.equipmentLocation = field }), catalogs.mechanicalLocations)}
@@ -760,7 +779,7 @@ function ZoneModal({ zoneId, session, snapshot, close }: {
   </dialog>
 }
 export function MechanicalInformation({ session, snapshot, onOpenLayout }: {
-  session: AtticSession; snapshot: AtticSnapshot; onOpenLayout?: () => void; repository?: object
+  session: AtticSession; snapshot: AtticSnapshot; onOpenLayout?: () => void
 }) {
   const preference = useSubsectionPreference<Section>(session.id, 'hvac-dhw', sections, 'zones')
   const section = preference.selected
@@ -791,8 +810,14 @@ export function MechanicalInformation({ session, snapshot, onOpenLayout }: {
       try { requestZoneFocus(session.id, zoneId) } catch { /* Opening Home Layout still works without a focus hint. */ }
       onOpenLayout?.()
     },
-    addSystem: (zoneId, mode) => {
+    quickEdit: (systemId, mutate) => { void run(draft => {
+      const system = draft.hvacSystems.find(item => item.id === systemId)
+      if (!system) throw new Error('This equipment changed elsewhere. Review the latest audit before saving.')
+      mutate(system)
+    }) },
+    addSystem: (zoneId, mode, type) => {
       const record = newHvac(mode)
+      if (type) setEquipmentType(record, type)
       if (zoneId) record.hvacZoneId = answered(zoneId)
       setEditor({ kind: 'hvac', mode, record, isNew: true })
     },
@@ -812,10 +837,12 @@ export function MechanicalInformation({ session, snapshot, onOpenLayout }: {
     <div ref={body} className="audit-info-body audit-scroll-region" id="audit-mechanical-panel"
       role="tabpanel" aria-labelledby={`audit-mechanical-panel-tab-${section}`} tabIndex={0}>
       {preference.error && <p role="alert">{preference.error}</p>}
-      <div className="audit-mechanical-heading"><PanelHeading icon={selected.icon} title={section === 'zones' ? 'HVAC Zones' : selected.navLabel} subsection={selected.id}>
+      <div className="audit-mechanical-heading"><PanelHeading icon={selected.icon} title={section === 'zones' ? 'HVAC zones' : selected.navLabel} subsection={selected.id}>
         {section === 'water' && <button type="button" className="audit-attic-add" disabled={!job}
           onClick={() => setEditor({ kind: 'water', record: newWaterHeater(), isNew: true })}>
           <Icon name="plus" />Add water heater</button>}
+        {section === 'zones' && <button type="button" className="audit-attic-add" disabled={!job || busy || snapshot.saving} onClick={actions.addZone}>
+          <Icon name="plus" />Add zone</button>}
       </PanelHeading></div>
       {snapshot.status === 'loading' && <p role="status">Loading equipment and Home Layout...</p>}
       {snapshot.readError !== null && <p role="alert">Equipment could not be read.
@@ -827,19 +854,21 @@ export function MechanicalInformation({ session, snapshot, onOpenLayout }: {
         <button type="button" className="audit-button" onClick={() => session.applyReviewed()}>Apply reviewed changes</button></div>}
       {notice && <p role="alert">{notice}</p>}
       {section === 'zones' && job && allocation && <ZonesWorkspace job={job} allocation={allocation} actions={actions}
-        busy={busy || snapshot.saving} canMap={Boolean(onOpenLayout)} />}
+        busy={busy || snapshot.saving} canMap={Boolean(onOpenLayout)} project={project} />}
       {section === 'water' && <>
-        <div className="audit-mechanical-overview">
-          <strong>{job?.waterHeaters.length ?? 0} water {job?.waterHeaters.length === 1 ? 'heater' : 'heaters'}</strong></div>
-        <div className="audit-mechanical-list">
-          {job?.waterHeaters.map(item => <button key={item.id} type="button" className="audit-attic-summary audit-attic-assembly-row"
-            data-review-record={recordPath('water', item.id)}
+        <div className="audit-record-list audit-mechanical-list">
+          {job?.waterHeaters.map(item => { const image = waterHeaterIllustration(valueOf(item.type)); return <button key={item.id} type="button"
+            className="audit-attic-summary audit-attic-assembly-row audit-record-row" data-review-record={recordPath('water', item.id)}
             onClick={() => setEditor({ kind: 'water', record: item, isNew: false })}>
-            <span className="audit-equipment-icon"><Icon name="water-heater" /></span>
-            <strong>{waterTitle(item)} <RecordRequirement path={recordPath('water', item.id)} /></strong>
-            <span>{waterSummary(item)}</span>
-          </button>)}
-          {!job?.waterHeaters.length && <p className="audit-attic-muted">No water heating recorded.</p>}
+            <span className="audit-record-picture">{image ? <img src={image} alt="" /> : <Icon name="water-heater" />}</span>
+            <span className="audit-record-text"><strong>{waterTitle(item)} <RecordRequirement path={recordPath('water', item.id)} /></strong>
+              <span>{waterSummary(item) || 'Details not entered'}</span></span>
+            <Icon name="next" />
+          </button> })}
+          {!job?.waterHeaters.length && <div className="audit-empty-types"><h3>What heats the water?</h3>
+            <IllustratedChoice label="Add a water heater by type" size="equipment" value={undefined}
+              options={catalogs.waterHeaterTypes.map(item => ({ ...item, image: waterHeaterIllustration(item.code) }))}
+              onChange={code => { const record = newWaterHeater(); record.type = answered(code); setEditor({ kind: 'water', record, isNew: true }) }} /></div>}
         </div>
       </>}
       {editor && <MechanicalModal key={editor.record.id} editor={editor} session={session}

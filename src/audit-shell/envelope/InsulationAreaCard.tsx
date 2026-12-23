@@ -1,11 +1,9 @@
-import { useState } from 'react'
-import { answered, valueOf, type Field, type Measurement } from '../../domain/audit/fields'
+import { answered, valueOf } from '../../domain/audit/fields'
 import { insulationSchema, type AuditJob } from '../../domain/audit/model'
 import { catalogs } from '../../domain/options/catalogs'
 import { RecordRequirement } from '../DesignSystem'
 import { Icon } from '../Icon'
-import { CounterInput } from '../fields/InputControls'
-import { isNumericInput, type InputCell } from '../fields/fieldInput'
+import { QuickMeasure } from '../fields/QuickMeasure'
 import { formatMeasurement } from '../fields/measurementFormatting'
 import { MaterialField, materialName } from '../fields/IllustratedChoice'
 import { materialSwatch } from '../illustrations'
@@ -13,36 +11,6 @@ import type { AtticSession } from './AtticSession'
 
 type Ceiling = AuditJob['envelope']['ceilings'][number]
 const provenance = () => ({ source: 'manual' as const, recordedAt: new Date().toISOString(), reference: null })
-
-/** Commits on every step and after typing; typed text that is not a number stays visible with its error. */
-function QuickMeasure({ label, suffix, value, step, onCommit }: {
-  label: string; suffix: string; value: Field<Measurement>; step?: number
-  onCommit: (value: number | null) => void
-}) {
-  const [raw, setRaw] = useState<string | null>(null)
-  const saved = valueOf(value)
-  const invalid = raw !== null && raw.trim() !== '' && (!isNumericInput(raw) || Number(raw) < 0)
-  const range = saved?.kind === 'range'
-  const text = raw ?? (saved && saved.kind !== 'range' ? String(saved.value) : '')
-  const cell: InputCell = { state: text.trim() ? 'answered' : 'unanswered', input: text, reason: '' }
-  const commit = (input: string) => {
-    if (!input.trim()) onCommit(null)
-    else if (isNumericInput(input) && Number(input) >= 0) onCommit(Number(input))
-    else return
-    setRaw(null)
-  }
-  const props = { 'aria-label': label, inputMode: 'decimal' as const, value: text, 'aria-invalid': invalid,
-    placeholder: range ? `${saved.lower}–${saved.upper}` : value.state === 'unanswered' ? '–' : value.state.replaceAll('_', ' '),
-    onChange: (event: React.ChangeEvent<HTMLInputElement>) => setRaw(event.target.value),
-    onBlur: () => { if (raw !== null && !(range && !raw.trim())) commit(raw) },
-    onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => { if (event.key === 'Enter') event.currentTarget.blur() } }
-  return <div className="audit-quick-measure"><span className="audit-info-label" aria-hidden="true">{label}</span>
-    {step ? <CounterInput label={label} cell={cell} step={step} unit={suffix} inputProps={props}
-      onChange={next => { setRaw(null); commit(String(next.input)) }} /> :
-      <span className="audit-control-with-unit"><input type="text" {...props} /><span>{suffix}</span></span>}
-    {invalid && <span className="audit-field-error" role="alert">Enter a nonnegative number.</span>}
-  </div>
-}
 
 export function framingSummary(ceiling: Pick<Ceiling, 'framing'>) {
   const { type, nominalSize, depth, spacing } = ceiling.framing

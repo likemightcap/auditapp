@@ -11,11 +11,11 @@ import { VentilationWorkspace } from './VentilationWorkspace'
 import './diagnostics.css'
 
 const subsections = [
-  { id: 'safety', navLabel: 'Health & Safety', icon: 'attention' },
-  { id: 'blower', navLabel: 'Blower Door', icon: 'testing' },
-  { id: 'caz', navLabel: 'Combustion & CAZ', icon: 'hvac-dhw' },
-  { id: 'duct', navLabel: 'Duct Testing', icon: 'envelope' },
-  { id: 'ventilation', navLabel: 'Ventilation', icon: 'expand' },
+  { id: 'safety', navLabel: 'Health & Safety', icon: 'shield' },
+  { id: 'blower', navLabel: 'Blower Door', icon: 'fan' },
+  { id: 'caz', navLabel: 'Combustion & CAZ', icon: 'flame' },
+  { id: 'duct', navLabel: 'Duct Testing', icon: 'duct' },
+  { id: 'ventilation', navLabel: 'Ventilation', icon: 'airflow' },
 ] as const
 type Subsection = typeof subsections[number]['id']
 const panelId = 'audit-diagnostics-panel'
@@ -63,7 +63,7 @@ export function DiagnosticsInformation({ session, snapshot }: { session: AtticSe
       {job && selected.id === 'duct' && <DuctWorkspace session={session} job={job} />}
       {job && selected.id === 'ventilation' && <VentilationWorkspace session={session} job={job} map={snapshot.map} />}
     </div>
-    <div className="audit-info-savebar">
+    <div className="audit-info-savebar" data-save-state={snapshot.saving ? 'saving' : snapshot.error ? 'error' : snapshot.dirty ? 'dirty' : 'loaded'}>
       {(snapshot.saving || snapshot.dirty) && <span role="status">{snapshot.saving ? 'Saving locally...' : 'Unsaved changes'}</span>}
       <button type="button" className="audit-button" disabled={snapshot.saving} onClick={() =>
         !job || (snapshot.readError && !snapshot.error) ? void session.load() : void save()}>{snapshot.review ? 'Apply draft' : snapshot.error ? 'Retry save' :

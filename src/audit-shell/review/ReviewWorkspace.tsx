@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { AuditJob } from '../../domain/audit/model'
 import type { AuditRepository } from '../../repositories/AuditRepository'
 import type { CompletionProfile } from '../../domain/validation/completion'
@@ -15,10 +16,13 @@ import { auditSections, workspaceHref } from '../routes'
 import type { WorkflowProgress } from '../progress'
 import { collectReviewFindings, fieldTitle, sectionFor, type Evaluation, type ReviewFinding } from './presentation'
 import { ReportActions } from './ReportActions'
+import { HomePreview, useSavedLayout } from '../layout-preview/HomePreview'
 import './review.css'
 
 const filters = { all: 'All', required: 'Required', validation: 'Validation', safety: 'Safety', informational: 'Informational' } as const
 type Filter = keyof typeof filters
+// The title already names the field; these profile labels only repeat that it is required.
+const generic = /^(Record this required observation|A definite observation is required)/
 
 export function ReviewWorkspace({ job, repository, result, progress, profile, policyLabel, prepare, onSaved, resolve, onResolve, pending }: {
   job: AuditJob; repository: AuditRepository; result: Evaluation | null; progress: WorkflowProgress
@@ -26,6 +30,10 @@ export function ReviewWorkspace({ job, repository, result, progress, profile, po
   resolve: (finding: ReviewFinding) => string; onResolve: (finding: ReviewFinding) => void; pending: boolean
 }) {
   const [filter, setFilter] = useState<Filter>('all')
+  const [expanded, setExpanded] = useState(false)
+  const [footer, setFooter] = useState<HTMLElement | null>(null)
+  useEffect(() => { setFooter(document.getElementById('audit-workflow-finish')) }, [])
+  const saved = useSavedLayout(repository, job.id)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirm, setConfirm] = useState(false)
@@ -95,22 +103,62 @@ export function ReviewWorkspace({ job, repository, result, progress, profile, po
       onSaved()
     } finally { setSaving(false) }
   }
+  const effective = map ? resolveBuildingMeasurements(map, job) : null
+  const area = valueOf(resolveArea(map?.conditionedArea ?? null, job.building.conditionedArea, map?.source ?? null).effective)
+  const height = valueOf(effective?.averageWallHeight.effective ?? job.building.averageWallHeight)
+  const floors = valueOf(effective?.floorsAboveGrade.effective ?? job.building.floorsAboveGrade)
+  const measured = (value: unknown, unit: string, format: 'area' | 'height') => value && typeof value === 'object' && 'value' in value &&
+    typeof value.value === 'number' ? `${formatMeasurement(value.value, format)} ${unit}` : 'Not entered'
+  const address = valueOf(job.property.addressLine1) || 'Address not entered'
+  const summary = <article className="audit-report-sheet" aria-label="Report summary">
+    <header><Icon name="household" /><div><h2>Home Energy Audit</h2><p>{address}</p></div></header>
+    <HomePreview read={saved} empty="Draw the home in Home Layout to include its exterior here." />
+    <h3>Summary</h3>
+    <dl>{[['Conditioned area', measured(area, 'ft²', 'area')], ['Year built', valueOf(job.building.yearBuilt) ?? 'Not entered'],
+      ['Floors above grade', typeof floors === 'number' ? floors : 'Not entered'], ['Average wall height', measured(height, 'ft', 'height')]]
+      .map(([label, value]) => <div key={String(label)}><dt>{label}</dt><dd>{String(value)}</dd></div>)}</dl>
+  </article>
+  const actionable = findings.filter(item => item.category !== 'informational').length
+  const visible = expanded || filter !== 'all' ? shown : shown.slice(0, 6)
+  const slot = typeof document === 'undefined' ? null : footer
   return <section className="audit-review" aria-label="Audit review">
+    {slot && createPortal(<button type="button" className="audit-button" disabled={!canAct}
+      title={canAct ? undefined : submitted ? 'This audit was submitted' : 'Resolve the items that block completion first'}
+      onClick={() => { setConfirm(true); document.getElementById('audit-completion-confirmation')?.scrollIntoView({ block: 'center' }) }}>
+      {reopen ? 'Reopen audit' : 'Complete audit'}</button>, slot)}
     <ReportActions job={job} repository={repository} prepare={prepare} revisions={measurements ? {
       layout: map?.source.layoutRevision ?? null, measurements: measurements.settingsRevision,
-    } : undefined} completion={
-      <button type="button" className="audit-button audit-button-secondary" disabled={!canAct}
-        onClick={() => { setConfirm(true); document.getElementById('audit-completion-confirmation')?.scrollIntoView({ block: 'nearest' }) }}>
-        {reopen ? 'Reopen Audit' : 'Complete Audit'}
-      </button>
-    } />
-    <div className="audit-review-card audit-review-overall">
-      <div><PanelHeading icon="check" title="Audit readiness"><StatusMarker state={progress.overall.state} compact /></PanelHeading><strong>{status}</strong>
-        <p>{policyLabel ?? 'No completion policy is configured for this audit.'}</p>
-        {job.review.localCompletion && <p>{job.review.localCompletion.basis === 'manual' ? 'Auditor-confirmed without template verification' : 'Policy-verified local completion'}
-          {' · '}{new Date(job.review.localCompletion.at).toLocaleDateString()}</p>}</div>
-      <AuditProgress progress={progress.overall} />
-    </div>
+    } : undefined} summary={summary}>
+      <div className="audit-review-overall">
+        <PanelHeading icon="envelope" title="Audit readiness"><span className="audit-attic-muted">{status}</span><StatusMarker state={progress.overall.state} compact /></PanelHeading>
+        <AuditProgress progress={progress.overall} />
+        <p className="audit-attic-muted">{policyLabel ?? 'No completion policy is configured for this audit.'}
+          {job.review.localCompletion && <> · {job.review.localCompletion.basis === 'manual' ? 'Auditor-confirmed without template verification' : 'Policy-verified local completion'}
+            {' · '}{new Date(job.review.localCompletion.at).toLocaleDateString()}</>}</p>
+      </div>
+      <section className="audit-review-block" aria-label="Review findings">
+        <h2 data-clear={!actionable || undefined}><Icon name={actionable ? 'warning' : 'check'} />{actionable ? `${actionable} ${actionable === 1 ? 'item' : 'items'} to review` : 'Nothing outstanding'}</h2>
+        <div className="audit-review-filters" role="group" aria-label="Filter findings">
+          {Object.entries(filters).map(([key, label]) => {
+            const count = key === 'all' ? findings.length : findings.filter(item => item.category === key).length
+            return <button key={key} type="button" aria-pressed={filter === key} disabled={!count && key !== 'all' && filter !== key}
+              onClick={() => { setFilter(key as Filter); setExpanded(false) }}>{label} ({count})</button>
+          })}
+        </div>
+        {layout.state.status === 'error' && <p role="status">Home Layout discrepancies could not be checked.</p>}
+        {visible.length ? <ul className="audit-review-findings">{visible.map(item => {
+          const section = auditSections.find(entry => entry.id === sectionFor(item.module))
+          return <li key={`${item.category}:${item.id}`} data-category={item.category} data-urgent={item.urgent || undefined} data-blocking={item.blocking || undefined}>
+            <a href={resolve(item)} onClick={event => {
+              if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onResolve(item)
+            }}><span className="audit-icon-tile"><Icon name={item.urgent ? 'warning' : section?.id ?? 'review'} /></span>
+              <span><strong>{item.title}</strong>{!generic.test(item.message) && <span>{item.message}</span>}
+                <small>{section?.title} · {item.urgent ? 'Urgent safety' : filters[item.category]}{item.blocking ? ' · Blocks completion' : ''}</small></span><Icon name="next" /></a>
+          </li>
+        })}</ul> : <p>No findings in this view.</p>}
+        {visible.length < shown.length && <button type="button" className="audit-attic-add" onClick={() => setExpanded(true)}>Show all {shown.length}</button>}
+      </section>
+    </ReportActions>
     <section className="audit-review-card" aria-label="Section completion">
       <h2>Section completion</h2>
       <div className="audit-review-sections">
@@ -128,30 +176,11 @@ export function ReviewWorkspace({ job, repository, result, progress, profile, po
         })}
       </div>
     </section>
-    <section className="audit-review-card" aria-label="Review findings">
-      <h2>Findings</h2>
-      <div className="audit-review-filters" role="group" aria-label="Filter findings">
-        {Object.entries(filters).map(([key, label]) =>
-          <button key={key} type="button" className={`audit-button${filter === key ? '' : ' audit-button-secondary'}`}
-            aria-pressed={filter === key} onClick={() => setFilter(key as Filter)}>
-            {label} ({key === 'all' ? findings.length : findings.filter(item => item.category === key).length})
-          </button>)}
-      </div>
-      {layout.state.status === 'error' && <p role="status">Home Layout discrepancies could not be checked.</p>}
-      {shown.length ? <ul className="audit-review-findings">{shown.map(item =>
-        <li key={`${item.category}:${item.id}`} data-category={item.category} data-urgent={item.urgent || undefined} data-blocking={item.blocking || undefined}>
-          <a href={resolve(item)} onClick={event => {
-            if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onResolve(item)
-          }}><Icon name={item.urgent || item.blocking && item.category === 'validation' ? 'attention' : 'next'} />
-            <span><small>{item.urgent ? 'Urgent safety' : filters[item.category]}{item.blocking ? ' · Blocks completion' : ''}</small>
-              <strong>{item.title}</strong><span>{item.message}</span></span><Icon name="next" /></a>
-        </li>)}</ul> : <p>No findings in this view.</p>}
-    </section>
     <section className="audit-review-card" aria-label="Supporting evidence">
       <h2>Supporting evidence</h2>
       <p>{result?.units.some(unit => unit.kind === 'evidence')
         ? 'This policy includes evidence requirements. Review them under Required findings.'
-        : 'No evidence requirements are configured for this audit.'} Use Select report photos to include assigned photos.</p>
+        : 'No evidence requirements are configured for this audit.'} Select report photos above to include them.</p>
     </section>
     <section className="audit-review-card" id="audit-completion-confirmation" aria-label="Completion actions">
       <h2>Local completion</h2>

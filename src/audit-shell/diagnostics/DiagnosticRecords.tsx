@@ -4,6 +4,7 @@ import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import type { AtticSession } from '../envelope/AtticSession'
 import { RecordEditor } from './DiagnosticEditor'
 import { RecordRequirement } from '../DesignSystem'
+import { Icon } from '../Icon'
 
 type RecordWithId = { id: string }
 export function DiagnosticRecords<T extends RecordWithId>({ title, singular, collection, session, entries, create, summary, fields, update, validate, validateDelete }: {
@@ -36,12 +37,12 @@ export function DiagnosticRecords<T extends RecordWithId>({ title, singular, col
     throw error
   })
   return <section className="audit-diagnostic-card audit-diagnostic-list">
-    <header><h3>{title}</h3><button type="button" className="audit-button" onClick={() =>
-      setEditor({ record: create(), existing: false })}>Add {singular}</button></header>
+    <header><h3>{title}</h3><button type="button" className="audit-attic-add" onClick={() =>
+      setEditor({ record: create(), existing: false })}><Icon name="plus" />Add {singular}</button></header>
     {!entries.length && <p>No records entered.</p>}
     {entries.map((record, index) => <button type="button" key={record.id}
       data-review-record={path(record)} className="audit-diagnostic-record" onClick={() => setEditor({ record, existing: true })}>
-      {summary(record, index)}<RecordRequirement path={path(record)} />
+      <span>{summary(record, index)}<RecordRequirement path={path(record)} /></span><Icon name="next" />
     </button>)}
     {editor && <RecordEditor key={editor.record.id} initial={editor.record} title={`${editor.existing ? 'Edit' : 'Add'} ${singular}`}
       close={() => setEditor(null)} save={save} remove={editor.existing ? () => save(editor.record, true) : undefined} fields={fields} />}

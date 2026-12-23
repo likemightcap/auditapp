@@ -2,7 +2,8 @@ import { valueOf } from '../../domain/audit/fields'
 import { ductTestSchema, type AuditJob } from '../../domain/audit/model'
 import type { AtticSession } from '../envelope/AtticSession'
 import { Linked, Reading, TestFields, TestSummary, Text } from './DiagnosticEditor'
-import type { Option } from './diagnosticOptions'
+import { latest, type Option } from './diagnosticOptions'
+import { TestIntro } from './TestIntro'
 import { DiagnosticRecords } from './DiagnosticRecords'
 
 export function DuctWorkspace({ job, session }: { job: AuditJob; session: AtticSession }) {
@@ -12,7 +13,11 @@ export function DuctWorkspace({ job, session }: { job: AuditJob; session: AtticS
       [[record.id, valueOf(record.name) ?? `Distribution system ${index + 1}`]]
   })
   return <>
-    <p className="audit-diagnostic-intro">Total leakage and leakage to outside are separate measurements. Existing HVAC distribution observations remain the source for previously recorded readings and estimates.</p>
+    <TestIntro picture="test-duct" readings={[
+      { label: 'Latest total leakage', value: latest(job.testing.ductTests.map(item => item.total)), unit: 'CFM' },
+      { label: 'Latest to outside', value: latest(job.testing.ductTests.map(item => item.outside)), unit: 'CFM' },
+      { label: 'At pressure', value: latest(job.testing.ductTests.map(item => item.pressure)), unit: 'Pa' },
+    ]}><p>Total leakage and leakage to outside are separate measurements. Existing HVAC distribution observations remain the source for previously recorded readings and estimates.</p></TestIntro>
     {job.distributionSystems.filter(system => valueOf(system.leakage.method) || valueOf(system.leakage.flow)).map((system, index) => {
       const flow = valueOf(system.leakage.flow)
       const pressure = valueOf(system.leakage.pressure)

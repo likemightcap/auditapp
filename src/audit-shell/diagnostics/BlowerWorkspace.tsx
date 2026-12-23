@@ -4,12 +4,14 @@ import type { AtticSession, AtticSnapshot } from '../envelope/AtticSession'
 import { DiagnosticRecords } from './DiagnosticRecords'
 import { Reading, TestFields, TestSummary, Text } from './DiagnosticEditor'
 import { blowerResult } from './blowerMath'
+import { BlowerBoard } from './BlowerBoard'
 
 export function BlowerWorkspace({ job, session, map }: { job: AuditJob; session: AtticSession; map: AtticSnapshot['map'] }) {
   const area = map?.conditionedArea.status === 'valid' && map.conditionedArea.value > 0 ? map.conditionedArea.value : undefined
   const volume = map?.conditionedVolume.status === 'valid' && map.conditionedVolume.value > 0 ? map.conditionedVolume.value : undefined
   const legacy = valueOf(job.testing.airLeakage.cfm50)
   return <>
+    <BlowerBoard job={job} session={session} map={map} />
     {legacy && <p>Previously recorded CFM50: {'value' in legacy ? legacy.value : `${legacy.lower}–${legacy.upper}`} CFM. This original observation is retained separately.</p>}
     <DiagnosticRecords title="Blower Door Tests" singular="Test" collection="blowerTests" session={session} entries={job.testing.blowerTests}
       create={blowerTestSchema.create} update={draft => draft.testing.blowerTests}

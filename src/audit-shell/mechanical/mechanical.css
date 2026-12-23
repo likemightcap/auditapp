@@ -23,12 +23,9 @@
 
 /* HVAC Zones: numbered zone cards shared with Home Layout zone colors. */
 .audit-mechanical .audit-subsection-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.audit-zone-overview { gap: 6px 14px; }
 .audit-zone-overview [data-status] { padding: 3px 9px; border-radius: 999px; background: var(--ui-light); color: var(--ui-ink); font-weight: 600; font-size: 13px; }
 .audit-zone-overview [data-status="complete"] { background: #e3f4ea; color: #1d6b3c; }
 .audit-zone-overview [data-status="over"] { background: #fde8e8; color: #a3261f; }
-.audit-zone-overview-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
-.audit-zone-overview-actions .audit-button svg, .audit-zone-actions .audit-button svg { width: 18px; height: 18px; }
 .audit-zone-issues { flex-basis: 100%; display: grid; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
 .audit-zone-issues li { display: flex; align-items: flex-start; gap: 6px; color: #7a4b00; font-size: 13px; }
 .audit-zone-issues li[data-severity="error"] { color: #a3261f; }
@@ -44,7 +41,7 @@ button.audit-zone-header:hover { background: var(--ui-panel); }
 .audit-zone-chevron { display: grid; place-items: center; width: 28px; height: 28px; color: var(--ui-muted); transition: transform 140ms ease; }
 .audit-zone-chevron svg { width: 20px; height: 20px; }
 [aria-expanded="true"] > .audit-zone-chevron { transform: rotate(90deg); }
-.audit-zone-swatch { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px;
+.audit-zone-swatch { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px;
   background: var(--zone-color, var(--ui-muted)); color: #fff; font-weight: 800; font-size: 16px; }
 .audit-zone-swatch[data-dashed="true"] { outline: 2px dashed #fff; outline-offset: -5px; }
 .audit-zone-heading { display: grid; gap: 2px; min-width: 0; }
@@ -59,7 +56,7 @@ button.audit-zone-header:hover { background: var(--ui-panel); }
 .audit-zone-flag svg { width: 14px; height: 14px; }
 .audit-zone-body { display: grid; gap: 10px; padding: 4px 14px 14px; border-top: 1px solid var(--ui-border); }
 .audit-zone-section { display: grid; gap: 8px; padding-top: 8px; }
-.audit-zone-section h4 { margin: 0; color: var(--ui-ink); font-size: 14px; text-transform: uppercase; letter-spacing: 0.03em; }
+.audit-zone-section h4 { margin: 0; color: var(--ui-ink); font-size: 14px; font-weight: 750; }
 .audit-zone-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 14px; margin: 0; }
 .audit-zone-details div { display: grid; gap: 1px; }
 .audit-zone-details dt { color: var(--ui-muted); font-size: 12px; }
@@ -69,7 +66,8 @@ button.audit-zone-header:hover { background: var(--ui-panel); }
 .audit-zone-delete { min-height: 44px; padding: 8px 16px; border: 1px solid #ffc7c7; border-radius: 12px; background: #fff4f4; color: #a3261f; font: inherit; font-weight: 700; cursor: pointer; }
 .audit-zone-delete:disabled { opacity: .55; cursor: default; }
 .audit-zone-actions, .audit-zone-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.audit-zone-add { padding-top: 6px; border-top: 1px dashed var(--ui-border); }
+.audit-zone-add { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--ui-border); }
+.audit-zone-add > div:last-child { display: flex; flex-wrap: wrap; gap: 8px; }
 .audit-zone-system { border: 1px solid var(--ui-border); border-radius: 10px; background: var(--ui-panel); }
 .audit-zone-system-toggle { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px;
   width: 100%; min-height: 56px; padding: 8px 12px; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
@@ -80,7 +78,7 @@ button.audit-zone-header:hover { background: var(--ui-panel); }
 .audit-zone-system-text span { font-size: 13px; color: var(--ui-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .audit-zone-system-body { display: grid; gap: 10px; padding: 4px 12px 12px; border-top: 1px solid var(--ui-border); }
 .audit-zone-distribution-list { display: grid; gap: 6px; padding-left: 12px; border-left: 3px solid var(--ui-border); }
-.audit-zone-distribution-list h5 { margin: 0; font-size: 12px; color: var(--ui-muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.audit-zone-distribution-list h5 { margin: 0; font-size: 12px; color: var(--ui-muted); font-weight: 750; }
 .audit-zone-distribution { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; width: 100%;
   min-height: 48px; padding: 8px 12px; border: 1px solid var(--ui-border); border-radius: 9px; background: var(--ui-paper); color: inherit; text-align: left; font: inherit; cursor: pointer; }
 .audit-zone-distribution:hover { background: var(--ui-panel); }
@@ -109,5 +107,63 @@ button.audit-zone-header:hover { background: var(--ui-panel); }
   .audit-zone-system-toggle { grid-template-columns: auto minmax(0, 1fr) auto; }
   .audit-zone-system-toggle .audit-zone-chips { grid-column: 2 / -1; justify-content: flex-start; }
   .audit-zone-unzoned { grid-template-columns: minmax(0, 1fr); }
-  .audit-zone-overview-actions { margin-left: 0; }
+  }
+
+/* Zones: the home on the left, the open zone's equipment on the right. */
+.audit-zone-board { display: grid; gap: 16px; }
+.audit-zone-board[data-figure="true"] { grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr); align-items: start; }
+.audit-zone-board[data-figure="true"] > .audit-zone-visual { padding-right: 16px; border-right: 1px solid var(--ui-border); }
+.audit-zone-visual { display: grid; gap: 10px; justify-items: start; min-width: 0; }
+.audit-zone-overview { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; color: var(--ui-muted); }
+.audit-zone-figure { position: relative; display: grid; width: 100%; margin: 0; }
+.audit-zone-figure ul { position: absolute; top: 0; left: 0; z-index: 1; width: 128px; list-style: none; display: grid; align-content: start; gap: 6px; margin: 0; padding: 0; }
+.audit-zone-figure li > :is(button, div) { display: flex; gap: 9px; width: 100%; min-height: 44px; padding: 6px; border: 0; border-radius: 8px; background: transparent; color: var(--ui-ink); font: inherit; font-size: 12.5px; line-height: 1.35; text-align: left; }
+.audit-zone-figure li > button { cursor: pointer; }
+.audit-zone-figure li > button:hover, .audit-zone-figure li > button[aria-pressed="true"] { background: var(--ui-light); }
+.audit-zone-figure i { flex: 0 0 18px; height: 14px; margin-top: 2px; border-radius: 4px; background: #9aa3a8; }
+.audit-zone-figure i[data-dashed="true"] { outline: 1.5px dashed #fff; outline-offset: -4px; }
+.audit-zone-figure strong { display: block; font-size: 13.5px; } .audit-zone-figure li span > span { display: block; color: var(--ui-text); }
+.audit-zone-figure svg { width: calc(100% - 60px); max-height: 344px; margin-left: 60px; }
+.audit-zone-figure svg g { transition: opacity .15s; } .audit-zone-figure svg g.is-muted { opacity: .38; }
+.audit-zone-figure path { stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.zone-plate { fill: color-mix(in srgb, var(--zone-color) 9%, #f3ebdf); stroke: #fff; stroke-width: 1.2; }
+.zone-room { fill: none; stroke: #fff; stroke-width: 2.4; }
+.zone-inner { fill: color-mix(in srgb, var(--zone-color) 26%, #fbf9f8); stroke: #fff; stroke-width: 1.6; }
+.zone-outer { fill: color-mix(in srgb, var(--zone-color) 58%, #f3f6f7); fill-opacity: .9; stroke: #fff; stroke-width: 1.8; }
+.zone-outer[data-light="1"] { fill: color-mix(in srgb, var(--zone-color) 74%, #dfe4e6); }
+.zone-glass { fill: #e6f3f6; fill-opacity: .92; stroke: #fff; stroke-width: 1.6; pointer-events: none; }
+.audit-zone-figure figcaption { grid-column: 1 / -1; font-size: 13px; color: var(--ui-muted); }
+.audit-zone-list { align-content: start; min-width: 0; }
+.audit-zone-card { border-left-width: 1px; box-shadow: var(--ui-shadow); }
+.audit-zone-card[data-open="true"] > button.audit-zone-header { background: #deede8; }
+.audit-zone-header { min-height: 56px; padding: 8px 12px; gap: 10px; }
+.audit-zone-heading strong { font-size: 17px; font-weight: 800; letter-spacing: -.02em; }
+.audit-zone-heading span { white-space: normal; }
+.audit-zone-system { background: #fff; }
+.audit-zone-system-toggle .audit-record-picture { width: 68px; height: 54px; }
+.audit-zone-system-text span { white-space: normal; }
+.audit-zone-system-text strong { font-size: 15px; font-weight: 750; }
+.audit-zone-distribution .audit-record-picture { width: 60px; height: 46px; }
+.audit-zone-quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-top: 8px; }
+.audit-quick-measure { display: block; min-width: 0; }
+.audit-quick-measure .audit-info-label { margin-bottom: 5px; }
+.audit-quick-measure select { width: 100%; }
+.audit-quick-measure .audit-control-with-unit input { padding-right: 74px; }
+.audit-zone-board .audit-picture-choice-equipment { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.audit-type-picture { padding-bottom: 4px; }
+.audit-type-selected { display: flex; align-items: center; gap: 16px; padding: 7px 12px 7px 7px; border: 1.5px solid var(--ui-pine); border-radius: 10px; background: #deede8; }
+.audit-type-selected img { width: 112px; height: 78px; border-radius: 7px; object-fit: cover; background: #fff; }
+.audit-type-selected strong { flex: 1; font-size: 17px; }
+.audit-empty-types h3 { margin: 6px 0 12px; }
+@container audit-main (max-width: 960px) {
+  .audit-zone-board[data-figure="true"] { grid-template-columns: minmax(0, 1fr); }
+  .audit-zone-board[data-figure="true"] > .audit-zone-visual { padding: 0 0 14px; border-right: 0; border-bottom: 1px solid var(--ui-border); }
 }
+.audit-zone-header { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 5px; }
+.audit-zone-header > .audit-zone-chips { grid-column: 2 / -1; grid-row: 2; justify-content: flex-start; }
+.audit-zone-header > .audit-zone-chevron { grid-column: 3; grid-row: 1; }
+.audit-zone-system-toggle { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 5px; }
+.audit-zone-system-toggle > .audit-zone-chips { grid-column: 2 / -1; grid-row: 2; justify-content: flex-start; }
+.audit-zone-system-toggle > .audit-record-picture { grid-row: 1 / span 2; }
+.audit-zone-system-toggle > .audit-zone-chevron { grid-column: 3; grid-row: 1; }
+.audit-zone-board .audit-zone-details { grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); }

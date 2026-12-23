@@ -5,7 +5,8 @@ import { fuels } from '../../domain/options/catalogs'
 import type { AtticSession } from '../envelope/AtticSession'
 import { Choice, Linked, Reading, TestFields, TestSummary, Text } from './DiagnosticEditor'
 import { DiagnosticRecords } from './DiagnosticRecords'
-import { concernOptions, type Option } from './diagnosticOptions'
+import { TestIntro } from './TestIntro'
+import { concernOptions, latest, type Option } from './diagnosticOptions'
 function equipmentOptions(job: AuditJob): Option[] {
   const combustion = (fuel: string | undefined) => fuel !== undefined && ['natural_gas', 'propane', 'fuel_oil', 'wood', 'pellets', 'coal', 'kerosene'].includes(fuel)
   const hvac = job.hvacSystems.flatMap((record, index): Option[] => combustion(valueOf(record.heating.fuel)) ?
@@ -31,7 +32,11 @@ export function CombustionWorkspace({ job, session }: { job: AuditJob; session: 
       valueOf(record.observation) === 'gas_leak_concern'))
   return <>
     {urgent && <p className="audit-diagnostic-urgent" role="alert">Stop testing if an immediate hazard is suspected. Respond from a safe location before entering more data.</p>}
-    <p className="audit-diagnostic-intro">Record instrument results and qualified auditor assessments. This workspace does not determine whether an appliance or home is safe.</p>
+    <TestIntro picture="test-combustion" readings={[
+      { label: 'Latest ambient CO', value: latest(testing.screening.map(item => item.ambientCo)), unit: 'ppm' },
+      { label: 'Latest flue CO', value: latest(testing.combustionTests.map(item => item.measuredCo)), unit: 'ppm' },
+      { label: 'Latest draft', value: latest(testing.combustionTests.map(item => item.draft)), unit: 'Pa' },
+    ]}><p>Record instrument results and qualified auditor assessments. This workspace does not determine whether an appliance or home is safe.</p></TestIntro>
     <DiagnosticRecords title="Ambient CO & Fuel Leak Screening" singular="Screening" collection="screening" entries={testing.screening} session={session}
       create={screeningSchema.create} update={draft => draft.testing.screening}
       summary={record => {

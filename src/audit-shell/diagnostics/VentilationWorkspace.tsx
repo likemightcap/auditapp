@@ -4,7 +4,8 @@ import { operatingSchedules, ventilationTypes } from '../../domain/options/catal
 import type { AtticSession, AtticSnapshot } from '../envelope/AtticSession'
 import { Choice, Linked, Reading, Text } from './DiagnosticEditor'
 import { DiagnosticRecords } from './DiagnosticRecords'
-import { concernOptions } from './diagnosticOptions'
+import { concernOptions, latest } from './diagnosticOptions'
+import { TestIntro } from './TestIntro'
 import { blowerResult } from './blowerMath'
 
 const fanTypes = [
@@ -18,7 +19,10 @@ export function VentilationWorkspace({ job, session, map }: { job: AuditJob; ses
   const area = valueOf(job.building.conditionedArea)
   const blower = job.testing.blowerTests.map(blowerResult).filter(result => result !== null)
   return <>
-    <section className="audit-diagnostic-card"><h3>Available Ventilation Inputs</h3>
+    <TestIntro picture="test-vent" readings={[
+      { label: 'Latest measured airflow', value: latest(job.testing.ventilation.map(item => item.airflow)), unit: 'CFM' },
+      { label: 'Fans recorded', value: String(job.testing.ventilation.length) },
+    ]}>
       <p>Bedrooms: {bedrooms ?? 'not entered'} · Conditioned area: {area && 'value' in area ? `${area.value} sq ft (Building)` :
         map?.conditionedArea.status === 'valid' ? `${map.conditionedArea.value.toFixed(1)} sq ft (Home Layout)` : 'not entered'}</p>
       <p>{blower.length} blower door {blower.length === 1 ? 'record has' : 'records have'} a CFM50 result. No ASHRAE 62.2 compliance calculation is configured.</p>
@@ -26,7 +30,7 @@ export function VentilationWorkspace({ job, session, map }: { job: AuditJob; ses
         options={[[ '', 'Not yet reviewed'], ['yes', 'Present'], ['no', 'None observed']]} set={value => session.edit(draft => {
           draft.testing.ventilationPresent = value ? answered(value === 'yes') : { state: 'unanswered' }
         })} />
-    </section>
+    </TestIntro>
     <DiagnosticRecords title="Ventilation Equipment" singular="Fan" collection="ventilation" session={session} entries={job.testing.ventilation}
       create={ventilationSchema.create} update={draft => draft.testing.ventilation}
       summary={(record, index) => <><strong>{fanTypes.find(([id]) => id === valueOf(record.category))?.[1] ??

@@ -38,7 +38,7 @@ export function WorkflowFooter({ jobId, section, layoutDisabled = false, onOpenL
         <button className="audit-button audit-button-secondary" type="button" disabled><Icon name="previous" /><span>Previous</span></button>}
       {next ? <a className="audit-button" href={workspaceHref(jobId, next.id)}>
         <span>Next: {next.id === 'review' ? 'Review' : next.title}</span><Icon name="next" /></a> :
-        <button className="audit-button" type="button" disabled>End of workflow</button>}
+        <span id="audit-workflow-finish"><button className="audit-button" type="button" disabled>End of workflow</button></span>}
     </nav>
   </footer>
 }

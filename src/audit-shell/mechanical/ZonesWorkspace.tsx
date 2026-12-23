@@ -1,19 +1,32 @@
 import { useEffect, useRef, useState } from 'react'
-import { valueOf } from '../../domain/audit/fields'
+import { answered, valueOf } from '../../domain/audit/fields'
 import type { AuditJob, DistributionSystem, HvacSystem, HvacZone } from '../../domain/audit/model'
 import { coolingApplies, heatingApplies } from '../../domain/validation/applicability'
 import { equipmentLoad, zoneLabel, zoneSystems, type ZoneAllocation, type ZoneLoad, type ZoneSummary } from '../../domain/hvac/zones'
 import { catalogs } from '../../domain/options/catalogs'
 import { RecordRequirement } from '../DesignSystem'
 import { Icon } from '../Icon'
+import { IllustratedChoice } from '../fields/IllustratedChoice'
+import { QuickMeasure } from '../fields/QuickMeasure'
+import { equipmentIllustration } from '../illustrations'
+import type { Project } from '../../types'
+import { exact, fuelsForHeating, isCombustion, isHeatPump } from './mechanicalModel'
+import { ZoneModelFigure } from './ZoneModelFigure'
 import { ageText, areaText, capacityText, distributionRecordPath, distributionSummary, distributionTitle, efficiencyText,
   equipmentSummary, equipmentTitle, hvacRecordPath, percentText, primaryMode } from './mechanicalPresentation'
+
+const quickTypes = [
+  { code: 'furnace', mode: 'heating', label: 'Furnace' }, { code: 'boiler', mode: 'heating', label: 'Boiler' },
+  { code: 'central_heat_pump', mode: 'heating', label: 'Heat pump' }, { code: 'ductless_heat_pump', mode: 'heating', label: 'Ductless' },
+  { code: 'central_ac', mode: 'cooling', label: 'Central AC' }, { code: 'room_ac', mode: 'cooling', label: 'Room AC' },
+] as const
 
 export interface ZoneActions {
   addZone: () => void
   editZone: (zone: HvacZone) => void
   mapZone: (zoneId: string | null) => void
-  addSystem: (zoneId: string | null, mode: 'heating' | 'cooling') => void
+  addSystem: (zoneId: string | null, mode: 'heating' | 'cooling', type?: EquipmentType) => void
+  quickEdit: (systemId: string, mutate: (system: HvacSystem) => void) => void
   editSystem: (system: HvacSystem) => void
   assignSystem: (systemId: string, zoneId: string | null) => void
   addDistribution: (systemIds: string[]) => void
@@ -22,7 +35,8 @@ export interface ZoneActions {
   deleteZone: (zoneId: string) => void
   deleteSystem: (systemId: string) => void
 }
-type Props = { job: AuditJob; allocation: ZoneAllocation; actions: ZoneActions; busy: boolean; canMap: boolean }
+type EquipmentType = NonNullable<ReturnType<typeof valueOf<typeof catalogs.equipmentTypes[number]['code']>>>
+type Props = { project?: Project; job: AuditJob; allocation: ZoneAllocation; actions: ZoneActions; busy: boolean; canMap: boolean }
 
 
 function loadText(load: ZoneLoad) {
@@ -58,11 +72,26 @@ function DeleteControl({ label, warning, busy, onDelete }: {
       {label}</button>}
   </div>
 }
-function SystemRow({ system, job, allocation, actions, busy, zoneDistributions }: {
+// The rating auditors read first for this equipment; every other rating stays in the full editor.
+function primaryRating(system: HvacSystem) {
+  if (functionGroup(system) === 'cooling') return { label: 'Efficiency', suffix: 'SEER2', field: system.cooling.seer2,
+    set: (item: HvacSystem, value: number | null) => { item.cooling.seer2 = (value === null ? { state: 'unanswered' } : exact(value, 'btu_per_wh')) as typeof item.cooling.seer2 } }
+  if (isHeatPump(system)) return { label: 'Efficiency', suffix: 'HSPF2', field: system.heating.hspf2,
+    set: (item: HvacSystem, value: number | null) => { item.heating.hspf2 = (value === null ? { state: 'unanswered' } : exact(value, 'btu_per_wh')) as typeof item.heating.hspf2 } }
+  return isCombustion(system) || system.heating.afue.state !== 'unanswered' ? { label: 'Efficiency', suffix: '% AFUE', max: 100, field: system.heating.afue,
+    set: (item: HvacSystem, value: number | null) => { item.heating.afue = (value === null ? { state: 'unanswered' } : exact(value, 'percent')) as typeof item.heating.afue } } : null
+}
+function EquipmentPicture({ system }: { system: HvacSystem }) {
+  const image = equipmentIllustration(valueOf(system.type))
+  return <span className="audit-record-picture">{image ? <img src={image} alt="" /> : <Icon name="hvac-dhw" />}</span>
+}
+function SystemRow({ system, job, allocation, actions, busy, zoneDistributions, startOpen }: {
   system: HvacSystem; job: AuditJob; allocation: ZoneAllocation; actions: ZoneActions; busy: boolean
-  zoneDistributions: DistributionSystem[]
+  zoneDistributions: DistributionSystem[]; startOpen: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(startOpen)
+  const rating = primaryRating(system)
+  const heats = functionGroup(system) !== 'cooling'
   const mode = primaryMode(system)
   const own = job.distributionSystems.filter(item => system.distributionIds.includes(item.id) &&
     job.hvacSystems.filter(other => other.distributionIds.includes(item.id)).length === 1)
@@ -85,13 +114,23 @@ function SystemRow({ system, job, allocation, actions, busy, zoneDistributions }
   return <div className="audit-zone-system">
     <button type="button" className="audit-zone-system-toggle" aria-expanded={open} aria-controls={id}
       onClick={() => setOpen(value => !value)}>
-      <span className="audit-zone-system-icon"><Icon name="hvac-dhw" /></span>
+      <EquipmentPicture system={system} />
       <span className="audit-zone-system-text"><strong>{equipmentTitle(system)} <RecordRequirement path={hvacRecordPath(system.id)} /></strong>
         <span>{equipmentSummary(system, mode) || 'Details not entered'}</span></span>
       <span className="audit-zone-chips">{loads.map(text => <span key={text}>{text}</span>)}</span>
       <span className="audit-zone-chevron" aria-hidden="true"><Icon name="next" /></span>
     </button>
     {open && <div className="audit-zone-system-body" id={id}>
+      {(heats || rating) && <div className="audit-zone-quick">
+        {heats && <label className="audit-quick-measure"><span className="audit-info-label">Fuel</span>
+          <select disabled={busy} value={valueOf(system.heating.fuel) ?? ''} onChange={event => {
+            const code = fuelsForHeating(valueOf(system.type)).find(item => item.code === event.target.value)?.code
+            actions.quickEdit(system.id, item => { item.heating.fuel = code ? answered(code) : { state: 'unanswered' } })
+          }}><option value="">{system.heating.fuel.state === 'answered' || system.heating.fuel.state === 'unanswered' ? 'Choose…' : system.heating.fuel.state.replaceAll('_', ' ')}</option>
+            {fuelsForHeating(valueOf(system.type)).map(item => <option key={item.code} value={item.code}>{item.label}</option>)}</select></label>}
+        {rating && <QuickMeasure label={rating.label} suffix={rating.suffix} value={rating.field} max={rating.max} disabled={busy}
+          onCommit={value => actions.quickEdit(system.id, item => rating.set(item, value))} />}
+      </div>}
       {details.length > 0 && <dl className="audit-zone-details">{details.map(([term, text]) =>
         <div key={term}><dt>{term}</dt><dd>{text}</dd></div>)}</dl>}
       <div className="audit-zone-distribution-list">
@@ -140,6 +179,8 @@ function ZoneCard({ summary, job, allocation, actions, busy, canMap, open, toggl
     systemIds.has(system.id) && system.distributionIds.includes(item.id)))
   const shared = linked.filter(item => job.hvacSystems.filter(system => system.distributionIds.includes(item.id)).length > 1)
   const issues = allocation.issues.filter(issue => issue.zoneId === summary.zone.id)
+  const levelNames = allocation.layout.floors.filter(floor => summary.spaces.some(space => space.floorId === floor.id))
+    .map(floor => floor.name.toLowerCase().replace(/^./, letter => letter.toUpperCase())).join(' + ')
   const label = zoneLabel(summary.number)
   const id = `audit-zone-${summary.zone.id}`
   return <article className="audit-zone-card" data-open={open} style={{ '--zone-color': summary.color } as React.CSSProperties}
@@ -148,7 +189,7 @@ function ZoneCard({ summary, job, allocation, actions, busy, canMap, open, toggl
       <ZoneSwatch summary={summary} />
       <span className="audit-zone-heading">
         <strong>{label}</strong>
-        <span>{summary.spaces.length ? areaText(summary.areaFt2) : 'No mapped spaces'}</span>
+        <span>{summary.spaces.length ? [levelNames, areaText(summary.areaFt2)].filter(Boolean).join(' · ') : 'No mapped spaces'}</span>
         <span className="audit-zone-equipment">{systems.length ? systems.map(equipmentTitle).join(' · ') : 'No equipment assigned'}</span>
       </span>
       <span className="audit-zone-chips">
@@ -183,7 +224,7 @@ function ZoneCard({ summary, job, allocation, actions, busy, canMap, open, toggl
         return members.length > 0 && <section key={group.id} className="audit-zone-section" aria-label={`${label} ${group.title}`}>
           <h4>{group.title}</h4>
           {members.map(system => <SystemRow key={system.id} system={system} job={job} allocation={allocation}
-            actions={actions} busy={busy} zoneDistributions={linked} />)}
+            actions={actions} busy={busy} zoneDistributions={linked} startOpen={systems.length === 1} />)}
         </section>
       })}
       {shared.length > 0 && <section className="audit-zone-section" aria-label={`${label} shared distribution`}>
@@ -195,12 +236,7 @@ function ZoneCard({ summary, job, allocation, actions, busy, canMap, open, toggl
             return `${equipmentTitle(system)}${number ? ` (${zoneLabel(number)})` : ''}`
           }).join(', ')}`} />)}
       </section>}
-      <div className="audit-zone-add">
-        <button type="button" className="audit-attic-add" disabled={busy} onClick={() => actions.addSystem(summary.zone.id, 'heating')}>
-          <Icon name="plus" />Heating equipment</button>
-        <button type="button" className="audit-attic-add" disabled={busy} onClick={() => actions.addSystem(summary.zone.id, 'cooling')}>
-          <Icon name="plus" />Cooling equipment</button>
-      </div>
+      <AddEquipment zoneId={summary.zone.id} actions={actions} busy={busy} pictures={!systems.length} />
       <DeleteControl label="Delete Zone" busy={busy} onDelete={() => actions.deleteZone(summary.zone.id)}
         warning={`Delete ${label}?${systems.length ? ` Its equipment moves to Not assigned.` : ''}${
           allocation.zones.length > summary.number ? ' Later zones renumber.' : ''}`} />
@@ -208,15 +244,32 @@ function ZoneCard({ summary, job, allocation, actions, busy, canMap, open, toggl
   </article>
 }
 
-export function ZonesWorkspace({ job, allocation, actions, busy, canMap }: Props) {
+function AddEquipment({ zoneId, actions, busy, pictures }: { zoneId: string | null; actions: ZoneActions; busy: boolean; pictures: boolean }) {
+  return <section className="audit-zone-section audit-zone-add" aria-label="Add equipment">
+    {pictures && <><h4>Equipment type</h4>
+      <IllustratedChoice label="Add equipment by type" size="equipment" value={undefined} onChange={code => {
+        const type = quickTypes.find(item => item.code === code)
+        if (type && !busy) actions.addSystem(zoneId, type.mode, type.code)
+      }} options={quickTypes.map(item => ({ code: item.code, label: item.label, image: equipmentIllustration(item.code) }))} /></>}
+    <div>
+      <button type="button" className="audit-attic-add" disabled={busy} onClick={() => actions.addSystem(zoneId, 'heating')}>
+        <Icon name="plus" />Heating equipment</button>
+      <button type="button" className="audit-attic-add" disabled={busy} onClick={() => actions.addSystem(zoneId, 'cooling')}>
+        <Icon name="plus" />Cooling equipment</button>
+    </div>
+  </section>
+}
+
+export function ZonesWorkspace({ job, allocation, actions, busy, canMap, project }: Props) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() =>
-    new Set(job.hvacZones.length === 1 ? [job.hvacZones[0].id] : []))
+    new Set(job.hvacZones.length ? [job.hvacZones[0].id] : []))
   const known = useRef(new Set(job.hvacZones.map(zone => zone.id)))
   useEffect(() => {
     const added = job.hvacZones.filter(zone => !known.current.has(zone.id)).map(zone => zone.id)
     known.current = new Set(job.hvacZones.map(zone => zone.id))
     if (added.length) setExpanded(previous => new Set([...previous, ...added]))
   }, [job.hvacZones])
+  const [focused, setFocused] = useState<string | null>(null)
   const unzoned = job.hvacSystems.filter(system => !valueOf(system.hvacZoneId))
   const orphaned = job.distributionSystems.filter(item => !job.hvacSystems.some(system => system.distributionIds.includes(item.id)))
   const general = allocation.issues.filter(issue => issue.zoneId === null)
@@ -233,19 +286,20 @@ export function ZonesWorkspace({ job, allocation, actions, busy, canMap }: Props
       {job.distributionSystems.map(item => <button key={item.id} type="button" tabIndex={-1}
         data-review-record={distributionRecordPath(item.id)} onClick={() => actions.editDistribution(item)} />)}
     </div>
-    <div className="audit-mechanical-overview audit-zone-overview">
-      <strong>{job.hvacZones.length} {job.hvacZones.length === 1 ? 'zone' : 'zones'}</strong>
-      <span>{allocation.mapped ? `${areaText(allocation.layout.totalAreaFt2)} conditioned · ${areaText(allocation.assignedAreaFt2)} zoned`
-        : 'Home Layout conditioned spaces not mapped'}</span>
-      {job.hvacZones.length > 0 && <>
-        <span data-status={allocation.heating.status}>Heating {allocation.heating.status === 'none' ? 'not allocated' : percentText(allocation.heating.allocated)}</span>
-        <span data-status={allocation.cooling.status}>Cooling {allocation.cooling.status === 'none' ? 'not allocated' : percentText(allocation.cooling.allocated)}</span>
-      </>}
-      <div className="audit-zone-overview-actions">
-        {canMap && <button type="button" className="audit-button audit-button-secondary" disabled={busy}
-          onClick={() => actions.mapZone(null)}><Icon name="layout" />Map zones</button>}
-        <button type="button" className="audit-attic-add" disabled={busy} onClick={actions.addZone}><Icon name="plus" />Add zone</button>
+    <div className="audit-zone-board" data-figure={Boolean(project && allocation.mapped)}>
+    <div className="audit-zone-visual">
+      {project && allocation.mapped && <ZoneModelFigure allocation={allocation} project={project} selected={focused}
+        onSelect={id => { setFocused(current => current === id ? null : id); setExpanded(new Set([id])) }} />}
+      <div className="audit-zone-overview">
+        <span>{allocation.mapped ? `${areaText(allocation.layout.totalAreaFt2)} conditioned · ${areaText(allocation.assignedAreaFt2)} zoned`
+          : 'Home Layout conditioned spaces not mapped'}</span>
+        {job.hvacZones.length > 0 && <>
+          <span data-status={allocation.heating.status}>Heating {allocation.heating.status === 'none' ? 'not allocated' : percentText(allocation.heating.allocated)}</span>
+          <span data-status={allocation.cooling.status}>Cooling {allocation.cooling.status === 'none' ? 'not allocated' : percentText(allocation.cooling.allocated)}</span>
+        </>}
       </div>
+      {canMap && <button type="button" className="audit-button audit-button-secondary" disabled={busy}
+        onClick={() => actions.mapZone(null)}><Icon name="map" />Map zones</button>}
       {general.length > 0 && <ul className="audit-zone-issues">{general.map(issue =>
         <li key={issue.message} data-severity={issue.severity}><Icon name="attention" />{issue.message}</li>)}</ul>}
     </div>
@@ -266,7 +320,7 @@ export function ZonesWorkspace({ job, allocation, actions, busy, canMap }: Props
         <div className="audit-zone-body">
           {unzoned.map(system => <div key={system.id} className="audit-zone-unzoned">
             <button type="button" className="audit-zone-distribution" onClick={() => actions.editSystem(system)}>
-              <Icon name="hvac-dhw" />
+              <EquipmentPicture system={system} />
               <span><strong>{equipmentTitle(system)} <RecordRequirement path={hvacRecordPath(system.id)} /></strong>
                 <span>{equipmentSummary(system, primaryMode(system)) || 'Details not entered'}</span></span>
             </button>
@@ -280,14 +334,10 @@ export function ZonesWorkspace({ job, allocation, actions, busy, canMap }: Props
           </div>)}
           {orphaned.length > 0 && <h4>Distribution without equipment</h4>}
           {orphaned.map(item => <DistributionRow key={item.id} item={item} actions={actions} />)}
-          {!job.hvacZones.length && <div className="audit-zone-add">
-            <button type="button" className="audit-attic-add" disabled={busy} onClick={() => actions.addSystem(null, 'heating')}>
-              <Icon name="plus" />Heating equipment</button>
-            <button type="button" className="audit-attic-add" disabled={busy} onClick={() => actions.addSystem(null, 'cooling')}>
-              <Icon name="plus" />Cooling equipment</button>
-          </div>}
+          {!job.hvacZones.length && <AddEquipment zoneId={null} actions={actions} busy={busy} pictures={false} />}
         </div>
       </article>}
+    </div>
     </div>
   </>
 }

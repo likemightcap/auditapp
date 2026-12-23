@@ -360,7 +360,7 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
       editingBuilding && session ? <BuildingInformation key={session.id} session={session} snapshot={snapshot} repository={repository} /> :
       editingEnvelope && attic.session && attic.snapshot ? <EnvelopeInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
       editingMechanical && attic.session && attic.snapshot ? <MechanicalInformation key={jobId} session={attic.session} snapshot={attic.snapshot}
-        onOpenLayout={() => { void openLayout() }} repository={repository} /> :
+        onOpenLayout={() => { void openLayout() }} /> :
       editingDiagnostics && attic.session && attic.snapshot ? <DiagnosticsInformation key={jobId} session={attic.session} snapshot={attic.snapshot} /> :
       editingMeasuredWorkspace ? <section role="alert">Editing requires an audit repository with measurement support. No changes were saved.</section> :
       <RouteContent recordsVersion={createdVersion} route={route} repository={repository} jobState={jobState} onRetry={refreshJob}

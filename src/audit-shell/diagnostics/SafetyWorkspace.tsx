@@ -5,6 +5,7 @@ import { safetyObservations } from '../../domain/options/catalogs'
 import { BATH_FAN_LINK, EXHAUST_TERMINATION_FINDING, improperBathFans, isBathFanFinding } from '../../domain/building/bathFans'
 import type { AtticSession } from '../envelope/AtticSession'
 import { Icon } from '../Icon'
+import { TestIntro } from './TestIntro'
 import { Linked } from './DiagnosticEditor'
 import type { Option } from './diagnosticOptions'
 
@@ -89,7 +90,11 @@ export function SafetyWorkspace({ job, session }: { job: AuditJob; session: Atti
   </div>
   return <>
     {urgent && <p className="audit-diagnostic-urgent" role="alert">If an immediate hazard is suspected, stop testing. For suspected dangerous CO, move to fresh air and call emergency services. For a suspected gas leak, leave and call emergency services or the fuel utility from a safe location. Respond before entering more data.</p>}
-    <p className="audit-diagnostic-intro">Select observed or suspected concerns. Clearing a selection keeps its saved details; an empty list does not establish safety.</p>
+    <TestIntro picture="test-safety" readings={[
+      { label: 'Concerns selected', value: String(testing.safety.filter(record => valueOf(record.present) === true).length) },
+      { label: 'Categories reviewed', value: `${safetyCategories.filter(category => testing.safetyReviews.some(entry => entry.category === category.id && entry.status !== 'not_reviewed') ||
+        testing.safety.some(record => valueOf(record.present) === true && category.concerns.some(([code]) => code === valueOf(record.observation)))).length} of ${safetyCategories.length}` },
+    ]}><p>Select observed or suspected concerns. Clearing a selection keeps its saved details; an empty list does not establish safety.</p></TestIntro>
     <div className="audit-diagnostics-grid">{safetyCategories.map(category => {
       const active = testing.safety.filter(record => valueOf(record.present) === true &&
         category.concerns.some(([code]) => code === valueOf(record.observation)))

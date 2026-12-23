@@ -29,11 +29,62 @@
 .audit-concern-details { margin-top: 8px; padding: 8px; border-left: 3px solid #e1a533; background: #fffaf0; }
 .audit-concern-details summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; font-size: 13px; font-weight: 600; }
 .audit-diagnostic-urgent { border: 1px solid #bd4848; background: #fff0f0; color: #721c22; padding: 10px; border-radius: 8px; font-weight: 700; }
-.audit-diagnostic-record { display: block; width: 100%; min-height: 44px; background: var(--ui-panel); color: var(--ui-ink); border: 1px solid var(--audit-border);
-  border-radius: 9px; padding: 10px; margin-top: 8px; text-align: left; cursor: pointer; }
+.audit-diagnostic-record { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; background: #fff; color: var(--ui-ink); border: 1px solid var(--audit-border);
+  border-radius: 9px; padding: 10px 12px; margin-top: 8px; text-align: left; cursor: pointer; }
 .audit-diagnostic-record p { margin: 3px 0 0; }
 .audit-diagnostic-modal form { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; min-height: 0; }
 .audit-diagnostic-fields { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
 .audit-diagnostic-fields fieldset { min-inline-size: 0; }
 .audit-diagnostic-fields .audit-diagnostic-checkbox { display: flex; align-items: center; min-height: 44px; }
 .audit-diagnostic-map { grid-column: 1 / -1; padding: 8px; border-radius: 8px; background: var(--ui-panel); font-size: 13px; }
+.audit-diagnostic-record > span { flex: 1; min-width: 0; } .audit-diagnostic-record > svg { color: var(--ui-muted); }
+.audit-diagnostic-record strong { font-size: 15px; font-weight: 750; } .audit-diagnostic-record p { color: var(--ui-muted); }
+.audit-diagnostic-card h3 { font-weight: 800; } .audit-diagnostic-card h3 svg { color: var(--ui-pine); }
+.audit-diagnostics-workspace .audit-info-body > * + .audit-diagnostic-card { margin-top: 12px; }
+.audit-diagnostic-choice { min-width: 0; } .audit-diagnostic-choice .audit-info-label { margin-bottom: 5px; font-size: 14px; font-weight: 600; }
+.audit-diagnostic-fields input[type="number"] { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.audit-test-intro { display: flex; align-items: center; gap: 20px; padding: 8px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-paper); box-shadow: var(--ui-shadow); }
+.audit-test-intro > img { flex: 0 0 172px; width: 172px; height: 134px; border-radius: 8px; object-fit: cover; background: #fff; }
+.audit-test-intro > div { flex: 1; min-width: 0; padding: 4px 10px 4px 0; }
+.audit-test-intro p { margin: 0 0 8px; font-size: 13.5px; line-height: 1.5; color: var(--ui-muted); }
+.audit-test-intro dl { display: flex; flex-wrap: wrap; gap: 8px 30px; margin: 0; }
+.audit-test-intro dt { font-size: 12.5px; color: var(--ui-muted); }
+.audit-test-intro dd { margin: 0; font-size: 25px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; color: var(--ui-ink); font-variant-numeric: tabular-nums; }
+.audit-test-intro dd small { margin-left: 5px; font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--ui-muted); }
+.audit-diagnostics-grid { margin-top: 12px; }
+
+.audit-blower-tests { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.audit-blower-tests button { min-height: 44px; padding: 6px 14px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-paper); color: var(--ui-ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.audit-blower-tests button[aria-pressed="true"] { border-color: var(--ui-pine); background: #deede8; color: var(--ui-pine); }
+.audit-blower-tests .audit-blower-details { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; color: var(--ui-pine); }
+.audit-blower-tests svg { width: 18px; height: 18px; }
+.audit-blower-grid { display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr) minmax(0, 1.08fr); gap: 24px; align-items: stretch; }
+.audit-blower-grid > img { width: 100%; height: 100%; min-height: 300px; max-height: 352px; border-radius: 8px; object-fit: cover; object-position: 50% 60%; }
+.audit-blower-readings { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.audit-reading label { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 700; color: var(--ui-ink); }
+.audit-reading > div { display: flex; align-items: center; min-height: 54px; overflow: hidden; border: 1px solid var(--ui-border); border-radius: 8px; background: #fff; box-shadow: 0 1px 2px #0f1d2b0a; }
+.audit-reading[data-active="true"] > div { border-color: var(--ui-pine); box-shadow: 0 0 0 1px var(--ui-pine); }
+.audit-document .audit-contextual-workspace .audit-blower-readings .audit-reading input:not([type="checkbox"]):not([type="radio"]) { flex: 1; width: 40px; min-width: 0; min-height: 52px; padding: 4px 4px 4px 14px; border: 0; background: transparent; box-shadow: none; outline: 0; font-size: 29px; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.audit-reading > div > span:not(.audit-reading-steps) { padding-right: 10px; font-size: 14px; color: var(--ui-muted); }
+.audit-reading-steps { display: grid; align-self: stretch; border-left: 1px solid var(--ui-border); }
+.audit-reading-steps button { display: grid; place-items: center; width: 44px; border: 0; background: transparent; color: var(--ui-ink); cursor: pointer; }
+.audit-reading-steps button + button { border-top: 1px solid var(--ui-border); }
+.audit-reading-steps svg { width: 17px; height: 17px; } .audit-reading small { color: var(--ui-danger); }
+.audit-ach { margin-top: auto; padding-top: 6px; border-top: 1px solid var(--ui-border); }
+.audit-ach > span { font-size: 14px; font-weight: 700; color: var(--ui-ink); }
+.audit-ach > div { margin-top: 4px; padding: 6px 14px 9px; border-radius: 8px; background: #deede8; }
+.audit-ach strong { display: block; font-size: 28px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; color: var(--ui-ink); font-variant-numeric: tabular-nums; }
+.audit-ach p { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 3px 0 0; font-size: 12.5px; line-height: 1.4; } .audit-ach p svg { width: 16px; height: 16px; color: var(--ui-pine); }
+.audit-ach button { min-height: 44px; padding: 0; text-align: left; font-size: 13px; }
+.audit-blower-pad { display: flex; flex-direction: column; gap: 10px; }
+.audit-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; flex: 1; }
+.audit-keypad button { display: grid; place-items: center; min-height: 50px; border: 1px solid var(--ui-border); border-radius: 8px; background: #fbfaf9; color: var(--ui-ink); font: inherit; font-size: 25px; font-weight: 650; cursor: pointer; box-shadow: 0 1px 2px #0f1d2b14; touch-action: manipulation; user-select: none; }
+.audit-keypad button:active { background: #deede8; } .audit-keypad svg { width: 27px; height: 27px; }
+.audit-blower-pad > .audit-button { min-height: 46px; } .audit-blower-pad > [role="status"] { font-size: 13px; color: var(--ui-pine); }
+.audit-blower-status { padding: 12px; border-radius: 8px; background: var(--ui-panel); font-size: 14px; }
+@container audit-main (max-width: 900px) {
+  .audit-blower-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .audit-blower-grid > img { display: none; }
+}
+@container audit-main (max-width: 520px) { .audit-blower-grid { grid-template-columns: minmax(0, 1fr); } .audit-test-intro > img { flex-basis: 96px; width: 96px; height: 96px; } }

@@ -1,4 +1,5 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { SegmentedChoice } from '../fields/InputControls'
 import { answered, valueOf, type Field, type Measurement } from '../../domain/audit/fields'
 import { ModalHeading } from '../DesignSystem'
 import { Icon } from '../Icon'
@@ -11,6 +12,12 @@ type Test = {
 export function Choice<T extends string>({ label, value, options, set }: {
   label: string; value: T; options: readonly (readonly [T, string])[]; set: (value: T) => void
 }) {
+  const group = useId()
+  const visible = options.filter(([id]) => id !== '')
+  const empty = options.find(([id]) => id === '')
+  if (visible.length <= 4 && visible.every(([, text]) => text.length <= 24)) return <div className="audit-diagnostic-choice"><span className="audit-info-label">{label}</span>
+    <SegmentedChoice id={group} label={label} value={value} clearSelected={Boolean(empty)} choices={visible.map(([code, text]) => ({ code, label: text }))}
+      onChange={next => { const selected = next === 'unanswered' ? empty : options.find(([id]) => id === next); if (selected) set(selected[0]) }} /></div>
   return <label>{label}<select value={value} onChange={event => {
     const selected = options.find(([id]) => id === event.currentTarget.value)
     if (selected) set(selected[0])
