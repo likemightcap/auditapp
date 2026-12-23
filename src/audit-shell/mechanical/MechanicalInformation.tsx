@@ -26,6 +26,8 @@ import { coolingTypes, equipmentIdentity, exact, fuelsForHeating, fuelsForWater,
 import '../job-info/job-information.css'
 import '../envelope/envelope-information.css'
 import '../envelope/floor-foundation.css'
+import { NameplateScanner } from './nameplate/NameplateScanner'
+import { applyNameplate, type NameplateRecord } from './nameplate/applyNameplate'
 import './mechanical.css'
 
 const sections = [
@@ -528,6 +530,9 @@ function MechanicalModal({ editor, session, snapshot, close }: {
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const [scanning, setScanning] = useState(false)
+  // Counts applied scans. Changing it rebuilds the inputs so they show the confirmed values and units.
+  const [scans, setScans] = useState({ count: 0, values: 0 })
   const lock = useRef(false)
   const dialog = useEditingDialog()
   const modify = <T extends Editable>(mutate: (item: T) => void) => setRecord(previous => {
@@ -632,13 +637,18 @@ function MechanicalModal({ editor, session, snapshot, close }: {
       <button type="button" className="audit-attic-modal-close" aria-label="Close without saving"
         disabled={saving} onClick={close}><Icon name="close" /></button></header>
     <div className="audit-attic-modal-body">
-      {editor.kind === 'hvac' ? <HvacFields record={record as HvacSystem} mode={editor.mode} snapshot={snapshot}
+      {editor.kind !== 'distribution' && <div className="audit-mechanical-wide audit-nameplate-entry">
+        <button type="button" className="audit-button audit-button-secondary" onClick={() => setScanning(true)}><Icon name="scan" />Scan nameplate</button>
+        <span role="status">{scans.values ? `${scans.values} nameplate ${scans.values === 1 ? 'value' : 'values'} added. Save to keep ${scans.values === 1 ? 'it' : 'them'}.`
+          : 'Fill in the maker, model, serial and ratings from a photo of the label.'}</span>
+      </div>}
+      {editor.kind === 'hvac' ? <HvacFields key={scans.count} record={record as HvacSystem} mode={editor.mode} snapshot={snapshot}
         update={mutate => modify<HvacSystem>(mutate)} number={number} invalid={invalidField} /> :
         editor.kind === 'distribution' ? <DistributionFields record={record as DistributionSystem}
           snapshot={snapshot} update={mutate => modify<DistributionSystem>(mutate)}
           number={number} invalid={invalidField} associated={associated} onAssociate={(id, checked) =>
             setAssociated(previous => checked ? [...new Set([...previous, id])] : previous.filter(other => other !== id))} /> :
-          <WaterFields record={record as WaterHeater} snapshot={snapshot}
+          <WaterFields key={scans.count} record={record as WaterHeater} snapshot={snapshot}
             update={mutate => modify<WaterHeater>(mutate)} number={number} invalid={invalidField} />}
       {editor.kind === 'water' && <details className="audit-mechanical-wide">
         <summary>Replacement planning (separate from existing equipment)</summary>
@@ -680,6 +690,15 @@ function MechanicalModal({ editor, session, snapshot, close }: {
         <p className="audit-attic-modal-note">No equipment or savings are recommended automatically.</p>
       </details>}
       {error && <p role="alert">{error}</p>}
+      {scanning && editor.kind !== 'distribution' && <NameplateScanner onClose={() => setScanning(false)}
+        separate={editor.kind === 'hvac' && hasSeparateComponents(record as HvacSystem)}
+        item={editor.kind === 'hvac' ? { kind: 'hvac', record: record as HvacSystem, target: editor.mode } : { kind: 'water', record: record as WaterHeater }}
+        onApply={(target, values) => {
+          modify<HvacSystem | WaterHeater>(item => applyNameplate(editor.kind === 'hvac'
+            ? { kind: 'hvac', record: item as HvacSystem, target } : { kind: 'water', record: item as WaterHeater } satisfies NameplateRecord, values))
+          setScans(previous => ({ count: previous.count + 1, values: values.size }))
+          setScanning(false)
+        }} />}
     </div>
     <footer className="audit-attic-modal-footer">
       {!editor.isNew && (confirm ? <>

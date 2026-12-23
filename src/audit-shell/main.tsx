@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AuditShell } from './AuditShell'
 import { warmIllustrations } from './illustrations'
+import { warmNameplateReader } from './mechanical/nameplate/warm'
 import '../shared/tokens.css'
 import './audit-shell.css'
 import './jobs/jobs.css'
@@ -21,6 +22,7 @@ if (window.parent !== window && new URLSearchParams(window.location.search).has(
     })
   }
   warmIllustrations()
+  warmNameplateReader()
   const repository = new IndexedDbAuditRepository()
   window.addEventListener('pagehide', (event) => { if (!event.persisted) repository.close() })
   createRoot(root).render(<StrictMode><AuditShell repository={repository} /></StrictMode>)

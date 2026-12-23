@@ -1,7 +1,7 @@
 export type IconName = 'home' | 'recent' | 'plus' | 'dashboard' | 'job' | 'building'
   | 'envelope' | 'hvac-dhw' | 'testing' | 'layout' | 'review' | 'arrow' | 'external' | 'menu' | 'collapse' | 'expand'
   | 'users' | 'household' | 'badge' | 'receipt' | 'message' | 'notebook' | 'previous' | 'next'
-  | 'camera' | 'gallery' | 'settings' | 'storage' | 'check' | 'attention' | 'location' | 'close' | 'water-heater' | 'scan' | 'maximize' | 'cube' | 'more' | 'edit' | 'phone' | 'mail' | 'eye' | 'pdf' | 'chevron-down' | 'chevron-up' | 'minus' | 'backspace' | 'trash' | 'shield' | 'fan' | 'flame' | 'duct' | 'airflow' | 'attic' | 'wall' | 'window' | 'floors' | 'foundation' | 'bars' | 'warning' | 'dimensions' | 'door' | 'bed' | 'bath' | 'zones' | 'drop' | 'map' | 'calendar'
+  | 'camera' | 'gallery' | 'settings' | 'storage' | 'check' | 'attention' | 'location' | 'close' | 'water-heater' | 'scan' | 'rotate' | 'maximize' | 'cube' | 'more' | 'edit' | 'phone' | 'mail' | 'eye' | 'pdf' | 'chevron-down' | 'chevron-up' | 'minus' | 'backspace' | 'trash' | 'shield' | 'fan' | 'flame' | 'duct' | 'airflow' | 'attic' | 'wall' | 'window' | 'floors' | 'foundation' | 'bars' | 'warning' | 'dimensions' | 'door' | 'bed' | 'bath' | 'zones' | 'drop' | 'map' | 'calendar'
 
 const paths: Record<IconName, string> = {
   home: 'M3 10 12 3l9 7M5 9v12h14V9M9 21v-8h6v8',
@@ -15,6 +15,7 @@ const paths: Record<IconName, string> = {
   testing: 'M9 3h6m-5 0v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3M7 15h10',
   layout: 'M3 3h18v18H3zM3 11h8V3m0 8v10m0-5h10M16 3v5',
   cube: 'M12 2 2.8 7v10l9.2 5 9.2-5V7z M2.8 7l9.2 5 9.2-5 M12 12v10',
+  rotate: 'M20 4v6h-6M19.4 10A8 8 0 1 0 20 14.5',
   scan: 'M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5m3-4h12M8 8h8m-8 8h8',
   maximize: 'M14 4h6v6m0-6-6 6M4 14v6h6m-6 0 6-6',
   review: 'M14 3H5v18h14V8zM14 3v5h5M8 14l3 3 5-6',
