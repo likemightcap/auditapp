@@ -70,6 +70,8 @@ test('recorded framing and insulation drive the attic and link back to that reco
 test('partial, uninsulated and masonry entries keep what is known and label only the rest', () => {
   const job = createAuditJob()
   job.envelope.ceilings.push(ceiling('attic', 700, { spacing: 16, material: 'none' }))
+  job.envelope.ceilings.push({ ...ceiling('slope', 50), type: answered('sloped') })
+  assert.deepEqual(readConstruction(job).slope.recorded, { framing: false, insulation: false })
   const masonry = wallSchema.create()
   masonry.id = 'brick'; masonry.construction = answered('masonry')
   job.envelope.walls.push(masonry)

@@ -78,12 +78,12 @@ function assemble(place: AssemblyPlace, records: Row[], collection: 'ceilings' |
   const record = [...records].sort((a, b) => areaOf(b) - areaOf(a))[0] as Row | undefined
   const construction = record && 'construction' in record ? valueOf(record.construction) : null
   const solid = construction === 'masonry' || construction === 'concrete'
-  const type = record ? valueOf(record.framing.type) : null
-  const nominal = record ? valueOf(record.framing.nominalSize) : null
+  const type = (record && valueOf(record.framing.type)) ?? null
+  const nominal = (record && valueOf(record.framing.nominalSize)) ?? null
   const depth = (record && (size[nominal ?? ''] ?? inches(valueOf(record.framing.depth)) ?? size[construction ?? ''])) || null
   const spacing = (record && inches(valueOf(record.framing.spacing))) || null
   const entries = (record?.insulation ?? []).map((item) => ({
-    code: valueOf(item.material), thickness: inches(valueOf(item.thickness)),
+    code: valueOf(item.material) ?? null, thickness: inches(valueOf(item.thickness)),
   }))
   const entry = entries.filter((item) => item.code !== null || item.thickness !== null)
     .sort((a, b) => (b.thickness ?? -1) - (a.thickness ?? -1))[0]
@@ -107,7 +107,8 @@ function assemble(place: AssemblyPlace, records: Row[], collection: 'ceilings' |
       ? construction === 'masonry' ? 'Masonry' : 'Concrete'
       : !anyFraming
         ? `2×6 ${framingNames[framing]}, 24 in on center (assumed)`
-        : [part(`${lumber ? '2×' + lumber : num(depthIn) + ' in'} ${framingNames[framing]}`, depth !== null),
+        : [`${lumber ? '2×' + lumber : num(depthIn) + ' in'} ${framingNames[framing]}` +
+              (depth === null ? type === null ? ' (assumed)' : ' (size assumed)' : type === null ? ' (type assumed)' : ''),
             part(`${num(spacingIn)} in on center`, spacing !== null)].join(', '),
     insulationText: solid
       ? entry && !bare ? `${look.label} recorded, location not drawn` : 'None drawn'

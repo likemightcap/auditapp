@@ -183,12 +183,16 @@ function bindLinks(root) {
       parent.postMessage({ type: 'home-layout-open-audit', subsection: b.dataset.subsection, path: b.dataset.path }, '*')
   })
 }
-const basis = (known) => '<i class="basis' + (known ? '' : ' assumed') + '">' + (known ? 'Recorded' : 'Assumed') + '</i>'
-const plain = (text) => safe(text.replace(/ \(assumed\)/g, ''))
+const basis = (known, text) => {
+  const label = !known ? 'Assumed' : text.includes('assumed)') ? 'Partial' : 'Recorded'
+  return '<i class="basis' + (label === 'Recorded' ? '' : ' assumed') + '">' + label + '</i>'
+}
+// The tag already says so when a whole line is assumed. Partial lines keep the note beside the missing value.
+const describe = (known, text) => '<span>' + safe(known ? text : text.replace(/ \(assumed\)/g, '')) + '</span>' + basis(known, text)
 function assemblyCard(a) {
   return '<article class="assembly"><h3>' + safe(a.title) + '</h3>' +
-    '<p><span class="chip" style="background:#d9a968"></span><span>' + plain(a.framing) + '</span>' + basis(a.recorded.framing && !a.framing.includes('(assumed)')) + '</p>' +
-    '<p><span class="chip" style="background:' + (swatches[a.material] ?? '#fff') + '"></span><span>' + plain(a.insulation) + '</span>' + basis(a.recorded.insulation && !a.insulation.includes('(assumed)')) + '</p>' +
+    '<p><span class="chip" style="background:#d9a968"></span>' + describe(a.recorded.framing, a.framing) + '</p>' +
+    '<p><span class="chip" style="background:' + (swatches[a.material] ?? '#fff') + '"></span>' + describe(a.recorded.insulation, a.insulation) + '</p>' +
     (a.note ? '<small>' + safe(a.note) + '</small>' : '') +
     linkButton(a.link, a.link.path ? 'Open in Envelope' : 'Enter in Envelope') + '</article>'
 }
