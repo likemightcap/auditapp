@@ -99,15 +99,15 @@ function defaultRectangleColorForOptions(unconditioned: boolean, ceilingType: Ce
 function colorSwatch(color: string): { fill: string; border: string } {
   switch (color.toUpperCase()) {
     case "BLUE":
-      return { fill: "#386e91", border: "#275572" };
+      return { fill: "#a9dcd0", border: "#5fa897" };
     case "GREEN":
-      return { fill: "#288667", border: "#175849" };
+      return { fill: "#b5d38c", border: "#82a354" };
     case "RED":
-      return { fill: "#a65941", border: "#864633" };
+      return { fill: "#eda893", border: "#c2735b" };
     case "YELLOW":
-      return { fill: "#bd8638", border: "#93672c" };
+      return { fill: "#f0cf6b", border: "#c79f33" };
     default:
-      return { fill: "#386e91", border: "#275572" };
+      return { fill: "#a9dcd0", border: "#5fa897" };
   }
 }
 
@@ -501,7 +501,7 @@ export function RectangleModal({
                     setColor(item);
                     setColorManuallySet(true);
                   }}
-                  aria-label={item}
+                  aria-label={item === "BLUE" ? "MINT" : item}
                   aria-pressed={active}
                 />
               );

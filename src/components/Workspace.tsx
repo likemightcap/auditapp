@@ -1,3 +1,6 @@
+import { WALL_STROKE_WIDTH } from "../shared/planInk";
+import { FloatingEditor } from "./FloatingEditor";
+import { ViewControls, ZOOM_STEP } from "../shared/ViewControls";
 import { stairHost, windowAt, windowRun } from "../tools/placement";
 import {DoorPicker,ExtraEdit} from '../tools/Panels'
 import {Drawing,Mark,VertexHandles} from '../tools/Drawing'
@@ -36,7 +39,6 @@ import type { UtilityLabelSubmit } from "./UtilityLabelModal";
 
 import resizeIcon from "../../assets/svgs/resize-icon.svg";
 import moveIcon from "../../assets/svgs/move-icon.svg";
-import floorplanIcon from "../../assets/svgs/floorplan-icon.svg";
 import compassIcon from "../../assets/svgs/compass-icon.svg";
 import { useEditor } from "../state/EditorContext";
 import { useLayoutActivity } from "../layout/useLayoutActivity";
@@ -113,12 +115,16 @@ function fmtFeet(value: number): string {
   return `${Math.round(value)}'`;
 }
 
+const hasFloatingEditor = (entity: MapEntity) =>
+  entity.type === "door" || entity.type === "window" || entity.type === "skylight" || isStair(entity.type);
+
+const DIVISION_STROKE_WIDTH = 0.15;
 const WINDOW_FILL_THICKNESS = 0.56;
 const WINDOW_SELECTION_PADDING = 0.12;
 const WINDOW_HANDLE_HIT_SLOP = 0.76;
 const WINDOW_RESIZE_ANCHOR_WIDTH = 0.62;
 const WINDOW_RESIZE_ANCHOR_HEIGHT = 1.34;
-const WINDOW_RESIZE_HANDLE_OUTSET_ALONG_LINE = 2.4;
+const WINDOW_RESIZE_HANDLE_OUTSET_ALONG_LINE = 1.1;
 const RECT_RESIZE_ANCHOR_THICKNESS = 0.62;
 const RECT_RESIZE_HANDLE_OUTSET = 2.4;
 const RECT_RESIZE_HANDLE_HIT_SLOP = 0.76;
@@ -140,7 +146,7 @@ const ORIENTATION_POINT_POSITIONS: Array<{ direction: Orientation; xPercent: num
 ];
 const OPENING_SIZE_LABEL_FONT_SIZE = 0.92;
 const OPENING_LABEL_UNDER_SELECTED_PADDING = 0.24;
-const WINDOW_BOTTOM_LABEL_EXTRA_PADDING = 0.12;
+const WINDOW_BOTTOM_LABEL_EXTRA_PADDING = 0.6;
 const RECTANGLE_LABEL_DEFAULT_FONT_SIZE = 1.05;
 const RECTANGLE_LABEL_MIN_FONT_SIZE = 0.52;
 const RECTANGLE_COMPACT_LAYOUT_MAX_HEIGHT = 8;
@@ -1546,9 +1552,9 @@ function PerimeterGuides({ guides, occluders }: { guides: GuideSegment[]; occlud
   const vOffset = 4.5;
   const staggerStep = 1.8;
   const minLabelSeparation = 2.4;
-  const markerStrokeWidth = 0.21;
+  const markerStrokeWidth = 0.12;
   const markerColor = LINEAR_MARKER_COLOR;
-  const capSize = 0.46;
+  const capSize = 0.52;
 
   type PositionedGuide = {
     segment: GuideSegment;
@@ -1692,7 +1698,7 @@ function DraftRectangleGuides({ rect }: { rect: RectBounds }) {
   const midY = (y1 + y2) / 2;
   const hOffset = 2.8;
   const vOffset = 2.8;
-  const markerStrokeWidth = 0.21;
+  const markerStrokeWidth = 0.12;
   const markerColor = LINEAR_MARKER_COLOR;
   const capSize = 0.42;
 
@@ -1728,7 +1734,7 @@ function RectangleDragSizeCue({ rect }: { rect: RectBounds }) {
   const centerX = rect.x + width / 2;
   const centerY = rect.y + height / 2;
   const minSide = Math.max(1, Math.min(width, height));
-  const fontSize = clampValue(minSide * 0.42, 0.95, 5.4);
+  const fontSize = clampValue(minSide * 0.3, 0.95, 3.2);
 
   return (
     <g pointerEvents="none" className="rect-drag-size-cue">
@@ -2698,6 +2704,17 @@ function getAlignedDashOffset(start: number): number {
   const dashCycle = 0.8; // Matches strokeDasharray="0.5 0.3"
   const normalizedStart = ((start % dashCycle) + dashCycle) % dashCycle;
   return -normalizedStart;
+}
+
+function uncoveredEdgeRanges(start: number, end: number, covered: readonly EdgeRange[]): EdgeRange[] {
+  const open: EdgeRange[] = [];
+  let from = start;
+  for (const range of covered) {
+    if (range.start > from) open.push({ start: from, end: Math.min(range.start, end) });
+    from = Math.max(from, range.end);
+  }
+  if (from < end) open.push({ start: from, end });
+  return open.filter((range) => range.end - range.start > 1e-6);
 }
 
 function buildConditionedConnectedEdgeRanges(rectangles: MapEntity[]): ConnectedEdgeRenderRanges {
@@ -3990,7 +4007,7 @@ function rectangleLabelInputs(
     textCenterX,
     input: {
       width, height, laneMaxX, name, nameFont,
-      areaFont: Math.max(0.46, Math.min(0.72, nameFont * 0.68)),
+      areaFont: Math.max(0.46, Math.min(0.9, nameFont * 0.82)),
       nameY: clampValue(nameY, 1, Math.max(1, height - 0.66)),
       // Below a standard ceiling box the labels cannot be nudged downward past the box.
       centerLimit: hasStandardCeilingBox && !useCompactLabelLayout ? overlayAnchorY - 1.3 - 0.15 : undefined,
@@ -4060,7 +4077,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
   const [windowModalState, setWindowModalState] = useState<WindowModalState | null>(null);
   const [utilityLabelModalState, setUtilityLabelModalState] = useState<UtilityLabelModalState | null>(null);
 
-  const [cameraPanelCollapsed, setCameraPanelCollapsed] = useState(false);
   const [showSupportingFloorplan, setShowSupportingFloorplan] = useState(false);
   const [resizeHint, setResizeHint] = useState<ResizeHintState | null>(null);
   const [hoveredSelectedEntityId, setHoveredSelectedEntityId] = useState<string | null>(null);
@@ -4392,37 +4408,12 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     return candidate;
   }, [floor.entities, state.selection]);
 
-  const sliderZoomTargetWorld = useMemo<Point | null>(() => {
-    if (state.selection.kind === "entity") {
-      const selectedEntityId = state.selection.id;
-      const selected = floor.entities.find((entity) => entity.id === selectedEntityId);
-      if (selected) {
-        const selectedBounds = getEntityWorldBounds(selected);
-        if (selectedBounds) {
-          return {
-            x: (selectedBounds.minX + selectedBounds.maxX) / 2,
-            y: (selectedBounds.minY + selectedBounds.maxY) / 2,
-          };
-        }
-      }
-    }
-
-    let objectBounds: WorldBounds | null = null;
-    for (const entity of floor.entities) {
-      const entityBounds = getEntityWorldBounds(entity);
-      if (entityBounds) {
-        objectBounds = expandBounds(objectBounds, entityBounds);
-      }
-    }
-
-    if (!objectBounds) {
-      return null;
-    }
-
-    return {
-      x: (objectBounds.minX + objectBounds.maxX) / 2,
-      y: (objectBounds.minY + objectBounds.maxY) / 2,
-    };
+  const selectedCenter = useMemo<Point | null>(() => {
+    if (state.selection.kind !== "entity") return null;
+    const selectedId = state.selection.id;
+    const selected = floor.entities.find((entity) => entity.id === selectedId);
+    const bounds = selected ? getEntityWorldBounds(selected) : null;
+    return bounds && { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
   }, [floor.entities, state.selection]);
 
   const frameTargetBounds = useMemo(() => {
@@ -4479,21 +4470,15 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     };
   }, [state.camera, viewportSize.height, viewportSize.width]);
 
-  const verticalGridLines = useMemo(() => {
-    const lines: number[] = [];
-    for (let x = worldViewport.minX; x <= worldViewport.maxX; x += 1) {
-      lines.push(x);
-    }
-    return lines;
-  }, [worldViewport.maxX, worldViewport.minX]);
-
+  // Snapping is always one foot. Zoomed far out, dots thin to every other foot so they stay a quiet guide.
+  const gridDotSpacing = state.camera.zoom < 9 ? 2 : 1;
   const horizontalGridLines = useMemo(() => {
     const lines: number[] = [];
-    for (let y = worldViewport.minY; y <= worldViewport.maxY; y += 1) {
+    for (let y = Math.floor(worldViewport.minY / gridDotSpacing) * gridDotSpacing; y <= worldViewport.maxY; y += gridDotSpacing) {
       lines.push(y);
     }
     return lines;
-  }, [worldViewport.maxY, worldViewport.minY]);
+  }, [gridDotSpacing, worldViewport.maxY, worldViewport.minY]);
 
   useEffect(() => {
     if (initializedViewRef.current) {
@@ -6608,11 +6593,13 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       return;
     }
 
-    const padding = 4;
+    const padding = 1.6;
     const width = Math.max(1, frameTargetBounds.maxX - frameTargetBounds.minX + padding * 2);
     const height = Math.max(1, frameTargetBounds.maxY - frameTargetBounds.minY + padding * 2);
-    const viewportWidth = workspace.clientWidth;
-    const viewportHeight = workspace.clientHeight;
+    // Keep the home clear of the floating floor selector and view controls.
+    const inset = workspace.clientWidth > 720 && workspace.clientHeight > 420 ? { x: 56, bottom: 74 } : { x: 8, bottom: 62 };
+    const viewportWidth = workspace.clientWidth - inset.x * 2;
+    const viewportHeight = workspace.clientHeight - inset.bottom;
     const nextZoom = clamp(Math.min(viewportWidth / width, viewportHeight / height), MIN_ZOOM, MAX_ZOOM);
 
     const centerX = (frameTargetBounds.minX + frameTargetBounds.maxX) / 2;
@@ -6622,35 +6609,24 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       type: "SET_CAMERA",
       camera: {
         zoom: nextZoom,
-        x: viewportWidth / 2 - centerX * nextZoom,
+        x: inset.x + viewportWidth / 2 - centerX * nextZoom,
         y: viewportHeight / 2 - centerY * nextZoom,
       },
     });
   };
 
-  const handleZoomSliderChange = (value: number) => {
+  const handleZoomChange = (value: number) => {
     const workspace = svgRef.current;
     if (!workspace) {
-      return;
-    }
-    if (sliderZoomTargetWorld) {
-      dispatch({
-        type: "SET_CAMERA",
-        camera: {
-          zoom: value,
-          x: workspace.clientWidth / 2 - sliderZoomTargetWorld.x * value,
-          y: workspace.clientHeight / 2 - sliderZoomTargetWorld.y * value,
-        },
-      });
       return;
     }
     dispatch({
       type: "ZOOM_CAMERA",
       nextZoom: value,
-      pivot: {
-        x: workspace.clientWidth / 2,
-        y: workspace.clientHeight / 2,
-      },
+      // Zoom around the selection so the object being edited never drifts off screen.
+      pivot: selectedCenter
+        ? { x: selectedCenter.x * state.camera.zoom + state.camera.x, y: selectedCenter.y * state.camera.zoom + state.camera.y }
+        : { x: workspace.clientWidth / 2, y: workspace.clientHeight / 2 },
     });
   };
 
@@ -7526,7 +7502,9 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       const flipSign = Boolean(entity.metadata.flipped) ? -1 : 1;
       const labelY = flipSign === 1 ? -WINDOW_LABEL_OFFSET : WINDOW_LABEL_OFFSET;
       const renderedLabelY =
-        selected && edge === "bottom" ? pushLabelFurtherFromOpening(labelY, OPENING_LABEL_UNDER_SELECTED_PADDING) : labelY;
+        edge === "bottom"
+          ? pushLabelFurtherFromOpening(labelY, WINDOW_BOTTOM_LABEL_EXTRA_PADDING + (selected ? OPENING_LABEL_UNDER_SELECTED_PADDING : 0))
+          : labelY;
       return (
         <>
           <text
@@ -7543,12 +7521,12 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
           {getDoorKind(entity) === "sliding" && (
             <text
               x={0}
-              y={-renderedLabelY}
+              y={-renderedLabelY + (edge === "bottom" ? 0.1 : 0.42)}
               textAnchor="middle"
               fill={OPENING_SIZE_LABEL_COLOR}
               fontSize={OPENING_SIZE_LABEL_FONT_SIZE * 0.78}
               fontWeight={900}
-              transform={edge === "bottom" ? `rotate(180 0 ${-renderedLabelY})` : undefined}
+              transform={edge === "bottom" ? `rotate(180 0 ${-renderedLabelY + 0.1})` : undefined}
             >
               SLIDING DOOR
             </text>
@@ -7624,7 +7602,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         className="map-zone-lines"
         pointerEvents="none"
         dangerouslySetInnerHTML={{
-          __html: zoneOverlayMarkup(zoneLines, state.camera.zoom, { idPrefix: "zone-line", inset: 3, width: 2, radius: 8, parts: "lines" }),
+          __html: zoneOverlayMarkup(zoneLines, state.camera.zoom, { idPrefix: "zone-line", inset: (WALL_STROKE_WIDTH / 2) * state.camera.zoom + 2, width: 2, radius: 8, parts: "lines" }),
         }}
       />
     ) : null;
@@ -7800,7 +7778,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
 
   const hideCameraControls =
     interactionRef.current.type === "draw-rect" && interactionRef.current.entitySnapshot?.type === "rectangle";
-  const showCameraTools = !cameraPanelCollapsed && !hideCameraControls;
   const activeResizeInteraction =
     interactionRef.current.type === "resize-rect" ||
     interactionRef.current.type === "resize-window" ||
@@ -7890,6 +7867,16 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       interactionRef.current.type === "resize-skylight" ||
       (interactionRef.current.type === "pan" && state.selection.kind === "entity")
     );
+  const editorWasHidden = useRef(false);
+  useEffect(() => {
+    // Dragging or resizing changes the object behind its open editor, so show its new size afterwards.
+    const entity = editorWasHidden.current && !hideSelectionEditModalDuringInteraction
+      ? floor.entities.find((candidate) => candidate.id === activeSelectionPanelEntityId)
+      : undefined;
+    editorWasHidden.current = hideSelectionEditModalDuringInteraction;
+    if (entity?.type === "window" || entity?.type === "skylight") openWindowSizeModal(entity);
+    if (entity?.type === "door" && (doorModalState || slidingDoorModalState)) openDoorModal(entity);
+  });
   const selectedBumpOutAngleBias = selectedBumpOutEntity ? getBumpOutAngleBias(selectedBumpOutEntity) : 0;
   const handleEntitySmartGuidePointerEnter = (event: ReactPointerEvent<SVGElement>, entity: MapEntity) => {
     const hoverCapableInput = event.pointerType === "mouse" || event.pointerType === "pen";
@@ -8121,7 +8108,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     const width = Math.max(1, Math.round(Math.abs(rect.width)));
     const height = Math.max(1, Math.round(Math.abs(rect.height)));
     const minSide = Math.max(1, Math.min(width, height));
-    const fontSize = clampValue(minSide * 0.42, 0.95, 5.4);
+    const fontSize = clampValue(minSide * 0.2, 0.95, 1.7);
     const label = `${fmtFeet(width)} x ${fmtFeet(height)}`;
     const bounds = focusSelectionHole.bounds;
     const x = (bounds.minX + bounds.maxX) / 2;
@@ -8138,11 +8125,28 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     };
   }, [focusSelectionHole, selectedRectangleEntity, showFocusOverlay, worldViewport.maxX, worldViewport.maxY, worldViewport.minX, worldViewport.minY]);
 
+  const floatingEditorAnchor = (() => {
+    const entity = floor.entities.find((candidate) => candidate.id === activeSelectionPanelEntityId);
+    if (!entity || !hasFloatingEditor(entity)) return null;
+    const shown = state.previewEntity?.id === entity.id ? state.previewEntity : entity;
+    const bounds = getEntityWorldBounds(shown);
+    if (!bounds) return null;
+    // Leave the object's size label and resize handles in view.
+    const clearance = 1.9;
+    const { x, y, zoom } = state.camera;
+    return {
+      minX: (bounds.minX - clearance) * zoom + x,
+      maxX: (bounds.maxX + clearance) * zoom + x,
+      minY: (bounds.minY - clearance) * zoom + y,
+      maxY: (bounds.maxY + clearance) * zoom + y,
+    };
+  })();
+
   return (
     <div className="workspace-wrap">
       <svg
         ref={svgRef}
-        className={`workspace ${showCustomCursorOverlay ? "workspace-custom-cursor-active" : ""}`}
+        className={`workspace ${showCustomCursorOverlay ? "workspace-custom-cursor-active" : ""} ${showSupportingFloorplan ? "shows-floor-under" : ""}`}
         onPointerDown={handleBackgroundDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -8186,32 +8190,19 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         <rect x="0" y="0" width="100%" height="100%" fill="url(#workspace-bg)" />
 
         <g transform={`translate(${state.camera.x}, ${state.camera.y}) scale(${state.camera.zoom})`}>
-          {verticalGridLines.map((x) => (
-            <line
-              key={`vx-${x}`}
-              x1={x}
-              y1={worldViewport.minY}
-              x2={x}
-              y2={worldViewport.maxY}
-              stroke="#a8c8ee"
-              strokeWidth={x % 5 === 0 ? 1 : 1}
-              vectorEffect="non-scaling-stroke"
-              shapeRendering="crispEdges"
-              opacity={1}
-            />
-          ))}
+          {/* One dashed line per row of the one-foot grid; each zero-length dash is a dot on a grid point. */}
           {horizontalGridLines.map((y) => (
             <line
               key={`hy-${y}`}
-              x1={worldViewport.minX}
+              data-export-grid="true"
+              x1={Math.floor(worldViewport.minX / gridDotSpacing) * gridDotSpacing}
               y1={y}
               x2={worldViewport.maxX}
               y2={y}
               stroke="#a8c8ee"
-              strokeWidth={y % 5 === 0 ? 1 : 1}
-              vectorEffect="non-scaling-stroke"
-              shapeRendering="crispEdges"
-              opacity={1}
+              strokeWidth={1.8 / state.camera.zoom}
+              strokeLinecap="round"
+              strokeDasharray={`0.001 ${gridDotSpacing - 0.001}`}
             />
           ))}
 
@@ -8596,7 +8587,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                   }
                 }}
               >
-                {entity.metadata.shapeType==="polygon" ? <polygon points={vertices(entity).map(p=>p.x+','+p.y).join(" ")} fill={getRectangleFillColor(String(entity.metadata.color||"BLUE"))} stroke={selected?"#ffdc86":"#ffffff"} strokeWidth=".2"/> :
+                {entity.metadata.shapeType==="polygon" ? <polygon points={vertices(entity).map(p=>p.x+','+p.y).join(" ")} fill={getRectangleFillColor(String(entity.metadata.color||"BLUE"))} className="plan-wall" stroke={selected?"#ffdc86":"#ffffff"} strokeWidth={WALL_STROKE_WIDTH} strokeLinejoin="miter"/> :
                 isStair(entity.type)||entity.type==="pencil"||entity.metadata.shapeType==="path"||entity.metadata.doorKind==="bilco"||entity.metadata.doorKind==="knee"? <Mark e={entity} selected={selected}/> :
                 entity.type === "line" ? (
                   <line
@@ -8637,6 +8628,14 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                               />
                             )}
                             <rect
+                              className="plan-casing"
+                              x={-doorVisualWidth / 2}
+                              y={-WINDOW_FILL_THICKNESS / 2}
+                              width={doorVisualWidth}
+                              height={WINDOW_FILL_THICKNESS}
+                            />
+                            <rect
+                              className="plan-glazing"
                               x={-doorVisualWidth / 2}
                               y={-WINDOW_FILL_THICKNESS / 2}
                               width={doorVisualWidth}
@@ -8659,6 +8658,13 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
 
                       return (
                         <>
+                          <rect
+                            className="plan-threshold"
+                            x={-doorVisualWidth / 2}
+                            y={-WALL_STROKE_WIDTH / 2}
+                            width={doorVisualWidth}
+                            height={WALL_STROKE_WIDTH}
+                          />
                           {selected && (
                             <rect
                               x={-doorVisualWidth / 2 - 0.2}
@@ -8745,6 +8751,14 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                       />
                     )}
                     <rect
+                      className="plan-casing"
+                      x={-entity.width / 2}
+                      y={-WINDOW_FILL_THICKNESS / 2}
+                      width={entity.width}
+                      height={WINDOW_FILL_THICKNESS}
+                    />
+                    <rect
+                      className="plan-glazing"
                       x={-entity.width / 2}
                       y={-WINDOW_FILL_THICKNESS / 2}
                       width={entity.width}
@@ -8831,7 +8845,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                       );
                       const overflowClipId = `bumpout-overflow-clip-${entity.id}`;
                       const strokeColor = "#ffffff";
-                      const strokeWidth = 0.22;
+                      const strokeWidth = WALL_STROKE_WIDTH;
                       const hostCutStrokeWidth = strokeWidth + 0.08;
                       const strokeMaskId = `bumpout-stroke-mask-${entity.id}`;
                       const connectedRanges = conditionedConnectedEdgeRanges.carveById.get(entity.id) ?? {
@@ -8893,7 +8907,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                                 x2={end - entity.x}
                                 y2={y}
                                 stroke={options?.stroke ?? strokeColor}
-                                strokeWidth={options?.strokeWidth ?? strokeWidth}
+                                strokeWidth={options?.strokeWidth ?? DIVISION_STROKE_WIDTH}
                                 strokeDasharray={options?.dashed ? "0.5 0.3" : undefined}
                                 strokeDashoffset={options?.dashed ? getAlignedDashOffset(start) : undefined}
                                 strokeLinecap="butt"
@@ -8921,7 +8935,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                               x2={x}
                               y2={end - entity.y}
                               stroke={options?.stroke ?? strokeColor}
-                              strokeWidth={options?.strokeWidth ?? strokeWidth}
+                              strokeWidth={options?.strokeWidth ?? DIVISION_STROKE_WIDTH}
                               strokeDasharray={options?.dashed ? "0.5 0.3" : undefined}
                               strokeDashoffset={options?.dashed ? getAlignedDashOffset(start) : undefined}
                               strokeLinecap="butt"
@@ -8942,6 +8956,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                           )}
                           <path
                             d={`${path} Z`}
+                            className={isUnconditioned ? "plan-unconditioned" : undefined}
                             fill={getRectangleFillColor(entity.metadata.color ?? "Blue")}
                             stroke="none"
                             shapeRendering="crispEdges"
@@ -9019,6 +9034,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                           </mask>
                           <path
                             d={`${path} Z`}
+                            className="plan-wall"
                             fill="none"
                             stroke={strokeColor}
                             strokeWidth={strokeWidth}
@@ -9055,10 +9071,8 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                         duplicateOverflowCells,
                         duplicateConditionedBaseline?.unconditionedLabelBaseline ?? [],
                       );
-                      const strokeColor = selected ? "#ffe59a" : "#ffffff";
-                      const strokeWidth = selected ? 0.28 : 0.22;
-                      const strokeMaskId = `rect-stroke-mask-${entity.id}`;
-                      const cutStrokeWidth = strokeWidth + 0.08;
+                      const strokeColor = "#ffffff";
+                      const isOpenSpace = isUnconditioned && (entity.label ?? "").trim().toUpperCase() === "OPEN SPACE";
                       const connectedRanges = conditionedConnectedEdgeRanges.carveById.get(entity.id) ?? {
                         top: [],
                         right: [],
@@ -9096,7 +9110,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                               x2={end - entity.x}
                               y2={y}
                               stroke={options?.stroke ?? strokeColor}
-                              strokeWidth={options?.strokeWidth ?? strokeWidth}
+                              strokeWidth={options?.strokeWidth ?? DIVISION_STROKE_WIDTH}
                               strokeDasharray={options?.dashed ? "0.5 0.3" : undefined}
                               strokeDashoffset={options?.dashed ? getAlignedDashOffset(start) : undefined}
                               strokeLinecap="butt"
@@ -9132,7 +9146,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                               x2={x}
                               y2={end - entity.y}
                               stroke={options?.stroke ?? strokeColor}
-                              strokeWidth={options?.strokeWidth ?? strokeWidth}
+                              strokeWidth={options?.strokeWidth ?? DIVISION_STROKE_WIDTH}
                               strokeDasharray={options?.dashed ? "0.5 0.3" : undefined}
                               strokeDashoffset={options?.dashed ? getAlignedDashOffset(start) : undefined}
                               strokeLinecap="butt"
@@ -9158,6 +9172,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                             width={width}
                             height={height}
                             rx={0.1}
+                            className={isUnconditioned ? "plan-unconditioned" : undefined}
                             fill={getRectangleFillColor(entity.metadata.color ?? "Blue")}
                             shapeRendering="crispEdges"
                           />
@@ -9217,43 +9232,44 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
                               })}
                             </g>
                           )}
-                          {!isUnconditioned && (
-                            <mask id={strokeMaskId} maskUnits="userSpaceOnUse" x={-1} y={-1} width={width + 2} height={height + 2}>
-                              <rect x={-1} y={-1} width={width + 2} height={height + 2} fill="#ffffff" />
-                              {renderHorizontalRangeLines(0, connectedRanges.top, `${entity.id}-cut-top`, {
-                                stroke: "#000000",
-                                strokeWidth: cutStrokeWidth,
-                                shapeRendering: "crispEdges",
-                              })}
-                              {renderHorizontalRangeLines(height, connectedRanges.bottom, `${entity.id}-cut-bottom`, {
-                                stroke: "#000000",
-                                strokeWidth: cutStrokeWidth,
-                                shapeRendering: "crispEdges",
-                              })}
-                              {renderVerticalRangeLines(0, connectedRanges.left, `${entity.id}-cut-left`, {
-                                stroke: "#000000",
-                                strokeWidth: cutStrokeWidth,
-                                shapeRendering: "crispEdges",
-                              })}
-                              {renderVerticalRangeLines(width, connectedRanges.right, `${entity.id}-cut-right`, {
-                                stroke: "#000000",
-                                strokeWidth: cutStrokeWidth,
-                                shapeRendering: "crispEdges",
-                              })}
-                            </mask>
+                          {isUnconditioned ? (
+                            <rect
+                              className="plan-wall"
+                              x={0}
+                              y={0}
+                              width={width}
+                              height={height}
+                              fill="none"
+                              stroke={strokeColor}
+                              strokeWidth={isOpenSpace ? DIVISION_STROKE_WIDTH : WALL_STROKE_WIDTH}
+                              shapeRendering="crispEdges"
+                            />
+                          ) : (
+                            // Square caps close the corners where one rectangle's wall hands over to the next.
+                            <g className="plan-walls" strokeLinecap="square" shapeRendering="crispEdges">
+                              {([
+                                ["top", entity.x, width], ["bottom", entity.x, width],
+                                ["left", entity.y, height], ["right", entity.y, height],
+                              ] as const).flatMap(([edge, origin, length]) =>
+                                uncoveredEdgeRanges(origin, origin + length, connectedRanges[edge]).map(({ start, end }) => {
+                                  const across = edge === "top" || edge === "left" ? 0 : edge === "bottom" ? height : width;
+                                  const horizontal = edge === "top" || edge === "bottom";
+                                  return (
+                                    <line
+                                      key={`${edge}-${start}`}
+                                      className="plan-wall"
+                                      x1={horizontal ? start - origin : across}
+                                      x2={horizontal ? end - origin : across}
+                                      y1={horizontal ? across : start - origin}
+                                      y2={horizontal ? across : end - origin}
+                                      stroke={strokeColor}
+                                      strokeWidth={WALL_STROKE_WIDTH}
+                                    />
+                                  );
+                                }),
+                              )}
+                            </g>
                           )}
-                          <rect
-                            x={0}
-                            y={0}
-                            width={width}
-                            height={height}
-                            rx={0.1}
-                            fill="none"
-                            stroke={strokeColor}
-                            strokeWidth={strokeWidth}
-                            shapeRendering="crispEdges"
-                            mask={!isUnconditioned ? `url(#${strokeMaskId})` : undefined}
-                          />
                           {!isUnconditioned && (
                             <g pointerEvents="none">
                               {renderHorizontalRangeLines(0, dashRanges.top, `${entity.id}-dash-top`, { dashed: true })}
@@ -9369,6 +9385,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
           {showFocusOverlay && focusOverlayPath && (
             <path
               d={focusOverlayPath}
+              className="plan-focus-dim"
               fill="rgba(11, 22, 40, 0.42)"
               fillRule="evenodd"
               onPointerDown={(event) => {
@@ -10178,7 +10195,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
       >
         <button
           type="button"
-          className={`workspace-floorplan-btn ${showSupportingFloorplan ? "is-active" : ""}`}
+          className={`workspace-floorplan-btn ${supportingFloorForGhost ? "has-floor" : ""} ${showSupportingFloorplan ? "is-active" : ""}`}
           onClick={() => setShowSupportingFloorplan((current) => !current)}
           title={
             canShowSupportingFloorplan
@@ -10191,93 +10208,22 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
           aria-pressed={showSupportingFloorplan}
           disabled={!canShowSupportingFloorplan}
         >
-          <img src={floorplanIcon} alt="" className="workspace-floorplan-btn-icon" />
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 10.5V20h16V4h-9v6.5z M11 10.5h4 M11 20v-4.5" />
+            <path className="floorplan-under" d="M2 7.5V2.5h6" />
+          </svg>
+          {supportingFloorForGhost && <span>{supportingFloorForGhost.name}</span>}
         </button>
 
-        <div
-          className={`workspace-camera-controls ${showCameraTools ? "" : "is-collapsed"}`}
-          aria-label="Workspace camera controls"
-        >
-          {showCameraTools && (
-            <>
-              <div className="workspace-zoom-slider-wrap">
-                <input
-                  type="range"
-                  min={MIN_ZOOM}
-                  max={MAX_ZOOM}
-                  step={0.01}
-                  value={state.camera.zoom}
-                  onPointerDown={(event) => {
-                    event.stopPropagation();
-                  }}
-                  onPointerMove={(event) => {
-                    event.stopPropagation();
-                  }}
-                  onPointerUp={(event) => {
-                    event.stopPropagation();
-                  }}
-                  onChange={(event) => handleZoomSliderChange(Number(event.target.value))}
-                  className="workspace-zoom-slider"
-                  aria-label="Zoom"
-                />
-              </div>
-
-              <button
-                type="button"
-                className="workspace-frame-btn"
-                onClick={centerFrameWorkspace}
-                title="Frame workspace"
-                aria-label="Frame workspace"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 8l8 8M16 8l-8 8"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.9"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            className="workspace-eye-btn"
-            onClick={() => setCameraPanelCollapsed((current) => !current)}
-            title={showCameraTools ? "Hide zoom tools" : "Show zoom tools"}
-            aria-label={showCameraTools ? "Hide zoom tools" : "Show zoom tools"}
-          >
-            {showCameraTools ? (
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6z"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6z"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
-                <line x1="5" y1="19" x2="19" y2="5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-            )}
-          </button>
-        </div>
+        <ViewControls
+          label="Workspace camera controls"
+          disabled={hideCameraControls}
+          atMinimum={state.camera.zoom <= MIN_ZOOM}
+          atMaximum={state.camera.zoom >= MAX_ZOOM}
+          onFit={centerFrameWorkspace}
+          onZoomIn={() => handleZoomChange(clamp(state.camera.zoom * ZOOM_STEP, MIN_ZOOM, MAX_ZOOM))}
+          onZoomOut={() => handleZoomChange(clamp(state.camera.zoom / ZOOM_STEP, MIN_ZOOM, MAX_ZOOM))}
+        />
       </div>
 
       {selectedBumpOutEntity && selectedBumpOutControlScreen && (
@@ -10326,7 +10272,6 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         </div>
       )}
 
-      <ExtraEdit accessId={accessId} onOk={commitSelectionFocusMode} onCancel={cancelSelectionFocusMode} onDelete={deleteSelectedObject}/>
       <RectangleModal
         isOpen={
           rectangleModalState !== null &&
@@ -10581,196 +10526,204 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         }}
       />
 
-      <DoorModal picker={doorPicker(doorModalState?.entityId)}
-        isOpen={doorModalState !== null && !hideSelectionEditModalDuringInteraction}
-        variant="docked"
-        onDelete={deleteSelectedObject}
-        title={doorModalState?.kind === "double" ? "DOUBLE DOOR" : "DOOR"}
-        initialWidthFt={doorModalState?.initialWidthFt ?? SINGLE_DOOR_DEFAULT_WIDTH}
-        initialHeightFt={doorModalState?.initialHeightFt ?? 7}
-        initialMirrored={doorModalState?.initialMirrored ?? false}
-        initialDoorType={doorModalState?.initialDoorType ?? ""}
-        initialGlassCoverage={doorModalState?.initialGlassCoverage ?? ""}
-        onCancel={cancelSelectionFocusMode}
-        onLiveChange={(payload: DoorModalSubmit) => {
-          if (!doorModalState) {
-            return;
-          }
-          if (!hasActiveSelectionEditSessionFor(doorModalState.entityId)) {
-            return;
-          }
+      {floatingEditorAnchor && (
+        <FloatingEditor key={activeSelectionPanelEntityId} anchor={floatingEditorAnchor} hidden={hideSelectionEditModalDuringInteraction}>
+        <ExtraEdit accessId={accessId} onOk={commitSelectionFocusMode} onCancel={cancelSelectionFocusMode} onDelete={deleteSelectedObject}/>
+        <DoorModal picker={doorPicker(doorModalState?.entityId)}
+          isOpen={doorModalState !== null && !hideSelectionEditModalDuringInteraction}
+          variant="floating"
+          onDelete={deleteSelectedObject}
+          title={doorModalState?.kind === "double" ? "DOUBLE DOOR" : "DOOR"}
+          initialWidthFt={doorModalState?.initialWidthFt ?? SINGLE_DOOR_DEFAULT_WIDTH}
+          initialHeightFt={doorModalState?.initialHeightFt ?? 7}
+          initialMirrored={doorModalState?.initialMirrored ?? false}
+          initialDoorType={doorModalState?.initialDoorType ?? ""}
+          initialGlassCoverage={doorModalState?.initialGlassCoverage ?? ""}
+          onCancel={cancelSelectionFocusMode}
+          onLiveChange={(payload: DoorModalSubmit) => {
+            if (!doorModalState) {
+              return;
+            }
+            if (!hasActiveSelectionEditSessionFor(doorModalState.entityId)) {
+              return;
+            }
 
-          const existing = floor.entities.find((entity) => entity.id === doorModalState.entityId);
-          if (!existing || existing.type !== "door") {
-            setDoorModalState(null);
-            return;
-          }
+            const existing = floor.entities.find((entity) => entity.id === doorModalState.entityId);
+            if (!existing || existing.type !== "door") {
+              setDoorModalState(null);
+              return;
+            }
 
-          const updated: MapEntity = {
-            ...existing,
-            width: Math.max(1, Math.round(payload.widthFt)),
-            height: Math.max(1, Math.round(payload.heightFt)),
-            metadata: {
-              ...existing.metadata,
-              mirrored: payload.mirrored,
-            },
-          };
-          // Unset properties are removed rather than stored as empty values.
-          if (payload.doorType) updated.metadata.doorType = payload.doorType;
-          else delete updated.metadata.doorType;
-          if (payload.glassCoverage) updated.metadata.doorGlassCoverage = payload.glassCoverage;
-          else delete updated.metadata.doorGlassCoverage;
-
-          const resolvedPosition = resolveOpeningPositionWithoutOverlap(
-            updated,
-            { x: updated.x, y: updated.y },
-            floor.entities,
-            rectangleEntities,
-            updated.id,
-            conditionedConnectedEdgeRanges.carveById,
-          );
-          if (!resolvedPosition) {
-            return;
-          }
-
-          updated.x = resolvedPosition.x;
-          updated.y = resolvedPosition.y;
-
-          // An unchanged opening is not dispatched again, so a re-render can never re-send the same edit.
-          if (JSON.stringify(updated) === JSON.stringify(existing)) {
-            return;
-          }
-          dispatch({ type: "UPSERT_ENTITY", entity: updated });
-        }}
-        onSubmit={() => {
-          commitSelectionFocusMode();
-        }}
-      />
-
-      <SlidingGlassDoorModal picker={doorPicker(slidingDoorModalState?.entityId)}
-        isOpen={slidingDoorModalState !== null && !hideSelectionEditModalDuringInteraction}
-        variant="docked"
-        onDelete={deleteSelectedObject}
-        initialWidthFt={slidingDoorModalState?.initialWidthFt ?? SLIDING_DOOR_DEFAULT_WIDTH}
-        initialHeightFt={slidingDoorModalState?.initialHeightFt ?? SLIDING_DOOR_DEFAULT_HEIGHT}
-        onCancel={cancelSelectionFocusMode}
-        onLiveChange={(payload: SlidingGlassDoorModalSubmit) => {
-          if (!slidingDoorModalState) {
-            return;
-          }
-          if (!hasActiveSelectionEditSessionFor(slidingDoorModalState.entityId)) {
-            return;
-          }
-
-          const existing = floor.entities.find((entity) => entity.id === slidingDoorModalState.entityId);
-          if (!existing || !isSlidingDoor(existing)) {
-            setSlidingDoorModalState(null);
-            return;
-          }
-
-          const updated: MapEntity = {
-            ...existing,
-            width: Math.max(1, Math.round(payload.widthFt)),
-            height: Math.max(1, Math.round(payload.heightFt)),
-          };
-
-          const resolvedPosition = resolveOpeningPositionWithoutOverlap(
-            updated,
-            { x: updated.x, y: updated.y },
-            floor.entities,
-            rectangleEntities,
-            updated.id,
-            conditionedConnectedEdgeRanges.carveById,
-          );
-          if (!resolvedPosition) {
-            return;
-          }
-
-          updated.x = resolvedPosition.x;
-          updated.y = resolvedPosition.y;
-
-          // An unchanged opening is not dispatched again, so a re-render can never re-send the same edit.
-          if (JSON.stringify(updated) === JSON.stringify(existing)) {
-            return;
-          }
-          dispatch({ type: "UPSERT_ENTITY", entity: updated });
-        }}
-        onSubmit={() => {
-          commitSelectionFocusMode();
-        }}
-      />
-
-      <WindowModal
-        isOpen={windowModalState !== null && !hideSelectionEditModalDuringInteraction}
-        variant="docked"
-        onDelete={deleteSelectedObject}
-        title={windowModalState?.title ?? "WINDOW"}
-        initialWidthFt={windowModalState?.initialWidthFt ?? 3}
-        initialHeightFt={windowModalState?.initialHeightFt ?? 4}
-        initialGlazing={windowModalState?.initialGlazing}
-        initialFrame={windowModalState?.initialFrame}
-        onCancel={cancelSelectionFocusMode}
-        onLiveChange={(payload: WindowModalSubmit) => {
-          if (!windowModalState) {
-            return;
-          }
-          if (!hasActiveSelectionEditSessionFor(windowModalState.entityId)) {
-            return;
-          }
-
-          const existing = floor.entities.find((entity) => entity.id === windowModalState.entityId);
-          if (!existing || (existing.type !== "window" && existing.type !== "skylight")) {
-            return;
-          }
-
-          if (existing.type === "skylight") {
-            dispatch({
-              type: "UPSERT_ENTITY",
-              entity: {
-                ...existing,
-                width: Math.max(1, Math.round(payload.widthFt)),
-                height: Math.max(1, Math.round(payload.heightFt)),
+            const updated: MapEntity = {
+              ...existing,
+              width: Math.max(1, Math.round(payload.widthFt)),
+              height: Math.max(1, Math.round(payload.heightFt)),
+              metadata: {
+                ...existing.metadata,
+                mirrored: payload.mirrored,
               },
-            });
-            return;
-          }
+            };
+            // Unset properties are removed rather than stored as empty values.
+            if (payload.doorType) updated.metadata.doorType = payload.doorType;
+            else delete updated.metadata.doorType;
+            if (payload.glassCoverage) updated.metadata.doorGlassCoverage = payload.glassCoverage;
+            else delete updated.metadata.doorGlassCoverage;
 
-          const updated: MapEntity = {
-            ...existing,
-            width: Math.max(1, Math.round(payload.widthFt)),
-            height: Math.max(1, Math.round(payload.heightFt)),
-            metadata: {
-              ...existing.metadata,
-              windowGlazing: normalizeGlazing(payload.glazing ?? existing.metadata.windowGlazing),
-              windowFrame: normalizeFrame(payload.frame ?? existing.metadata.windowFrame),
-            },
-          };
+            const resolvedPosition = resolveOpeningPositionWithoutOverlap(
+              updated,
+              { x: updated.x, y: updated.y },
+              floor.entities,
+              rectangleEntities,
+              updated.id,
+              conditionedConnectedEdgeRanges.carveById,
+            );
+            if (!resolvedPosition) {
+              return;
+            }
 
-          const resolvedPosition = resolveOpeningPositionWithoutOverlap(
-            updated,
-            { x: updated.x, y: updated.y },
-            floor.entities,
-            rectangleEntities,
-            updated.id,
-            conditionedConnectedEdgeRanges.carveById,
-          );
-          if (!resolvedPosition) {
-            return;
-          }
+            updated.x = resolvedPosition.x;
+            updated.y = resolvedPosition.y;
 
-          updated.x = resolvedPosition.x;
-          updated.y = resolvedPosition.y;
+            // An unchanged opening is not dispatched again, so a re-render can never re-send the same edit.
+            if (JSON.stringify(updated) === JSON.stringify(existing)) {
+              return;
+            }
+            dispatch({ type: "UPSERT_ENTITY", entity: updated });
+          }}
+          onSubmit={() => {
+            commitSelectionFocusMode();
+          }}
+        />
 
-          // An unchanged opening is not dispatched again, so a re-render can never re-send the same edit.
-          if (JSON.stringify(updated) === JSON.stringify(existing)) {
-            return;
-          }
-          dispatch({ type: "UPSERT_ENTITY", entity: updated });
-        }}
-        onSubmit={() => {
-          commitSelectionFocusMode();
-        }}
-      />
+        <SlidingGlassDoorModal picker={doorPicker(slidingDoorModalState?.entityId)}
+          isOpen={slidingDoorModalState !== null && !hideSelectionEditModalDuringInteraction}
+          variant="floating"
+          onDelete={deleteSelectedObject}
+          initialWidthFt={slidingDoorModalState?.initialWidthFt ?? SLIDING_DOOR_DEFAULT_WIDTH}
+          initialHeightFt={slidingDoorModalState?.initialHeightFt ?? SLIDING_DOOR_DEFAULT_HEIGHT}
+          onCancel={cancelSelectionFocusMode}
+          onLiveChange={(payload: SlidingGlassDoorModalSubmit) => {
+            if (!slidingDoorModalState) {
+              return;
+            }
+            if (!hasActiveSelectionEditSessionFor(slidingDoorModalState.entityId)) {
+              return;
+            }
+
+            const existing = floor.entities.find((entity) => entity.id === slidingDoorModalState.entityId);
+            if (!existing || !isSlidingDoor(existing)) {
+              setSlidingDoorModalState(null);
+              return;
+            }
+
+            const updated: MapEntity = {
+              ...existing,
+              width: Math.max(1, Math.round(payload.widthFt)),
+              height: Math.max(1, Math.round(payload.heightFt)),
+            };
+
+            const resolvedPosition = resolveOpeningPositionWithoutOverlap(
+              updated,
+              { x: updated.x, y: updated.y },
+              floor.entities,
+              rectangleEntities,
+              updated.id,
+              conditionedConnectedEdgeRanges.carveById,
+            );
+            if (!resolvedPosition) {
+              return;
+            }
+
+            updated.x = resolvedPosition.x;
+            updated.y = resolvedPosition.y;
+
+            // An unchanged opening is not dispatched again, so a re-render can never re-send the same edit.
+            if (JSON.stringify(updated) === JSON.stringify(existing)) {
+              return;
+            }
+            dispatch({ type: "UPSERT_ENTITY", entity: updated });
+          }}
+          onSubmit={() => {
+            commitSelectionFocusMode();
+          }}
+        />
+
+        <WindowModal
+          isOpen={windowModalState !== null && !hideSelectionEditModalDuringInteraction}
+          variant="floating"
+          onDelete={deleteSelectedObject}
+          title={windowModalState?.title ?? "WINDOW"}
+          initialWidthFt={windowModalState?.initialWidthFt ?? 3}
+          initialHeightFt={windowModalState?.initialHeightFt ?? 4}
+          initialGlazing={windowModalState?.initialGlazing}
+          initialFrame={windowModalState?.initialFrame}
+          onCancel={cancelSelectionFocusMode}
+          onLiveChange={(payload: WindowModalSubmit) => {
+            if (!windowModalState) {
+              return;
+            }
+            if (!hasActiveSelectionEditSessionFor(windowModalState.entityId)) {
+              return;
+            }
+
+            const existing = floor.entities.find((entity) => entity.id === windowModalState.entityId);
+            if (!existing || (existing.type !== "window" && existing.type !== "skylight")) {
+              return;
+            }
+
+            if (existing.type === "skylight") {
+              dispatch({
+                type: "UPSERT_ENTITY",
+                entity: {
+                  ...existing,
+                  width: Math.max(1, Math.round(payload.widthFt)),
+                  height: Math.max(1, Math.round(payload.heightFt)),
+                },
+              });
+              return;
+            }
+
+            const updated: MapEntity = {
+              ...existing,
+              width: Math.max(1, Math.round(payload.widthFt)),
+              height: Math.max(1, Math.round(payload.heightFt)),
+              metadata: {
+                ...existing.metadata,
+                windowGlazing: normalizeGlazing(payload.glazing ?? existing.metadata.windowGlazing),
+                windowFrame: normalizeFrame(payload.frame ?? existing.metadata.windowFrame),
+              },
+            };
+
+            const resolvedPosition = resolveOpeningPositionWithoutOverlap(
+              updated,
+              { x: updated.x, y: updated.y },
+              floor.entities,
+              rectangleEntities,
+              updated.id,
+              conditionedConnectedEdgeRanges.carveById,
+            );
+            if (!resolvedPosition) {
+              return;
+            }
+
+            updated.x = resolvedPosition.x;
+            updated.y = resolvedPosition.y;
+
+            // An unchanged opening is not dispatched again, so a re-render can never re-send the same edit.
+            if (JSON.stringify(updated) === JSON.stringify(existing)) {
+              return;
+            }
+            dispatch({ type: "UPSERT_ENTITY", entity: updated });
+          }}
+          onSubmit={() => {
+            commitSelectionFocusMode();
+          }}
+        />
+        </FloatingEditor>
+      )}
+      {!floatingEditorAnchor && accessId && (
+        <ExtraEdit accessId={accessId} onOk={commitSelectionFocusMode} onCancel={cancelSelectionFocusMode} onDelete={deleteSelectedObject}/>
+      )}
 
       <UtilityLabelModal
         key={utilityLabelModalState?.entityId}

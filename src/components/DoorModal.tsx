@@ -1,4 +1,5 @@
 import { DeleteObject } from "./DeleteObject";
+import { FeetStepper } from "./FeetStepper";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { doorTypeChoices, glassCoverageChoices } from "../shared/openings";
 
@@ -14,7 +15,7 @@ export interface DoorModalSubmit {
 interface DoorModalProps {
   picker?:React.ReactNode;
   isOpen: boolean;
-  variant?: "modal" | "docked";
+  variant?: "modal" | "docked" | "floating";
   onDelete?: () => void;
   title?: string;
   initialWidthFt: number;
@@ -56,8 +57,6 @@ export function DoorModal({
   const glassCoverage = doorType === "glass" ? "mostly_glass" : coverageChoice;
   const [widthFt, setWidthFt] = useState(3);
   const [heightFt, setHeightFt] = useState(7);
-  const [widthDraft, setWidthDraft] = useState("3");
-  const [heightDraft, setHeightDraft] = useState("7");
   const [mirrored, setMirrored] = useState(false);
   const [isLiveChangeReady, setIsLiveChangeReady] = useState(false);
   const initialLivePayloadRef = useRef<DoorModalSubmit | null>(null);
@@ -71,8 +70,6 @@ export function DoorModal({
     const nextHeight = clampToPositiveInt(initialHeightFt);
     setWidthFt(nextWidth);
     setHeightFt(nextHeight);
-    setWidthDraft(String(nextWidth));
-    setHeightDraft(String(nextHeight));
     setMirrored(Boolean(initialMirrored));
     setDoorType(initialDoorType ?? "");
     setGlassCoverage(initialGlassCoverage ?? "");
@@ -120,161 +117,40 @@ export function DoorModal({
     return null;
   }
 
-  const isDocked = variant === "docked";
+  const isFloating = variant === "floating";
+  const isDocked = variant === "docked" || isFloating;
 
   return (
     <div
-      className={`modal-backdrop ${isDocked ? "modal-backdrop-docked" : ""}`}
+      className={isFloating ? "object-frame" : `modal-backdrop ${isDocked ? "modal-backdrop-docked" : ""}`}
       onPointerDown={isDocked ? undefined : onCancel}
     >
       <section
-        className={`text-modal ${isDocked ? "modal-panel-docked" : ""}`}
+        className={isFloating ? "object-frame" : `text-modal ${isDocked ? "modal-panel-docked" : ""}`}
         onPointerDown={(event) => event.stopPropagation()}
       >
         {isDocked && onDelete && <DeleteObject onDelete={onDelete} />}
         <h2>{title}</h2>
-        {picker}
+        {picker && <div className="object-more object-wide">{picker}</div>}
 
-        <div className="modal-row">
-          <label>WIDTH:</label>
-          <div className="stepper">
-            <button
-              type="button"
-              onClick={() => {
-                setWidthFt((value) => {
-                  const next = Math.max(1, value - 1);
-                  setWidthDraft(String(next));
-                  return next;
-                });
-              }}
-            >
-              ▼
-            </button>
-            <input
-              type="number"
-              min={1}
-              step={1}
-              value={widthDraft}
-              onChange={(event) => {
-                const raw = event.target.value;
-                setWidthDraft(raw);
-                if (raw.trim() === "") {
-                  return;
-                }
-                const parsed = Number(raw);
-                if (!Number.isFinite(parsed)) {
-                  return;
-                }
-                setWidthFt(clampToPositiveInt(parsed));
-              }}
-              onBlur={() => {
-                if (widthDraft.trim() === "") {
-                  setWidthDraft(String(widthFt));
-                  return;
-                }
-                const parsed = Number(widthDraft);
-                if (!Number.isFinite(parsed)) {
-                  setWidthDraft(String(widthFt));
-                  return;
-                }
-                const nextWidth = clampToPositiveInt(parsed);
-                setWidthFt(nextWidth);
-                setWidthDraft(String(nextWidth));
-              }}
-            />
-            <span className="unit">'</span>
-            <button
-              type="button"
-              onClick={() => {
-                setWidthFt((value) => {
-                  const next = Math.max(1, value + 1);
-                  setWidthDraft(String(next));
-                  return next;
-                });
-              }}
-            >
-              ▲
-            </button>
-          </div>
-        </div>
+        <FeetStepper label="Width" value={widthFt} floating={isFloating} onChange={setWidthFt} />
 
-        <div className="modal-row">
-          <label>HEIGHT:</label>
-          <div className="stepper">
-            <button
-              type="button"
-              onClick={() => {
-                setHeightFt((value) => {
-                  const next = Math.max(1, value - 1);
-                  setHeightDraft(String(next));
-                  return next;
-                });
-              }}
-            >
-              ▼
-            </button>
-            <input
-              type="number"
-              min={1}
-              step={1}
-              value={heightDraft}
-              onChange={(event) => {
-                const raw = event.target.value;
-                setHeightDraft(raw);
-                if (raw.trim() === "") {
-                  return;
-                }
-                const parsed = Number(raw);
-                if (!Number.isFinite(parsed)) {
-                  return;
-                }
-                setHeightFt(clampToPositiveInt(parsed));
-              }}
-              onBlur={() => {
-                if (heightDraft.trim() === "") {
-                  setHeightDraft(String(heightFt));
-                  return;
-                }
-                const parsed = Number(heightDraft);
-                if (!Number.isFinite(parsed)) {
-                  setHeightDraft(String(heightFt));
-                  return;
-                }
-                const nextHeight = clampToPositiveInt(parsed);
-                setHeightFt(nextHeight);
-                setHeightDraft(String(nextHeight));
-              }}
-            />
-            <span className="unit">'</span>
-            <button
-              type="button"
-              onClick={() => {
-                setHeightFt((value) => {
-                  const next = Math.max(1, value + 1);
-                  setHeightDraft(String(next));
-                  return next;
-                });
-              }}
-            >
-              ▲
-            </button>
-          </div>
-        </div>
+        <FeetStepper label="Height" value={heightFt} floating={isFloating} onChange={setHeightFt} />
 
-        <div className="modal-row">
+        <div className="modal-row object-more">
           <label>MIRROR:</label>
           <button
             type="button"
             className="modal-inline-button"
             onClick={() => setMirrored((value) => !value)}
           >
-            {mirrored ? "MIRRORED" : "DEFAULT"}
+            {isFloating ? (mirrored ? "Mirrored" : "Default") : mirrored ? "MIRRORED" : "DEFAULT"}
           </button>
         </div>
 
         {showProperties && (
           <>
-            <div className="modal-row">
+            <div className="modal-row object-more">
               <label>DOOR TYPE:</label>
               <select value={doorType} onChange={(event) => setDoorType(event.target.value)}>
                 <option value="">Not set</option>
@@ -285,7 +161,7 @@ export function DoorModal({
                 ))}
               </select>
             </div>
-            <div className="modal-row">
+            <div className="modal-row object-more">
               <label>GLASS:</label>
               <select disabled={doorType==="glass"} value={glassCoverage} onChange={(event) => setGlassCoverage(event.target.value)}>
                 <option value="">Not set</option>
@@ -306,10 +182,10 @@ export function DoorModal({
             disabled={!canSubmit}
             onClick={() => onSubmit({ widthFt, heightFt, mirrored, ...(showProperties ? { doorType, glassCoverage } : {}) })}
           >
-            OKAY
+            {isFloating ? "Done" : "OKAY"}
           </button>
           <button type="button" className="cancel" onClick={onCancel}>
-            CANCEL
+            {isFloating ? "Cancel" : "CANCEL"}
           </button>
         </div>
       </section>

@@ -8,6 +8,10 @@ interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
 }
 
+// Preset names are stored in capitals; names an auditor typed in mixed case are shown as entered.
+const sentenceCase = (name: string) =>
+  name === name.toUpperCase() ? name.charAt(0) + name.slice(1).toLowerCase() : name;
+
 interface FloorTabsProps {
   onRequestCreate: () => void;
   onRequestEdit: (floorId: string) => void;
@@ -133,7 +137,7 @@ export function FloorTabs({ onRequestCreate, onRequestEdit, onRequestResetCanvas
             }
           }}
         >
-          {floor.name}
+          {sentenceCase(floor.name)}
         </button>
       ))}
       <button

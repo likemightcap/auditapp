@@ -1,3 +1,4 @@
+import { inkLabel, planTextInk } from '../shared/planInk'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { DeleteObject } from './DeleteObject'
 import { useMarkerZones } from '../hvac-zones/MarkerZones'
@@ -19,7 +20,7 @@ const presets = [
   'Pool / Spa',
   'Other',
 ]
-const colors = { WHITE: '#ffffff', GREEN: '#00ff6a', RED: '#e00000', YELLOW: '#ffed00' }
+const colors = planTextInk
 const titles = {
   heater: 'Equipment',
   condenser: 'Condenser',
@@ -197,8 +198,8 @@ function LabelEditor({ initialValues, variant, zoneId = '', onDelete, onCancel, 
               <button
                 key={name}
                 type="button"
-                title={name}
-                aria-label={name}
+                title={inkLabel(name)}
+                aria-label={inkLabel(name)}
                 aria-pressed={name === color}
                 style={{ background: fill }}
                 onClick={() => setColor(name)}

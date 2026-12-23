@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import type { LayoutSession } from './LayoutSession'
 
-export function LayoutSaveStatus({ session, level }: { session: LayoutSession; level?: string }) {
+export function LayoutSaveStatus({ session }: { session: LayoutSession }) {
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot)
   const [open, setOpen] = useState(false)
   const label = state.error ? 'Save failed' : state.busy ? 'Editing' :
@@ -10,8 +10,9 @@ export function LayoutSaveStatus({ session, level }: { session: LayoutSession; l
       state.status === 'saved' ? 'Saved locally' : 'Not started'
   return <>
     <button type="button" aria-label={`Layout: ${label}. Save details`} onClick={() => setOpen(true)}
-      style={{ font: 'inherit', fontSize: 12, color: 'inherit', background: 'transparent', border: 0, minHeight: 44, minWidth: 44, maxWidth: 96 }}>
-      {level && <span style={{ display: 'block' }}>{level}</span>}
+      className={`save-status${state.error ? ' has-error' : ''}`}>
+      {!state.error && state.status === 'saved' && !state.busy &&
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>}
       <span role="status">{label}</span>
     </button>
     {open && createPortal(<div className="modal-backdrop">

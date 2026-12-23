@@ -2,6 +2,7 @@ import { ZoneMarker } from '../hvac-zones/ZoneMarker'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { Workspace } from '../components/Workspace'
+import { WALL_STROKE_WIDTH } from '../shared/planInk'
 import { applyExportStyleToSvgClone } from '../components/LeftToolbar'
 import type { ExportPdfStyleOptions } from '../components/ExportPdfModal'
 import { EditorProvider } from '../state/EditorContext'
@@ -102,7 +103,9 @@ export function startPreviewFrame(host: HTMLElement) {
           group.append(...Array.from(parsed.documentElement.childNodes, node => document.importNode(node, true)))
           return group
         }
-        const lines = layer('lines', 4), badges = layer('badges', 4)
+        // Outlines start just inside the wall line.
+        const inset = (WALL_STROKE_WIDTH / 2) * zoom + 3
+        const lines = layer('lines', inset), badges = layer('badges', inset)
         if (scene && lines) {
           // Outlines sit above the rectangles and under windows, doors and labels; badges sit above everything.
           const firstOpening = Array.from(scene.querySelectorAll(':scope > .map-entity')).find(node => !node.classList.contains('map-entity-rectangle'))

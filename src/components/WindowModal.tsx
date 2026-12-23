@@ -1,4 +1,5 @@
 import { DeleteObject } from "./DeleteObject";
+import { FeetStepper } from "./FeetStepper";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { frameChoices, glazingChoices, normalizeFrame, normalizeGlazing } from "../shared/openings";
 
@@ -11,7 +12,7 @@ export interface WindowModalSubmit {
 
 interface WindowModalProps {
   isOpen: boolean;
-  variant?: "modal" | "docked";
+  variant?: "modal" | "docked" | "floating";
   onDelete?: () => void;
   title?: string;
   initialWidthFt: number;
@@ -71,8 +72,6 @@ export function WindowModal({
   const [frame, setFrame] = useState(normalizeFrame(initialFrame));
   const [widthFt, setWidthFt] = useState(3);
   const [heightFt, setHeightFt] = useState(4);
-  const [widthDraft, setWidthDraft] = useState("3");
-  const [heightDraft, setHeightDraft] = useState("4");
   const [selectedPreset, setSelectedPreset] = useState<string>(presetKey(3, 4));
   const [isLiveChangeReady, setIsLiveChangeReady] = useState(false);
   const initialLivePayloadRef = useRef<WindowModalSubmit | null>(null);
@@ -87,8 +86,6 @@ export function WindowModal({
     const nextPresetKey = findPresetKey(nextWidth, nextHeight);
     setWidthFt(nextWidth);
     setHeightFt(nextHeight);
-    setWidthDraft(String(nextWidth));
-    setHeightDraft(String(nextHeight));
     setSelectedPreset(nextPresetKey ?? CUSTOM_PRESET_KEY);
     const nextGlazing = normalizeGlazing(initialGlazing);
     const nextFrame = normalizeFrame(initialFrame);
@@ -112,9 +109,10 @@ export function WindowModal({
 
   const canSubmit = useMemo(() => widthFt >= 1 && heightFt >= 1, [heightFt, widthFt]);
 
-  const syncPresetFromValues = (nextWidth: number, nextHeight: number) => {
-    const matched = findPresetKey(nextWidth, nextHeight);
-    setSelectedPreset(matched ?? CUSTOM_PRESET_KEY);
+  const resize = (nextWidth: number, nextHeight: number) => {
+    setWidthFt(nextWidth);
+    setHeightFt(nextHeight);
+    setSelectedPreset(findPresetKey(nextWidth, nextHeight) ?? CUSTOM_PRESET_KEY);
   };
 
   useEffect(() => {
@@ -141,158 +139,33 @@ export function WindowModal({
     return null;
   }
 
-  const isDocked = variant === "docked";
+  const isFloating = variant === "floating";
+  const isDocked = variant === "docked" || isFloating;
 
   return (
     <div
-      className={`modal-backdrop ${isDocked ? "modal-backdrop-docked" : ""}`}
+      className={isFloating ? "object-frame" : `modal-backdrop ${isDocked ? "modal-backdrop-docked" : ""}`}
       onPointerDown={isDocked ? undefined : onCancel}
     >
       <section
-        className={`text-modal ${isDocked ? "modal-panel-docked" : ""}`}
+        className={isFloating ? "object-frame" : `text-modal ${isDocked ? "modal-panel-docked" : ""}`}
         onPointerDown={(event) => event.stopPropagation()}
       >
         {isDocked && onDelete && <DeleteObject onDelete={onDelete} />}
         <h2>{title}</h2>
 
-        <div className="modal-row">
+        <div className="modal-row object-more object-presets">
           <label>SIZE:</label>
-          <div className="choices">{WINDOW_PRESETS.map(({widthFt:w,heightFt:h})=><button key={presetKey(w,h)} aria-pressed={selectedPreset===presetKey(w,h)} onClick={()=>{
-            setSelectedPreset(presetKey(w,h));setWidthFt(w);setHeightFt(h);setWidthDraft(String(w));setHeightDraft(String(h))
-          }}>{w}′ × {h}′</button>)}</div>
+          <div className="choices">{WINDOW_PRESETS.map(({widthFt:w,heightFt:h})=><button key={presetKey(w,h)} aria-pressed={selectedPreset===presetKey(w,h)} onClick={()=>resize(w,h)}>{w}′ × {h}′</button>)}</div>
         </div>
 
-        <div className="modal-row">
-          <label>WIDTH:</label>
-          <div className="stepper">
-            <button
-              type="button"
-              onClick={() => {
-                const nextWidth = Math.max(1, widthFt - 1);
-                setWidthFt(nextWidth);
-                setWidthDraft(String(nextWidth));
-                syncPresetFromValues(nextWidth, heightFt);
-              }}
-            >
-              ▼
-            </button>
-            <input
-              type="number"
-              min={1}
-              step={1}
-              value={widthDraft}
-              onChange={(event) => {
-                const raw = event.target.value;
-                setWidthDraft(raw);
-                if (raw.trim() === "") {
-                  return;
-                }
-                const parsed = Number(raw);
-                if (!Number.isFinite(parsed)) {
-                  return;
-                }
-                const nextWidth = clampToPositiveInt(parsed);
-                setWidthFt(nextWidth);
-                syncPresetFromValues(nextWidth, heightFt);
-              }}
-              onBlur={() => {
-                if (widthDraft.trim() === "") {
-                  setWidthDraft(String(widthFt));
-                  return;
-                }
-                const parsed = Number(widthDraft);
-                if (!Number.isFinite(parsed)) {
-                  setWidthDraft(String(widthFt));
-                  return;
-                }
-                const nextWidth = clampToPositiveInt(parsed);
-                setWidthFt(nextWidth);
-                setWidthDraft(String(nextWidth));
-                syncPresetFromValues(nextWidth, heightFt);
-              }}
-            />
-            <span className="unit">'</span>
-            <button
-              type="button"
-              onClick={() => {
-                const nextWidth = Math.max(1, widthFt + 1);
-                setWidthFt(nextWidth);
-                setWidthDraft(String(nextWidth));
-                syncPresetFromValues(nextWidth, heightFt);
-              }}
-            >
-              ▲
-            </button>
-          </div>
-        </div>
+        <FeetStepper label="Width" value={widthFt} floating={isFloating} onChange={(next) => resize(next, heightFt)} />
 
-        <div className="modal-row">
-          <label>HEIGHT:</label>
-          <div className="stepper">
-            <button
-              type="button"
-              onClick={() => {
-                const nextHeight = Math.max(1, heightFt - 1);
-                setHeightFt(nextHeight);
-                setHeightDraft(String(nextHeight));
-                syncPresetFromValues(widthFt, nextHeight);
-              }}
-            >
-              ▼
-            </button>
-            <input
-              type="number"
-              min={1}
-              step={1}
-              value={heightDraft}
-              onChange={(event) => {
-                const raw = event.target.value;
-                setHeightDraft(raw);
-                if (raw.trim() === "") {
-                  return;
-                }
-                const parsed = Number(raw);
-                if (!Number.isFinite(parsed)) {
-                  return;
-                }
-                const nextHeight = clampToPositiveInt(parsed);
-                setHeightFt(nextHeight);
-                syncPresetFromValues(widthFt, nextHeight);
-              }}
-              onBlur={() => {
-                if (heightDraft.trim() === "") {
-                  setHeightDraft(String(heightFt));
-                  return;
-                }
-                const parsed = Number(heightDraft);
-                if (!Number.isFinite(parsed)) {
-                  setHeightDraft(String(heightFt));
-                  return;
-                }
-                const nextHeight = clampToPositiveInt(parsed);
-                setHeightFt(nextHeight);
-                setHeightDraft(String(nextHeight));
-                syncPresetFromValues(widthFt, nextHeight);
-              }}
-            />
-            <span className="unit">'</span>
-            <button
-              type="button"
-              onClick={() => {
-                const nextHeight = Math.max(1, heightFt + 1);
-                setHeightFt(nextHeight);
-                setHeightDraft(String(nextHeight));
-                syncPresetFromValues(widthFt, nextHeight);
-              }}
-            >
-              ▲
-            </button>
-          </div>
-        </div>
+        <FeetStepper label="Height" value={heightFt} floating={isFloating} onChange={(next) => resize(widthFt, next)} />
 
         {showProperties && (
           <>
-            <div className="modal-row">
+            <div className="modal-row object-more">
               <label>GLAZING:</label>
               <select value={glazing} onChange={(event) => setGlazing(event.target.value)}>
                 {glazingChoices.map((choice) => (
@@ -302,7 +175,7 @@ export function WindowModal({
                 ))}
               </select>
             </div>
-            <div className="modal-row">
+            <div className="modal-row object-more">
               <label>FRAME:</label>
               <select value={frame} onChange={(event) => setFrame(event.target.value)}>
                 {frameChoices.map((choice) => (
@@ -322,10 +195,10 @@ export function WindowModal({
             disabled={!canSubmit}
             onClick={() => onSubmit({ widthFt, heightFt, ...(showProperties ? { glazing, frame } : {}) })}
           >
-            OKAY
+            {isFloating ? "Done" : "OKAY"}
           </button>
           <button type="button" className="cancel" onClick={onCancel}>
-            CANCEL
+            {isFloating ? "Cancel" : "CANCEL"}
           </button>
         </div>
       </section>

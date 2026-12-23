@@ -87,28 +87,6 @@ function getGridLines(svg: SVGSVGElement): SVGLineElement[] {
   return Array.from(svg.querySelectorAll("line[data-export-grid='true']"));
 }
 
-function markGridLines(svg: SVGSVGElement): void {
-  const baseGridLines = svg.querySelectorAll<SVGLineElement>("line[stroke='#a8c8ee']");
-  for (const line of Array.from(baseGridLines)) {
-    line.setAttribute("data-export-grid", "true");
-  }
-}
-
-function recolorVisibleStrokes(svg: SVGSVGElement, stroke: string): void {
-  const stroked = svg.querySelectorAll<SVGElement>("line,path,rect,circle,ellipse,polygon,polyline");
-  for (const element of Array.from(stroked)) {
-    const currentStroke = element.getAttribute("stroke");
-    if (!currentStroke) {
-      continue;
-    }
-    const normalized = currentStroke.trim().toLowerCase();
-    if (normalized === "none" || normalized === "transparent" || normalized.startsWith("url(")) {
-      continue;
-    }
-    element.setAttribute("stroke", stroke);
-  }
-}
-
 function recolorAllText(svg: SVGSVGElement, fill: string, stroke: string): void {
   const texts = svg.querySelectorAll<SVGTextElement>("text");
   for (const text of Array.from(texts)) {
@@ -133,32 +111,10 @@ function applyExportThemePreset(svg: SVGSVGElement, preset: ExportPdfThemePreset
   }
 
   const backgroundRect = findWorkspaceBackgroundRect(svg);
-  const gridLines = getGridLines(svg);
 
   if (preset === "light") {
     if (backgroundRect) {
       backgroundRect.setAttribute("fill", "#ffffff");
-    }
-    for (const line of gridLines) {
-      line.setAttribute("stroke", "#f6f8fb");
-      line.setAttribute("opacity", "0.22");
-    }
-
-    recolorVisibleStrokes(svg, "#35584f");
-    recolorAllText(svg, "#243e37", "none");
-
-    for (const ceilingText of Array.from(svg.querySelectorAll<SVGTextElement>("text.ceiling-number, text.ceiling-caption"))) {
-      ceilingText.setAttribute("fill", "#ffffff");
-      ceilingText.style.setProperty("fill", "#ffffff", "important");
-      ceilingText.setAttribute("stroke", "none");
-      ceilingText.setAttribute("stroke-width", "0");
-      ceilingText.style.setProperty("stroke", "none", "important");
-      ceilingText.style.setProperty("stroke-width", "0", "important");
-      ceilingText.style.setProperty("paint-order", "normal", "important");
-    }
-
-    for (const marker of Array.from(svg.querySelectorAll<SVGElement>(".rect-guides polygon, .rect-drag-size-cue polygon, .ceiling-overlay polygon"))) {
-      marker.setAttribute("fill", "#35584f");
     }
     return;
   }
@@ -167,11 +123,6 @@ function applyExportThemePreset(svg: SVGSVGElement, preset: ExportPdfThemePreset
     if (backgroundRect) {
       backgroundRect.setAttribute("fill", "#1b3530");
     }
-    for (const line of gridLines) {
-      line.setAttribute("stroke", "#345149");
-      line.setAttribute("opacity", "0.78");
-    }
-
     recolorAllText(svg, "#ffffff", "none");
   }
 }
@@ -205,7 +156,6 @@ function applyExportVisibilityOptions(svg: SVGSVGElement, options: ExportPdfStyl
 }
 
 export function applyExportStyleToSvgClone(svg: SVGSVGElement, options: ExportPdfStyleOptions): void {
-  markGridLines(svg);
   applyExportThemePreset(svg, options.themePreset);
   applyExportVisibilityOptions(svg, options);
 }

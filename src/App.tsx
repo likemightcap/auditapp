@@ -347,20 +347,21 @@ function EditorShell() {
         <header className="stage-header">
           <div className="stage-header-title">
             <h1>Home Layout</h1>
-            {integration ? <LayoutSaveStatus session={integration} level={activeFloor?.name} /> :
-              activeFloor && <span className="stage-header-level">{activeFloor.name}</span>}
-
+            {activeFloor && <span className="stage-header-level">{activeFloor.name}</span>}
           </div>
           <div className="header-actions">
+            {integration && <LayoutSaveStatus session={integration} />}
             <button aria-label="View all details" className="quick-summary" onClick={()=>setShowDetails(true)}>
-              <strong>{+summary.conditionedAreaFt2.toFixed(2)} ft²</strong><span>Avg ceiling {summary.averageCeilingHeightFt.toFixed(1)} ft</span>
+              <strong>{(+summary.conditionedAreaFt2.toFixed(2)).toLocaleString("en-US")} ft²</strong><span>Avg ceiling {summary.averageCeilingHeightFt.toFixed(1)} ft</span>
             </button>
 
-            <button type="button" disabled={!canUndo} onClick={() => dispatch({ type: "UNDO" })}>
-              Undo
+            <button type="button" className="history-btn" aria-label="Undo" disabled={!canUndo} onClick={() => dispatch({ type: "UNDO" })}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3" /></svg>
+              <span>Undo</span>
             </button>
-            <button type="button" disabled={!canRedo} onClick={() => dispatch({ type: "REDO" })}>
-              Redo
+            <button type="button" className="history-btn" aria-label="Redo" disabled={!canRedo} onClick={() => dispatch({ type: "REDO" })}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 5 5-5 5M20 10H10a5 5 0 0 0 0 10h3" /></svg>
+              <span>Redo</span>
             </button>
           </div>
         </header>

@@ -1,4 +1,5 @@
 import { ZoneMarker } from './ZoneMarker'
+import { WALL_STROKE_WIDTH } from '../shared/planInk'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { valueOf } from '../domain/audit/fields'
@@ -23,13 +24,13 @@ type Point = { x: number; y: number }
 const points = (outline: Point[]) => outline.map(point => `${point.x},${point.y}`).join(' ')
 const area = (value: number) => `${Math.round(value).toLocaleString('en-US')} sq ft`
 // Same dimming as the map's selection focus view.
-const FOCUS_DIM = 'rgba(11, 22, 40, 0.42)'
+const FOCUS_DIM = 'rgba(236, 245, 253, 0.72)'
 
 function Overlay({ overlays, zoom, prefix, fillOpacity, emphasis, parts, context }: {
   overlays: ZoneOverlay[]; zoom: number; prefix: string; fillOpacity?: number; emphasis?: number; parts?: 'both' | 'badges'
   context?: ZoneOverlay[]
 }) {
-  const markup = zoneOverlayMarkup(overlays, zoom, { idPrefix: prefix, inset: 3, width: 2, radius: 8, fillOpacity, emphasis, parts,
+  const markup = zoneOverlayMarkup(overlays, zoom, { idPrefix: prefix, inset: (WALL_STROKE_WIDTH / 2) * zoom + 2, width: 2, radius: 8, fillOpacity, emphasis, parts,
     minBadgePx: { width: 44, height: 30 }, badgeContext: context })
   return <g pointerEvents="none" dangerouslySetInnerHTML={{ __html: markup }} />
 }

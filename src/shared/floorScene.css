@@ -1,49 +1,121 @@
 /* This stylesheet travels with each exported SVG. Keep it self-contained
    so standalone Plans, the PDF rasterizer and the editor agree. */
 svg.workspace {
-  --plan-paper: #8cb7f1;
-  --plan-grid: #a8c8ee;
+  --plan-paper: #ecf5fd;
+  --plan-grid: #b3cfe4;
+  --plan-ink: #0f2a33;
+  --plan-halo: #ffffffd9;
+  --plan-wall: #075b4e;
+  --plan-badge: #065244;
+  --plan-opacity: .88;
+  --plan-blue: #d5efe8;
+  --plan-green: #d3e6b6;
+  --plan-red: #f5d0c3;
+  --plan-yellow: #f8e6a8;
+  --plan-white: #ffffff;
+  --plan-overflow: #f6e2b4;
+  --plan-overhang: #f5cfa2;
+  --plan-hatch: #d99a2b;
+  --plan-cross: #c0573c;
+  --plan-glass: #94f2f5;
+  --plan-frame: #ffffff;
+  --plan-door: #f1c48d;
+  --plan-stairs: #c3d9e6;
+  --plan-select: #1668b5;
+  --plan-dim: #ecf5fd;
+  --plan-text-green: #0b7f45;
+  --plan-text-red: #c62020;
+  --plan-text-yellow: #a86f00;
+  --plan-text-blue: #2434c9;
+}
+svg.workspace[data-plan-theme="light"] {
+  --plan-paper: #ffffff;
+  --plan-grid: #d9e3ea;
+}
+svg.workspace[data-plan-theme="dark"] {
+  --plan-paper: #1b3530;
+  --plan-grid: #4b6a61;
   --plan-ink: #fffefa;
-  --plan-badge: #435875;
-  --plan-opacity: .78;
+  --plan-halo: #193f37;
+  --plan-wall: #f3f0ef;
+  --plan-badge: #0b6a58;
+  --plan-opacity: .65;
   --plan-blue: #386e91;
   --plan-green: #288667;
   --plan-red: #a65941;
   --plan-yellow: #bd8638;
+  --plan-white: #7d918b;
+  --plan-overflow: #bd8638;
+  --plan-overhang: #b56a2f;
+  --plan-hatch: #f0c878;
   --plan-cross: #f5bc9e;
   --plan-glass: #87e0e5;
+  --plan-frame: #1b3530;
   --plan-door: #efb270;
-}
-svg.workspace[data-plan-theme="dark"] {
-  --plan-paper: #1b3530;
-  --plan-grid: #345149;
-  --plan-opacity: .65;
-}
-svg.workspace[data-plan-theme="light"] {
-  --plan-paper: #fffefa;
-  --plan-grid: #d5e1da;
-  --plan-ink: #254c42;
-  --plan-cross: #ac4c35;
-  --plan-opacity: .32;
-  --plan-glass: #65bdc3;
-  --plan-door: #da9963;
+  --plan-stairs: #435875;
+  --plan-text-green: #7be8a8;
+  --plan-text-red: #ff9c8c;
+  --plan-text-yellow: #ffe680;
+  --plan-text-blue: #a9bbff;
 }
 svg.workspace #workspace-bg stop { stop-color: var(--plan-paper); }
-svg.workspace > g > line:is([stroke="#a8c8ee"],[data-export-grid]) { stroke: var(--plan-grid); }
-svg.workspace [stroke="#edf5ff"], svg.workspace [stroke="#ffffff"] { stroke: var(--plan-ink); }
+svg.workspace > g > line[data-export-grid] { stroke: var(--plan-grid); }
+svg.workspace :is([stroke="#edf5ff"],[stroke="#ffffff"],[stroke="#fffefa"]) { stroke: var(--plan-ink); }
 svg.workspace [fill="#edf5ff"] { fill: var(--plan-ink); }
 svg.workspace [stroke="#c53d3d"] { stroke: var(--plan-cross); }
-svg.workspace [stroke="#ffe59a"], svg.workspace [stroke="#ffec9a"] { stroke: #ffdc86; }
+
+/* Walls, openings and regions */
+svg.workspace .plan-wall:is([stroke="#ffffff"],[stroke="#ffe59a"]) { stroke: var(--plan-wall); }
 svg.workspace .map-entity-rectangle :is(rect,path,polygon)[fill^="rgba(56, 142"] { fill: var(--plan-blue); fill-opacity: var(--plan-opacity); }
 svg.workspace .map-entity-rectangle :is(rect,path,polygon)[fill^="rgba(42, 181"] { fill: var(--plan-green); fill-opacity: var(--plan-opacity); }
 svg.workspace .map-entity-rectangle :is(rect,path,polygon)[fill^="rgba(217, 74"] { fill: var(--plan-red); fill-opacity: var(--plan-opacity); }
 svg.workspace .map-entity-rectangle :is(rect,path,polygon)[fill^="rgba(242, 202"] { fill: var(--plan-yellow); fill-opacity: var(--plan-opacity); }
+svg.workspace .map-entity-rectangle :is(rect,path,polygon)[fill^="rgba(255, 255"] { fill: var(--plan-white); fill-opacity: .7; }
+svg.workspace .map-entity-rectangle .plan-unconditioned[fill^="rgba"] { fill-opacity: calc(var(--plan-opacity) * .55); }
+svg.workspace .map-entity-rectangle rect[fill="rgba(242, 202, 69, 0.5)"]:not([shape-rendering]) { fill: var(--plan-overflow); fill-opacity: 1; }
+svg.workspace .map-entity-rectangle rect[fill^="rgba(232, 142"] { fill: var(--plan-overhang); fill-opacity: 1; }
+svg.workspace [stroke="#a07a16"] { stroke: var(--plan-hatch); stroke-width: .09; }
+svg.workspace [stroke="#b58518"] { stroke: var(--plan-hatch); stroke-width: 1.5px; }
+svg.workspace .plan-casing { fill: var(--plan-wall); stroke: var(--plan-wall); stroke-width: .42; }
+svg.workspace .plan-glazing { fill: var(--plan-glass); }
+svg.workspace .plan-glazing, svg.workspace .plan-glazing + line { stroke: var(--plan-frame); stroke-width: .17; }
+svg.workspace .plan-threshold { fill: var(--plan-frame); stroke: var(--plan-wall); stroke-width: .12; }
 svg.workspace [fill="#00dbff"] { fill: var(--plan-glass); }
 svg.workspace [fill="#ffaa00"] { fill: var(--plan-door); }
+svg.workspace .map-entity-door [stroke="#ffffff"]:not(.plan-glazing, .plan-glazing + line) { stroke: var(--plan-wall); stroke-width: .16; }
+svg.workspace .plan-knee-door { fill: var(--plan-door); }
+svg.workspace :is(.plan-stairs,.plan-bulkhead) { fill: var(--plan-stairs); }
+svg.workspace .plan-attic-stairs { fill: #ddd0ea; }
+svg.workspace .plan-hatch-cover { fill: #ecd2b8; }
+svg.workspace[data-plan-theme="dark"] .plan-attic-stairs { fill: #73588a; }
+svg.workspace[data-plan-theme="dark"] .plan-hatch-cover { fill: #965537; }
+
+/* Labels */
 svg.workspace :is(.dim-label,.object-label,.rect-outside-labels text),
 svg.workspace .map-labels-layer text:not(.ceiling-number,.ceiling-caption,.ceiling-label,.ceiling-value) {
-  fill: var(--plan-ink); stroke: #193f37; paint-order: stroke; stroke-width: .065; stroke-linejoin: round;
+  fill: var(--plan-ink); stroke: var(--plan-halo); paint-order: stroke; stroke-width: .16; stroke-linejoin: round;
 }
+svg.workspace .rect-outside-labels :is(line,rect) { stroke-width: .1; }
+svg.workspace .rect-outside-labels rect { fill: var(--plan-paper); }
+svg.workspace .dim-label { font-size: 1.05px; font-weight: 700; }
+svg.workspace .map-text-label { stroke: var(--plan-halo); stroke-width: .12; }
+svg.workspace .map-text-label[fill="#ffffff"] { fill: var(--plan-ink); }
+svg.workspace .map-text-label[fill="#00ff6a"] { fill: var(--plan-text-green); }
+svg.workspace .map-text-label[fill="#e00000"] { fill: var(--plan-text-red); }
+svg.workspace .map-text-label[fill="#ffed00"] { fill: var(--plan-text-yellow); }
+svg.workspace .map-text-label[fill="#1117ff"] { fill: var(--plan-text-blue); }
 svg.workspace :is(.ceiling-height-box,.ceiling-height-badge) { fill: var(--plan-badge); }
+svg.workspace .ceiling-height-box { rx: .36px; }
+svg.workspace .ceiling-height-badge { rx: .28px; }
 svg.workspace :is(.ceiling-number,.ceiling-caption,.ceiling-label,.ceiling-value) { fill: white; stroke: none; }
-svg.workspace .map-entity-pencil polyline[stroke="#fffefa"] { stroke: var(--plan-ink); }
+svg.workspace .ceiling-caption { font-weight: 700; }
+
+/* Editing: selection, handles, guides and the floor shown underneath */
+svg.workspace :is([stroke="#ffe59a"],[stroke="#ffec9a"],[stroke="#ffdc86"],[stroke="#67f5ff"],[stroke="#7ef4ff"]) { stroke: var(--plan-select); }
+svg.workspace .rect-resize-controls [fill="#ffe59a"] { fill: #ffffff; stroke-width: .13; }
+svg.workspace .rect-resize-controls rect[fill="#ffe59a"] { rx: .31px; }
+svg.workspace .rect-resize-controls [fill^="rgba(255, 229, 154, 0.26"] { fill: #1668b529; }
+svg.workspace .plan-focus-dim { fill: var(--plan-dim); fill-opacity: .66; }
+svg.workspace.shows-floor-under .map-entity-rectangle :is(rect,path,polygon)[fill^="rgba"] { fill-opacity: .38; }
+svg.workspace .workspace-floorplan-ghost [stroke]:not([stroke="none"]) { stroke: #2c6f9f; stroke-opacity: .85; }
+svg.workspace .workspace-floorplan-ghost [fill]:not([fill="none"]) { fill: #7da3bb; fill-opacity: .1; }

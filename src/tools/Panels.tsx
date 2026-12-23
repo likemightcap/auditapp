@@ -1,5 +1,8 @@
+import { inkLabel, planTextInk } from '../shared/planInk'
 import { DeleteObject } from '../components/DeleteObject'
+import { FeetStepper } from '../components/FeetStepper'
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { useEditor } from '../state/EditorContext'
 import type { MapEntity } from '../types'
 import { RectangleModal } from '../components/RectangleModal'
@@ -121,26 +124,50 @@ export function ExtraEdit({
     .find((f) => f.id === state.project.activeFloorId)
     ?.entities.find((e) => s.kind === 'entity' && e.id === s.id)
   if (!e || accessId !== e.id) return null
+  const floating = isStair(e.type)
   return (
-    <div className="modal-backdrop modal-backdrop-docked">
-      <section className="rectangle-modal modal-panel-docked">
-        <DeleteObject onDelete={onDelete} />
-        <h2>{isStair(e.type) ? stairNames[e.type] : e.type === 'pencil' ? 'Pencil' : 'Line'}</h2>
-        {isStair(e.type) && (
-          <Size entity={e} apply={(entity) => dispatch({ type: 'UPSERT_ENTITY', entity })} />
-        )}
-        {e.type === 'line' && e.metadata.vertices && <PathControls key={e.id} e={e} />}
-        {e.type === 'stairs' && <small>Tap selected stairs to reverse the arrow.</small>}
-        <div className="modal-actions">
-          <button className="okay" onClick={onOk}>
-            OKAY
-          </button>
-          <button className="cancel" onClick={onCancel}>
-            CANCEL
-          </button>
-        </div>
-      </section>
+    <EditFrame floating={floating}>
+      <DeleteObject onDelete={onDelete} />
+      <h2>{isStair(e.type) ? stairNames[e.type] : e.type === 'pencil' ? 'Pencil' : 'Line'}</h2>
+      {floating && <StairSize entity={e} apply={(entity) => dispatch({ type: 'UPSERT_ENTITY', entity })} />}
+      {e.type === 'line' && e.metadata.vertices && <PathControls key={e.id} e={e} />}
+      {e.type === 'stairs' && (
+        <button
+          type="button"
+          className="object-swap"
+          title="Reverse the arrow. Tapping the selected stairs does the same."
+          onClick={() => dispatch({ type: 'UPSERT_ENTITY', entity: { ...e, metadata: { ...e.metadata, reverse: !e.metadata.reverse } } })}
+        >
+          Reverse
+        </button>
+      )}
+      <div className="modal-actions">
+        <button className="okay" onClick={onOk}>
+          {floating ? 'Done' : 'OKAY'}
+        </button>
+        <button className="cancel" onClick={onCancel}>
+          {floating ? 'Cancel' : 'CANCEL'}
+        </button>
+      </div>
+    </EditFrame>
+  )
+}
+function EditFrame({ floating, children }: { floating: boolean; children: ReactNode }) {
+  return (
+    <div className={floating ? 'object-frame' : 'modal-backdrop modal-backdrop-docked'}>
+      <section className={floating ? 'object-frame' : 'rectangle-modal modal-panel-docked'}>{children}</section>
     </div>
+  )
+}
+function StairSize({ entity: e, apply }: { entity: MapEntity; apply: (e: MapEntity) => void }) {
+  return (
+    <>
+      <FeetStepper floating label="Width" value={e.width} onChange={(width) => apply({ ...e, width })} />
+      <FeetStepper floating label="Run" value={e.height} onChange={(height) => apply({ ...e, height })} />
+      <button type="button" className="object-swap" onClick={() => apply({ ...e, width: e.height, height: e.width })}>
+        Swap
+      </button>
+    </>
   )
 }
 export function Options() {
@@ -219,11 +246,12 @@ export function Options() {
       {t === 'pencil' && (
         <>
           <div className="swatch-row">
-            {['#153e34', '#fffefa', '#ad381f', '#214c80'].map((ink, i) => (
+            {(['#153e34', '#fffefa', '#ad381f', '#214c80'] as const).map((ink, i) => (
               <button
-                aria-label={['Pine', 'White', 'Rust', 'Navy'][i]}
+                aria-label={['Pine', 'Black', 'Rust', 'Navy'][i]}
                 key={ink}
-                style={{ background: ink }}
+                // The second ink follows the plan: black on light plans, white on the dark export.
+                style={{ background: i === 1 ? planTextInk.WHITE : ink }}
                 aria-pressed={ink === m.ink}
                 onClick={() => update({ ink })}
               />
@@ -261,17 +289,12 @@ export function Options() {
             />
           </label>
           <div className="swatch-row">
-            {['WHITE', 'GREEN', 'RED', 'YELLOW'].map((color) => (
+            {(['WHITE', 'GREEN', 'RED', 'YELLOW'] as const).map((color) => (
               <button
                 key={color}
-                aria-label={color}
+                aria-label={inkLabel(color)}
                 style={{
-                  background: (
-                    { WHITE: '#ffffff', GREEN: '#00ff6a', RED: '#e00000', YELLOW: '#ffed00' } as Record<
-                      string,
-                      string
-                    >
-                  )[color],
+                  background: planTextInk[color],
                 }}
                 aria-pressed={(m.color ?? 'WHITE') === color}
                 onClick={() => update({ color })}

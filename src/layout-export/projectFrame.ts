@@ -29,24 +29,23 @@ export function frameFloorScene(svg: SVGSVGElement, frame: ProjectFrame, showGri
   scene.setAttribute('transform', `translate(${frame.x},${frame.y}) scale(${frame.zoom})`)
 
   // Workspace's grid only spans its interactive camera viewport; rebuild it on the clone.
-  const lines = Array.from(scene.querySelectorAll<SVGLineElement>(':scope > line[stroke="#a8c8ee"][shape-rendering="crispEdges"]'))
+  const lines = Array.from(scene.querySelectorAll<SVGLineElement>(':scope > line[data-export-grid]'))
   const template = lines[0]
   if (!showGrid || !template) return
   const minX = -frame.x / frame.zoom, minY = -frame.y / frame.zoom
   const maxX = minX + width / frame.zoom, maxY = minY + height / frame.zoom
-  // At subpixel grid spacing use an integer multiple of the existing world grid.
-  const step = Math.max(1, Math.ceil(1 / frame.zoom))
+  // At tight spacing use an integer multiple of the existing world grid.
+  const step = Math.max(1, Math.ceil(8 / frame.zoom))
   const grid = svg.ownerDocument.createDocumentFragment()
-  const addLine = (x1: number, y1: number, x2: number, y2: number) => {
+  const startX = Math.floor(minX / step) * step
+  for (let y = Math.ceil(minY / step) * step; y <= maxY; y += step) {
     const line = template.cloneNode() as SVGLineElement
-    for (const [key, value] of Object.entries({ x1, y1, x2, y2 })) line.setAttribute(key, String(value))
+    for (const [key, value] of Object.entries({
+      x1: startX, y1: y, x2: maxX, y2: y,
+      'stroke-width': 1.8 / frame.zoom, 'stroke-dasharray': `0.001 ${step - 0.001}`,
+    })) line.setAttribute(key, String(value))
     grid.append(line)
   }
-  const startX = Math.ceil(minX / step), startY = Math.ceil(minY / step)
-  const columnCount = Math.min(width + 1, Math.floor(maxX / step) - startX + 1)
-  const rowCount = Math.min(height + 1, Math.floor(maxY / step) - startY + 1)
-  for (let i = 0; i < columnCount; i++) addLine((startX + i) * step, minY, (startX + i) * step, maxY)
-  for (let i = 0; i < rowCount; i++) addLine(minX, (startY + i) * step, maxX, (startY + i) * step)
   scene.insertBefore(grid, template)
   for (const line of lines) line.remove()
 }

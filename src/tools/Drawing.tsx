@@ -130,7 +130,7 @@ export function Drawing({ world }: { world: (p: PointEvent) => Point }) {
                 width={d.width}
                 height={d.height}
                 fill="none"
-                stroke={allowed ? '#fff' : '#a22c20'}
+                stroke={allowed ? '#075b4e' : '#a22c20'}
                 strokeWidth={2 / zoom}
                 strokeDasharray={`${6 / zoom} ${3 / zoom}`}
               />
@@ -159,7 +159,7 @@ export function Drawing({ world }: { world: (p: PointEvent) => Point }) {
               <polyline
                 points={points.map((p) => p.x + ',' + p.y).join(' ')}
                 fill="none"
-                stroke="#fffefa"
+                stroke="#0f2a33"
                 strokeWidth={2 / zoom}
               />
               {preview && (
@@ -168,7 +168,7 @@ export function Drawing({ world }: { world: (p: PointEvent) => Point }) {
                   y1={last.y}
                   x2={cursor.x}
                   y2={cursor.y}
-                  stroke={closing ? '#ffda77' : 'white'}
+                  stroke={closing ? '#1668b5' : '#0f2a33'}
                   strokeWidth={2 / zoom}
                   strokeDasharray={6 / zoom}
                 />
@@ -181,7 +181,7 @@ export function Drawing({ world }: { world: (p: PointEvent) => Point }) {
                   r={i === 0 ? r * 1.35 : r * 0.66}
                   stroke="white"
                   strokeWidth={2 / zoom}
-                  fill={i ? '#175849' : closing ? '#ffda77' : '#ae5833'}
+                  fill={i ? '#075b4e' : closing ? '#1668b5' : '#ae5833'}
                 />
               ))}
               {cursor && (
@@ -218,7 +218,7 @@ type PointEvent = { clientX: number; clientY: number }
 export function Mark({ e, selected }: { e: MapEntity; selected: boolean }) {
   const w = e.width,
     m = e.metadata
-  const edge = selected ? '#ffd37d' : '#fffefa'
+  const edge = selected ? '#ffdc86' : '#ffffff'
   if (isStair(e.type)) {
     const horizontal = e.type !== 'atticHatch' && e.width > e.height
     const w = horizontal ? e.height : e.width,
@@ -230,7 +230,8 @@ export function Mark({ e, selected }: { e: MapEntity; selected: boolean }) {
         strokeWidth=".12"
         transform={`rotate(${horizontal ? -90 : 0}) translate(${-w / 2},${-h / 2})`}
       >
-        <rect width={w} height={h} fill={n ? '#435875' : e.type === 'atticHatch' ? '#965537' : '#73588a'} />
+        <rect width={w} height={h} className={n ? 'plan-stairs' : e.type === 'atticHatch' ? 'plan-hatch-cover' : 'plan-attic-stairs'}
+          fill={n ? '#435875' : e.type === 'atticHatch' ? '#965537' : '#73588a'} />
         {Array.from({ length: n - 1 }, (_, i) => (
           <path key={i} d={`M0 ${(h * (i + 1)) / n}h${w}`} />
         ))}
@@ -259,14 +260,14 @@ export function Mark({ e, selected }: { e: MapEntity; selected: boolean }) {
   if (e.type === 'door' && m.doorKind === 'knee')
     return (
       <g transform={`scale(${m.mirrored ? -1 : 1} ${m.flipped ? -1 : 1})`} stroke={edge} strokeWidth=".12">
-        <path fill="#ba6951" d={`M${-w / 2} 0h${w}a${w} ${w} 0 0 1 ${-w} ${w}Z`} />
+        <path className="plan-knee-door" fill="#ba6951" d={`M${-w / 2} 0h${w}a${w} ${w} 0 0 1 ${-w} ${w}Z`} />
         <path d={`M${-w / 2} ${w * 0.74}h${w * 0.26}`} />
       </g>
     )
   if (e.type === 'door')
     return (
       <g stroke={edge} strokeWidth=".13" fill="#485966">
-        <rect x={-w / 2} y={-4} width={w} height={4} />
+        <rect className="plan-bulkhead" x={-w / 2} y={-4} width={w} height={4} />
         <path d="M0 0v-4" />
       </g>
     )
@@ -280,6 +281,7 @@ export function Mark({ e, selected }: { e: MapEntity; selected: boolean }) {
         fill="none"
         strokeLinecap="round"
         strokeLinejoin="round"
+        className={m.ink ? undefined : 'plan-line'}
         stroke={selected ? '#ffdc86' : String(m.ink || '#ffffff')}
         strokeWidth={Number(m.weight || 0.19)}
       />

@@ -1,3 +1,4 @@
+import { inkLabel, planTextInk } from "../shared/planInk";
 import { DeleteObject } from "./DeleteObject";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -23,20 +24,6 @@ interface TextModalProps {
 const CREATE_COLORS = ["WHITE", "GREEN", "RED", "YELLOW"] as const;
 const EDIT_COLORS = ["WHITE", "GREEN", "RED", "YELLOW"] as const;
 const SIZES = ["small", "medium", "large"] as const;
-
-function colorSwatch(color: string): { fill: string; border: string } {
-  switch (color.toUpperCase()) {
-    case "GREEN":
-      return { fill: "#00ff6a", border: "#0f9b4f" };
-    case "RED":
-      return { fill: "#e00000", border: "#8c3030" };
-    case "YELLOW":
-      return { fill: "#ffed00", border: "#b99f1d" };
-    case "WHITE":
-    default:
-      return { fill: "#ffffff", border: "#a9bfdc" };
-  }
-}
 
 export function TextModal({
   isOpen,
@@ -133,16 +120,15 @@ export function TextModal({
           <label>COLOR:</label>
           <div className="modal-chip-row" role="radiogroup" aria-label="Text color">
             {colors.map((item) => {
-              const swatch = colorSwatch(item);
               const active = color === item;
               return (
                 <button
                   key={item}
                   type="button"
                   className={`modal-color-chip ${active ? "is-active" : ""}`}
-                  style={{ backgroundColor: swatch.fill, borderColor: swatch.border }}
+                  style={{ backgroundColor: planTextInk[item] }}
                   onClick={() => setColor(item)}
-                  aria-label={item}
+                  aria-label={inkLabel(item)}
                   aria-pressed={active}
                 />
               );
