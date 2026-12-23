@@ -3,11 +3,12 @@ import template from 'virtual:home-layout-viewer'
 import type { Project } from '../types'
 import { FloorSceneClient } from '../layout-export/renderClient'
 import { sortFloorsByPresetOrder } from '../constants/floors'
+import type { Construction } from './construction'
 import type { buildModel } from './model'
 
 type Result = ReturnType<typeof buildModel>
 
-function generate(project: Project, signal: AbortSignal): Promise<Result> {
+function generate(project: Project, construction: Construction | undefined, signal: AbortSignal): Promise<Result> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./model.worker.ts', import.meta.url), { type: 'module' })
     const close = () => worker.terminate()
@@ -28,7 +29,7 @@ function generate(project: Project, signal: AbortSignal): Promise<Result> {
       if (data.error) reject(new Error(data.error))
       else resolve(data)
     }
-    worker.postMessage(project)
+    worker.postMessage({ project, construction })
   })
 }
 
@@ -70,11 +71,13 @@ export async function modelDocument(
   project: Project,
   signal: AbortSignal,
   mode: 'viewer' | 'snapshot' = 'viewer',
+  // Recorded framing and insulation. Without a linked audit, the labeled defaults are drawn.
+  construction?: Construction,
 ) {
   const snapshot = mode === 'snapshot'
   signal.throwIfAborted()
   const [{ data, house, thermal }, plans] = await Promise.all([
-    generate(project, signal),
+    generate(project, construction, signal),
     snapshot ? ([] as string[]) : renderPlans(project, signal),
   ])
   if (plans.includes(''))
@@ -84,7 +87,7 @@ export async function modelDocument(
   const base64 = async (buffer: ArrayBuffer) => (await encode(new Blob([buffer]))).split(',')[1]
   const payload = {
     mode,
-    data: snapshot ? { ...data, hasEnvelope: false } : data,
+    data: { ...data, linked: construction !== undefined, ...(snapshot ? { hasEnvelope: false } : {}) },
     plans,
     house: await base64(house),
     thermal: !snapshot && thermal ? await base64(thermal) : null,

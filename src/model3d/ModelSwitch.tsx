@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useEditor } from '../state/EditorContext'
+import { IndexedDbAuditRepository } from '../repositories/IndexedDbAuditRepository'
 import { canModel } from './canModel'
+import { readConstruction } from './construction'
+
+async function recordedConstruction(jobId: string) {
+  const repository = new IndexedDbAuditRepository()
+  try {
+    return readConstruction(await repository.get(jobId))
+  } finally {
+    repository.close()
+  }
+}
 
 export function ModelSwitch() {
   const {
@@ -34,6 +45,10 @@ export function ModelSwitch() {
     const close = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow) return
       if (event.data?.type === 'home-layout-close-3d') setOpen(false)
+      if (event.data?.type === 'home-layout-open-audit' && integration) {
+        setOpen(false)
+        integration.onReturn({ subsection: String(event.data.subsection), path: String(event.data.path) })
+      }
       if (event.data?.type === 'home-layout-return-job') {
         // Uncover the editor so a failed save can offer its normal recovery actions.
         setOpen(false)
@@ -48,8 +63,8 @@ export function ModelSwitch() {
     }
     window.addEventListener('message', close)
     window.addEventListener('keydown', intercept, true)
-    void import('./document')
-      .then(({ modelDocument }) => modelDocument(project, task.signal))
+    void Promise.all([import('./document'), integration && recordedConstruction(integration.jobId)])
+      .then(([{ modelDocument }, construction]) => modelDocument(project, task.signal, 'viewer', construction))
       .then((document) => {
         if (!task.signal.aborted) setHtml(document)
       })

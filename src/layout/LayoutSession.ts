@@ -1,5 +1,6 @@
 import type { Project } from '../types'
 import type { LayoutDocument, LayoutRepository } from './layoutDocument'
+import type { EnvelopeTarget } from './navigation'
 
 export interface LayoutSnapshot {
   status: 'new' | 'pending' | 'saving' | 'saved' | 'error'
@@ -23,7 +24,8 @@ export class LayoutSession {
   private running: Promise<void> | null = null
   private active = true
   private observed: Project | null = null
-  onReturn: () => void = () => { throw new Error('Return navigation is not connected.') }
+  // `target` opens a specific Envelope page or record instead of the page the auditor came from.
+  onReturn: (target?: EnvelopeTarget) => void = () => { throw new Error('Return navigation is not connected.') }
 
   constructor(jobId: string, label: string, repository: LayoutRepository, document: LayoutDocument | null, initial: Project) {
     if (document && document.jobId !== jobId) throw new Error('Layout belongs to another job.')

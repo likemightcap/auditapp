@@ -3,7 +3,6 @@ import {
   bounds,
   clip,
   contains,
-  courses,
   edges,
   eps,
   merge,
@@ -18,6 +17,8 @@ import {
   type Shape,
   type Vector,
 } from './geometry.ts'
+import type { Assembly, Construction } from './construction.ts'
+import { BOARD, cavity, rim } from './framing.ts'
 import type { Cell } from './plan.ts'
 import type { BuildState } from './walls.ts'
 
@@ -90,6 +91,21 @@ function extend(shape: Shape, limit: Shape, amount: number) {
   return merge(shape, minus(merge(...margins), limit))
 }
 
+const illustrativeRafters: Assembly = {
+  title: 'Roof', framing: 'rafter', depthIn: 5.5, spacingIn: 24, insulation: null, solid: false,
+  framingText: '2×6 rafters, 24 in on center (illustrative)', insulationText: '',
+  recorded: { framing: false, insulation: false }, note: '', link: { subsection: 'attics' },
+}
+
+export function ceilingAssembly(c: Cell, construction: Construction): Assembly {
+  const kind = c.source.label.trim().toUpperCase()
+  const type = String((c.room ?? c).source.metadata.ceilingType ?? '')
+  if (c.role === 'attic' && !c.seat) return construction.flat
+  if (c.role === 'attic' && kind.startsWith('SLOPE')) return construction.slope
+  if (kind.startsWith('VAULT') && c.role === 'attic') return construction.vault
+  return type.startsWith('cathedral') ? construction.vault : construction.slope
+}
+
 export function roof(
   state: BuildState,
   c: Cell,
@@ -110,8 +126,18 @@ export function roof(
   const sx = h(1, 0) - h(0, 0),
     sy = h(0, 1) - h(0, 0)
   const sloping = Math.abs(sx) + Math.abs(sy) > eps
+  const alongSlope = Math.abs(sx) >= Math.abs(sy)
   const layer = garage ? 'GarageRoof' : attic ? 'Roof' : 'Cover' + c.order
-  const thick = garage ? 0.29 : attic ? 0.42 : sloping ? 0.58 : 0.32
+  const assembly = ceilingAssembly(c, state.construction)
+  const lumber = Math.min(1.25, assembly.depthIn / 12)
+  // Framing above a sloped ceiling fills the space between the drywall and the roof deck.
+  const framed = sloping && !garage && (Boolean(c.seat) || attic || skin.length > 0)
+  const deckThick = 0.13
+  const thick = garage ? 0.29
+    : c.seat ? Math.max(0.42, BOARD + lumber - 0.24 + deckThick)
+    : attic ? 0.42
+    : framed ? Math.max(0.58, BOARD + lumber + deckThick)
+    : sloping ? 0.58 : 0.32
   const body = (x: number, y: number): Vector => [x, y, h(x, y)]
   const holes: Shape[] = []
   for (const e of c.room ? [...c.room.floor.entities, ...c.floor.entities] : c.floor.entities) {
@@ -146,18 +172,30 @@ export function roof(
         .plate('BoundaryGlass', clip(skin, pane(0)), (u, v) => [u, v, ceiling(u, v)])
   }
   if (c.seat) {
+    const open = minus(deck, ...holes)
     house
       .group(c.layer, 'Ceiling-following attic')
-      .plate('Ash', minus(deck, ...holes), (x, y) => [x, y, ceiling(x, y)], z(0.24), 'Fascia', 'Limewash')
+      .plate('Drywall', open, (x, y) => [x, y, ceiling(x, y)], z(BOARD))
+    cavity(house, c.layer, open, (x, y) => ceiling(x, y) + BOARD, alongSlope, assembly, lumber)
   }
   const exposed = minus(extend(shape, limit, garage ? 0.53 : attic ? 0.78 : sloping ? 0.7 : 0.32), ...holes)
   house.group(layer, garage ? 'Garage roof' : attic ? 'Main roof' : sloping ? 'Sloped roof' : 'Roof cap')
-  house.plate('Zinc', exposed, body, z(thick), 'Fascia', 'Limewash')
+  if (framed) {
+    const deckFace: Plane = (x, y) => h(x, y) + thick - deckThick
+    house.plate('Shingle', exposed, (x, y) => [x, y, deckFace(x, y)], z(deckThick), 'Fascia', 'Sheathing')
+    rim(house, 'Fascia', exposed, h, thick - deckThick, 0.09)
+    if (!c.seat && skin.length) {
+      const inside = minus(shape, ...holes)
+      house.group(layer, 'Sloped ceiling').plate('Drywall', inside, body, z(BOARD))
+      cavity(house, layer, inside, (x, y) => h(x, y) + BOARD, alongSlope, assembly, lumber)
+    } else if (!c.seat) {
+      // Roof framing over a flat ceiling is not part of the audit, so it stays a plain illustration.
+      cavity(house, layer, minus(exposed, ...holes), (x, y) => deckFace(x, y) - 0.458, alongSlope, illustrativeRafters, 0.458, [])
+    }
+    house.group(layer, attic ? 'Main roof' : 'Sloped roof')
+  } else house.plate('Shingle', exposed, body, z(thick), 'Fascia', 'Limewash')
   const pos = ([x, y]: Point, d: number): Vector => [x, y, h(x, y) + thick + d]
   edges(exposed, (a, b) => house.beam('Verge', pos(a, 0), pos(b, 0), 0.076, 0.084))
-  courses(exposed, Math.abs(sx) <= Math.abs(sy), 1.47, (a, b) =>
-    house.beam('Seam', pos(a, 0.018), pos(b, 0.018), 0.042, 0.058),
-  )
   if (skin.length) {
     shell
       .group(target.layer, 'Exposed ceiling')

@@ -176,12 +176,11 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
   }, [savedJob, profile, editingMeasuredWorkspace, attic.snapshot?.draft, session, snapshot])
   const result = useMemo(() => evaluatedJob && profile ? evaluateCompletion(evaluatedJob, profile) : null, [evaluatedJob, profile])
   const progress = presentWorkflowProgress(result)
-  const [resolution, setResolution] = useState<{ jobId: string; section: SectionId; finding: ReviewFinding } | null>(null)
+  const [resolution, setResolution] = useState<{ jobId: string; section: SectionId; path: string; subsection?: string } | null>(null)
   const resolveFinding = (finding: ReviewFinding) => workspaceHref(activeJobId ?? 'preview', sectionFor(finding.module))
   useEffect(() => {
     if (!resolution || resolution.jobId !== activeJobId || resolution.section !== currentSection) return
-    const { finding } = resolution
-    const subsection = subsectionFor(finding.module, finding.path)
+    const { path, subsection } = resolution
     let openedRecord = false
     let attempts = 0
     const timer = window.setInterval(() => {
@@ -191,10 +190,10 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
       if (tab && tab.getAttribute('aria-selected') !== 'true') { tab.click(); return }
       if (!openedRecord) {
         const record = Array.from(panel.querySelectorAll<HTMLButtonElement>('button[data-review-record]')).find(button =>
-          finding.path === button.dataset.reviewRecord || finding.path.startsWith(`${button.dataset.reviewRecord}/`))
+          path === button.dataset.reviewRecord || path.startsWith(`${button.dataset.reviewRecord}/`))
         if (record) { openedRecord = true; record.click(); return }
       }
-      const field = panel.querySelector<HTMLElement>(`[data-field-id="${CSS.escape(finding.path)}"]`)
+      const field = panel.querySelector<HTMLElement>(`[data-field-id="${CSS.escape(path)}"]`)
       if (!field && attempts < 6) return
       const focus = field?.querySelector<HTMLElement>('input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])') ??
         (openedRecord ? null : tab)
@@ -301,6 +300,7 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
       // The Program subsection was removed; an older return location simply opens the default Job subsection.
       if (context.subsection && context.subsection !== 'program') session.selectSection(context.subsection)
       if (context.buildingSubsection) session.selectBuildingSection(context.buildingSubsection)
+      if (context.envelope) setResolution({ jobId: activeJobId, section: 'envelope', ...context.envelope })
       sessionStorage.removeItem(RETURN_KEY)
       requestAnimationFrame(() => {
         const panel = document.querySelector('.audit-info-body') ?? workspace.current
@@ -353,7 +353,8 @@ export function AuditShell({ repository, resolveOwnership, completionProfiles = 
       }}
       pending={Boolean(unsaved.length || attic.unsaved.length || snapshot.saving)}
       onSaved={() => { refreshJob(); onJobSaved() }} resolve={resolveFinding} onResolve={finding => {
-        setResolution({ jobId: attachmentJob.id, section: sectionFor(finding.module), finding })
+        setResolution({ jobId: attachmentJob.id, section: sectionFor(finding.module),
+          path: finding.path, subsection: subsectionFor(finding.module, finding.path) })
       }} /> :
       editingJob && session ? <JobInformation key={session.id} session={session} snapshot={snapshot}
         photos={'getPropertyPhotos' in repository && 'setPropertyPhoto' in repository ? repository as PropertyPhotoRepository : undefined} /> :

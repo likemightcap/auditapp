@@ -19,6 +19,7 @@ export function viewerDocument(): Plugin {
       const template = resolve(dir, 'template.html')
       this.addWatchFile(template)
       this.addWatchFile(script)
+      this.addWatchFile(resolve(dir, 'materials.js'))
       const bundle = await build({
         entryPoints: [script],
         bundle: true,

@@ -17,17 +17,17 @@
         font-weight: 500;
       }
       :root {
-        --ink: #1c302d;
-        --text: #243633;
-        --muted: #64736f;
-        --line: #dedfda;
-        --paper: #fffefa;
-        --pine: #175849;
-        --light: #e3eee8;
+        --ink: #0f1d2b;
+        --text: #1f2f3a;
+        --muted: #5b6770;
+        --line: #e2ddd9;
+        --paper: #fbf9f8;
+        --pine: #024c3e;
+        --light: #ddeee8;
         --accent: #bc653f;
         --small: 12px;
-        --background: #eff0eb;
-        --floating: 0 2px 4px #172e2910, 0 10px 18px #36483e06;
+        --background: #f3f0ef;
+        --floating: 0 2px 4px #0f1d2b14, 0 6px 16px #0f1d2b17;
       }
       * {
         box-sizing: border-box;
@@ -391,7 +391,7 @@
         flex: 1;
         min-width: 0;
         overflow: hidden;
-        background: radial-gradient(ellipse 90% 88% at 48% 38%, #fafbf7 0%, #f2f3ee 60%, #e8ebe5 100%);
+        background: radial-gradient(ellipse 90% 88% at 48% 38%, #fbf9f7 0%, #f6f2ef 60%, #eee9e4 100%);
       }
       #world {
         position: absolute;
@@ -1312,6 +1312,96 @@
           max-width: 37vw;
         }
       }
+      /* Shared with the Home Layout canvas controls. */
+      .switch { background: #eeeae7; border: 1px solid var(--line); border-radius: 12px; }
+      .switch button { height: 42px; font-size: 14px; border-radius: 9px; }
+      .switch svg { width: 20px; height: 20px; }
+      .tools button { height: 44px; min-width: 44px; font-size: 14px; }
+      .tools button:last-child { border-color: var(--line); border-radius: 10px; }
+      .brand h1 { letter-spacing: -.03em; color: var(--ink); }
+      .float { background: #fbf9f8f5; border-color: var(--line); border-radius: 10px; }
+      .topbar { left: 16px; top: 16px; }
+      .topbar button { height: 44px; padding: 0 14px; font-size: 14px; }
+      .topbar svg { width: 18px; height: 18px; }
+      #cameraMenu { top: 50px; }
+      #tags[aria-pressed='true'] { background: var(--light); border-color: #b9d8cd; }
+      #nav { right: 14px; bottom: 14px; gap: 10px; }
+      #nav button { width: 48px; height: 48px; color: var(--ink); }
+      #nav .group { border-radius: 11px; }
+      #nav .group button { height: 46px; }
+      #nav .group button + button:before { left: 0; right: 0; }
+      #nav svg { width: 22px; height: 22px; stroke-width: 1.9; }
+      .row .part { font-size: 14px; min-height: 48px; }
+      .row .eye { width: 44px; height: 44px; }
+      .row.chosen { background: var(--light); }
+      .part svg { color: var(--ink); }
+      .part .amt, dd, .control output, #scale { font-family: Manrope, Arial, sans-serif; font-weight: 650; }
+      .part .amt { font-size: 13px; }
+      .ashead { padding: 16px 16px 6px 20px; }
+      .ashead h2, #information h2, #assemblies h2 { font-size: 17px; color: var(--ink); letter-spacing: -.02em; }
+      .ashead button { min-height: 44px; font-size: 13px; padding: 0 6px; }
+      #information { padding: 12px 20px 10px; }
+      dl { font-size: 13px; gap: 9px 8px; }
+      dd { font-size: 13px; color: var(--ink); }
+      #information p, .muted { font-size: 12.5px; line-height: 1.55; }
+      #information button { min-height: 44px; margin-top: 4px; }
+      #tip { font-size: 12px; padding: 12px 20px; }
+      .pin { border-color: var(--line); border-radius: 9px; background: #fbf9f8f7; padding: 8px 13px; }
+      .pin b { font-size: 13px; color: var(--ink); }
+      .pin span { font-size: 12px; }
+      #variables { bottom: 14px; padding: 11px 16px 9px; }
+      .control button { min-height: 40px; padding: 0 14px; font-size: 13px; background: #eeeae7; }
+      #variables label { font-size: 14px; }
+      .control output { font-size: 13px; }
+      input[type='range'] { height: 28px; }
+      #trace { min-height: 36px; font-size: 12px; margin-bottom: -6px; }
+      #assemblies { padding: 6px 20px 12px; border-bottom: 1px solid var(--line); }
+      .withControls .hint { display: none; }
+      #assemblies h2 { margin: 12px 0 8px; }
+      .assembly { padding: 11px 0; }
+      .assembly + .assembly { border-top: 1px solid var(--line); }
+      .assembly h3 { font-size: 13.5px; margin-bottom: 7px; }
+      .assembly p { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 12.5px; line-height: 1.35; margin: 6px 0; }
+      .assembly small { color: var(--muted); font-size: 12px; }
+      .chip { width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px #0f1d2b2e; }
+      .basis { font-style: normal; font-size: 11px; font-weight: 750; padding: 3px 7px; border-radius: 99px; background: var(--light); color: var(--pine); }
+      .basis.assumed { background: #f8eadb; color: #8a4b1d; }
+      .auditLink { min-height: 44px; color: var(--pine); font-size: 13px; padding: 0; }
+      .auditLink svg { width: 15px; height: 15px; }
+      #selection { background: #eef5f2; border-left-color: var(--pine); }
+      #selection .auditLink { position: static; color: var(--pine); padding: 0; }
+      #selection button[aria-label] { width: 40px; height: 40px; right: 0; top: 0; }
+      .studio-nav button { min-height: 48px; font-size: 14px; border-radius: 10px; }
+      .studio-nav #back { background: var(--light); border-color: #b9d8cd; }
+      .planbuttons button { min-height: 44px; }
+      .x { width: 44px; height: 44px; }
+      @media (max-width: 1080px) and (min-width: 841px) {
+        .row .part { font-size: 13px; }
+        .row .eye { width: 38px; }
+        .switch button { padding: 0 10px; font-size: 13px; }
+      }
+      @media (max-width: 840px) {
+        .switch button { height: 40px; font-size: 13px; }
+        .topbar button { height: 42px; padding: 0 11px; font-size: 13px; }
+        #cameraMenu { top: 48px; }
+        #nav { right: 10px; bottom: 10px; gap: 8px; }
+        #nav button { width: 44px; height: 44px; }
+        #nav .group button { height: 42px; }
+        #variables { left: 10px; bottom: 10px; }
+        .pin b { font-size: 11.5px; }
+        .pin span { font-size: 11px; }
+        .tools button { width: 40px; height: 40px; min-width: 0; }
+      }
+      @media (max-width: 535px) {
+        .switch button { padding: 0 6px; font-size: 12px; gap: 4px; }
+        .topbar { gap: 5px; }
+        .topbar button { padding: 0 9px; font-size: 12px; }
+      }
+      @media (max-height: 510px) {
+        #nav #home { display: none; }
+        #nav button { height: 40px; }
+        .topbar button { height: 40px; }
+      }
       aside {padding-bottom:0}
       .studio-nav {position:sticky;bottom:0;margin-top:auto;display:grid;gap:7px;padding:10px;background:var(--paper);border-top:1px solid var(--line);z-index:4;flex-shrink:0}
       .studio-nav:has(#back[hidden]) {display:none}
@@ -1360,6 +1450,7 @@
         <div id="layerList"></div>
         <div id="key" hidden></div>
         <div class="rule"></div>
+        <section id="assemblies" hidden></section>
         <section id="information"></section>
         <section id="selection" hidden></section>
         <div id="tip"></div>
@@ -1448,6 +1539,13 @@
           heated areas and colors floors, walls and ceilings by the adjacent space. Actual insulation and air
           sealing need field verification.
         </p>
+        <h3>Framing and insulation</h3>
+        <p>
+          Exploded and Section show the framing size and spacing and the insulation type and thickness recorded in
+          Envelope. Anything not yet entered is drawn as 2×6 lumber at 24 in on center with 6 in pink fiberglass
+          batts and labeled Assumed. A surface with several recorded areas shows the largest one. Framing between
+          heated floors and above flat ceilings is illustrative.
+        </p>
         <h3>What is inferred</h3>
         <p>
           Measured slopes and vaults guide the attic above them. Flat ceilings use the layout's 8 ft default
@@ -1458,7 +1556,7 @@
           Open Space carries the room below up to its ceiling, with no upper floor. The marker cuts through
           overlapping floor rectangles. Otherwise, newer shapes take priority. A single closed wall loop
           can define a floor. Text, utilities, HVAC zones and line
-          annotations remain in the plan. Stairs, room partitions and actual insulation are not inferred.
+          annotations remain in the plan. Room partitions are not inferred.
         </p>
         <div id="warnings"></div>
         <h3>How to explore</h3>

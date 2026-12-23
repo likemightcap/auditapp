@@ -8,11 +8,15 @@ const subsections = ['customer', 'property', 'audit', 'program', 'bills', 'house
 export type JobSubsection = typeof subsections[number]
 const buildingSubsections = ['general', 'configuration', 'foundation', 'systems'] as const
 export type BuildingSubsection = typeof buildingSubsections[number]
+const envelopeSubsections = ['attics', 'walls', 'openings', 'floors', 'foundations'] as const
+// Where a modeled component leads: an Envelope page and, when one exists, the record to open there.
+export interface EnvelopeTarget { subsection: string; path?: string }
 export interface LayoutReturn {
   jobId: string
   section?: SectionId
   subsection?: JobSubsection
   buildingSubsection?: BuildingSubsection
+  envelope?: { subsection: typeof envelopeSubsections[number]; path: string }
   scrollTop: number
 }
 export function parseMapRoute(hash: string): { mode: 'standalone' } | { mode: 'job'; jobId: string } | { mode: 'invalid' } {
@@ -35,10 +39,18 @@ export function parseLayoutReturn(value: unknown): LayoutReturn {
   if (data.subsection !== undefined && !subsection) throw new Error('Invalid Job subsection.')
   const buildingSubsection = data.buildingSubsection === undefined ? undefined : buildingSubsections.find(item => item === data.buildingSubsection)
   if (data.buildingSubsection !== undefined && (!buildingSubsection || section !== 'building')) throw new Error('Invalid Building subsection.')
+  let envelope: LayoutReturn['envelope']
+  if (data.envelope !== undefined) {
+    const target = record(data.envelope, 'envelope destination')
+    const page = envelopeSubsections.find(item => item === target.subsection)
+    const path = text.parse(target.path)
+    if (!page || section !== 'envelope' || (path && !path.startsWith('/envelope/'))) throw new Error('Invalid Envelope destination.')
+    envelope = { subsection: page, path }
+  }
   const scrollTop = number.parse(data.scrollTop)
   if (scrollTop < 0 || scrollTop > 10_000_000) throw new Error('Invalid return scroll position.')
   return { jobId, ...(route.page === 'section' ? { section: route.section } : {}), subsection,
-    ...(buildingSubsection ? { buildingSubsection } : {}), scrollTop }
+    ...(buildingSubsection ? { buildingSubsection } : {}), ...(envelope ? { envelope } : {}), scrollTop }
 }
 export function returnHref(jobId: string, context: LayoutReturn | null) {
   return `./audit.html${workspaceHref(jobId, context?.jobId === jobId ? context.section : undefined)}`

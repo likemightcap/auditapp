@@ -2,6 +2,7 @@ import * as T from 'three'
 import { intersection } from 'polyclip-ts'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { cutColors, isFraming, modelMaterial } from './materials.js'
 const $ = (s) => document.getElementById(s),
   all = (s) => [...document.querySelectorAll(s)]
 const icons = {
@@ -15,7 +16,8 @@ const icons = {
   plus: 'M5 12h14 M12 5v14',
   minus: 'M5 12h14',
   home: 'M3 10 12 3l9 7v10h-6v-7H9v7H3z',
-  fit: 'M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M9 9h6v6H9z',
+  fit: 'M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5M14.6 12a2.6 2.6 0 1 1-5.2 0 2.6 2.6 0 1 1 5.2 0',
+  open: 'M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4M14 4h6v6M20 4l-9 9',
   x: 'M5 5l14 14M19 5 5 19',
   down: 'M6 9l6 6 6-6',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
@@ -167,6 +169,29 @@ all('dialog').forEach((d) => {
     if (e.target === d) d.close()
   }
 })
+const embedded = !snapshot && parent !== window
+const swatches = {
+  Batt: '#f2a9b8', Blown: '#f6d9dc', Cellulose: '#a8a196', SprayFoam: '#eedd9c', RigidFoam: '#8fc4dc', MineralWool: '#b3a47c',
+}
+const linkButton = (link, text) =>
+  embedded && data.linked && link
+    ? '<button class="auditLink" data-subsection="' + safe(link.subsection) + '" data-path="' + safe(link.path ?? '') + '">' + text + I('open') + '</button>'
+    : ''
+function bindLinks(root) {
+  root.querySelectorAll('.auditLink').forEach((b) => {
+    b.onclick = () =>
+      parent.postMessage({ type: 'home-layout-open-audit', subsection: b.dataset.subsection, path: b.dataset.path }, '*')
+  })
+}
+const basis = (known) => '<i class="basis' + (known ? '' : ' assumed') + '">' + (known ? 'Recorded' : 'Assumed') + '</i>'
+const plain = (text) => safe(text.replace(/ \(assumed\)/g, ''))
+function assemblyCard(a) {
+  return '<article class="assembly"><h3>' + safe(a.title) + '</h3>' +
+    '<p><span class="chip" style="background:#d9a968"></span><span>' + plain(a.framing) + '</span>' + basis(a.recorded.framing && !a.framing.includes('(assumed)')) + '</p>' +
+    '<p><span class="chip" style="background:' + (swatches[a.material] ?? '#fff') + '"></span><span>' + plain(a.insulation) + '</span>' + basis(a.recorded.insulation && !a.insulation.includes('(assumed)')) + '</p>' +
+    (a.note ? '<small>' + safe(a.note) + '</small>' : '') +
+    linkButton(a.link, a.link.path ? 'Open in Envelope' : 'Enter in Envelope') + '</article>'
+}
 function readout() {
   const key = mode === 3 ? 'thermal' : isolated || (mode === 2 ? 'section' : 'all')
   const [title, rows, words] = info[key]
@@ -183,6 +208,12 @@ function readout() {
     I('arrow') +
     '</button>'
   $('learn').onclick = () => dialog('notes')
+  const parts = mode === 3 ? [] : data.assemblies.filter((a) => (isolated ? a.layers.includes(isolated) : mode === 1 || mode === 2))
+  $('assemblies').hidden = !parts.length
+  $('assemblies').innerHTML = parts.length
+    ? '<h2>Framing and insulation</h2>' + parts.map(assemblyCard).join('')
+    : ''
+  bindLinks($('assemblies'))
   $('tip').innerHTML =
     I('info') +
     '<span>' +
@@ -286,6 +317,7 @@ const dirMap = {
   Section: [0.28, 0.27, 1],
   Side: [1, 0.19, 0.21],
 }
+const concealed = []
 let heatTrace,
   gradeFill,
   traceEnabled = true
@@ -358,7 +390,7 @@ function compass() {
     chars +
     '<g transform="rotate(' +
     (-90 + (a * 180) / Math.PI) +
-    ')"><path d="M0 -24 6 1H-6Z" fill="#b45f3f" stroke="#b45f3f"/><path d="M0 24 6 1H-6Z" fill="#33554e"/><circle r="2" fill="white"/></g>'
+    ')"><path d="M0 -24 6 1H-6Z" fill="#c2512d" stroke="#c2512d"/><path d="M0 24 6 1H-6Z" fill="#024c3e"/><circle r="2" fill="white"/></g>'
 }
 function fits() {
   if (!house) return
@@ -386,12 +418,12 @@ function fits() {
   const maxWidth = width * (fill || mini ? 0.89 : tags ? 0.78 : 0.85)
   // Leave clearance for the bottom slider in Exploded and Section views.
   let heightFraction = mode === 0 ? (mini ? 0.71 : 0.78) : 0.72
-  if (mode === 1 || mode === 2) heightFraction = mini ? 0.61 : 0.67
+  if (mode === 1 || mode === 2) heightFraction = mini ? 0.58 : mode === 1 ? 0.71 : 0.65
   if (fill && !mini) heightFraction = 0.82
   const maxHeight = height * heightFraction
   const scale = Math.min(maxWidth / sz.x, maxHeight / sz.y)
   const off = axisVector().multiplyScalar(distance)
-  const yShift = mode === 1 || mode === 2 ? (mini ? 32 : 43) : 0
+  const yShift = mode === 1 || mode === 2 ? (mini ? 40 : 56) : 0
   ctr.addScaledVector(vec(0, 1, 0).applyQuaternion(camera.quaternion), -yShift / scale)
   camera.zoom = Math.max(0.01, Math.min(20, (100 * scale) / height))
   camera.updateProjectionMatrix()
@@ -555,12 +587,20 @@ function section() {
     }
   }
   if (traceEnabled && Object.values(shown).every(Boolean)) cutBoundary(d, u)
-  const segments = [],
-    edges = new Set(),
-    vs = [vec(), vec(), vec()]
+  // Each cut color is filled separately, then drawn a hair in front of the general cut face.
+  const buckets = new Map()
+  const vs = [vec(), vec(), vec()]
+  const matrix = new T.Matrix4()
   house.updateMatrixWorld(true)
   house.traverseVisible((o) => {
     if (!o.isMesh) return
+    // Skip whole parts that the plane misses.
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox()
+    const box = o.geometry.boundingBox.clone().applyMatrix4(matrix.copy(o.matrixWorld))
+    if (box.min[axis] >= d || box.max[axis] < d) return
+    const color = cutColors[o.material.name] ?? 0x3f4a45
+    if (!buckets.has(color)) buckets.set(color, { segments: [], edges: new Set() })
+    const { segments, edges } = buckets.get(color)
     const {
       index,
       attributes: { position: p },
@@ -587,32 +627,44 @@ function section() {
       segments.push({ k, c, lo, hi, sgn: a[u] < b[u] ? 1 : -1 })
     }
   })
-  const xx = [...edges].sort((a, b) => a - b),
-    tr = []
-  const point = (x, g) => (axis === 'z' ? [x, g.k * x + g.c, d - 0.001] : [d - 0.001, g.k * x + g.c, x])
-  for (let j = 1; j < xx.length; j++) {
-    const l = xx[j - 1],
-      r = xx[j],
-      m = (l + r) / 2
-    if (r - l < 1e-6) continue
-    const list = segments.filter((s) => s.lo < m && s.hi > m).sort((a, b) => a.k * m + a.c - b.k * m - b.c)
-    let start,
-      sum = 0
-    for (const v of list) {
-      if (!sum) start = v
-      sum += v.sgn
-      if (!sum && start) {
-        const a = point(l, start),
-          b = point(r, start),
-          c = point(r, v),
-          e = point(l, v)
-        tr.push(...a, ...b, ...c, ...a, ...c, ...e)
+  const tr = [],
+    tints = []
+  for (const [color, { segments, edges }] of buckets) {
+    const tint = new T.Color(color)
+    const face = d - (color === 0x3f4a45 ? 0.001 : 0.0007)
+    const xx = [...edges].sort((a, b) => a - b)
+    segments.sort((a, b) => a.lo - b.lo)
+    const point = (x, g) => (axis === 'z' ? [x, g.k * x + g.c, face] : [face, g.k * x + g.c, x])
+    let active = [],
+      next = 0
+    for (let j = 1; j < xx.length; j++) {
+      const l = xx[j - 1],
+        r = xx[j],
+        m = (l + r) / 2
+      if (r - l < 1e-6) continue
+      while (next < segments.length && segments[next].lo < m) active.push(segments[next++])
+      active = active.filter((s) => s.hi > m)
+      const list = active.slice().sort((a, b) => a.k * m + a.c - b.k * m - b.c)
+      let start,
+        sum = 0
+      for (const v of list) {
+        if (!sum) start = v
+        sum += v.sgn
+        if (!sum && start) {
+          const a = point(l, start),
+            b = point(r, start),
+            c = point(r, v),
+            e = point(l, v)
+          tr.push(...a, ...b, ...c, ...a, ...c, ...e)
+          for (let n = 0; n < 6; n++) tints.push(tint.r, tint.g, tint.b)
+        }
       }
     }
   }
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(tr, 3))
-  cap = new T.Mesh(geo, new T.MeshBasicMaterial({ color: 0x354842, side: T.DoubleSide }))
+  geo.setAttribute('color', new T.Float32BufferAttribute(tints, 3))
+  cap = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }))
   scene.add(cap)
 }
 function updateScene() {
@@ -620,6 +672,8 @@ function updateScene() {
   house.visible = mode !== 3
   shell.visible = mode === 3
   const alt = mode === 1 && !isolated
+  // Framing and insulation are inside closed assemblies, so the assembled view does not pay to draw them.
+  for (const mesh of concealed) mesh.visible = mode !== 0 || Boolean(isolated) || !Object.values(shown).every(Boolean)
   for (let [id, , , , names] of layers) {
     for (let name of names) {
       const item = house.getObjectByName(name)
@@ -924,7 +978,7 @@ function labels() {
     const w = b.offsetWidth,
       h = b.offsetHeight
     let l = side < 0 ? pad : width - pad - w
-    let top = T.MathUtils.clamp(y + offset - h / 2, side > 0 ? 97 : 78, low - h)
+    let top = T.MathUtils.clamp(y + offset - h / 2, side > 0 ? 112 : 78, low - h)
     if (small) {
       const upper =
         mode === 0 && !isolated && !underView() && axisVector().z > 0 ? offset < 0 : y < height * 0.49
@@ -944,7 +998,7 @@ function labels() {
       top =
         candidates.find(
           (t) =>
-            t >= 60 &&
+            t >= (side > 0 ? 104 : 60) &&
             t + h <= low &&
             !occupied.some(
               (r) => r.l < l + w + 5 && l < r.l + r.w + 5 && r.t < t + h + 8 && r.t + r.h + 8 > t,
@@ -983,7 +1037,7 @@ function labels() {
       x +
       '" cy="' +
       y +
-      '" r="4.4" fill="#195e4e" stroke="#fff" stroke-width="1.7"/>'
+      '" r="4.4" fill="#024c3e" stroke="#fff" stroke-width="1.7"/>'
   }
   svg.innerHTML = marks
 }
@@ -1001,6 +1055,17 @@ function makeGrid() {
   g.rotation.x = -Math.PI / 2
   g.position.y = -0.306
   return g
+}
+// The audit page behind a modeled part, when the relationship is clear.
+function auditLink(name, component, group) {
+  const match = data.assemblies.find((a) => a.names.includes(component))
+  if (match) return match.link
+  if (/^(Window|Door|Double door|Sliding door|Cellar door|Skylight)/.test(name)) return { subsection: 'openings' }
+  if (/^(Attic stairs|Attic hatch|Knee wall hatch|Ceiling-following attic|Attic floor)/i.test(name)) return { subsection: 'attics' }
+  if (/^Foundation wall/.test(name)) return { subsection: 'foundations' }
+  if (/^(Exterior walls|Interior finish)/.test(name)) return data.assemblies.find((a) => a.place === 'wall')?.link ?? { subsection: 'walls' }
+  if (/^Sloped (ceiling|roof)/.test(name) && group.startsWith('Cover')) return { subsection: 'attics' }
+  return null
 }
 function setUpPicking() {
   let a = null
@@ -1041,7 +1106,9 @@ function setUpPicking() {
       layers.find((row) => row[0] === id)[1] +
       '</b><p>' +
       safe(name) +
-      '</p>'
+      '</p>' +
+      linkButton(auditLink(name, o.userData.component || '', l), 'Open in Envelope')
+    bindLinks(sect)
     sect.hidden = false
     sect.querySelector('button').onclick = () => (sect.hidden = true)
     if (width <= 840) document.body.classList.add('open')
@@ -1110,8 +1177,8 @@ async function startViewer() {
     invalidate()
   })
   resize()
-  scene.add(new T.HemisphereLight(0xfffdf6, 0xe4e3db, 1.86))
-  sun = new T.DirectionalLight(0xfff2db, 2.01)
+  scene.add(new T.HemisphereLight(0xffffff, 0xe6dfd8, 1.78))
+  sun = new T.DirectionalLight(0xfff1dc, 2.15)
   sun.position.set(-39, 85, 57)
   sun.target.position.set(0, 15, 0)
   sun.castShadow = true
@@ -1157,42 +1224,9 @@ async function startViewer() {
       const m = o.material
       o.castShadow = m.name !== 'Screen'
       o.receiveShadow = true
-      if (!converted.has(m)) {
-        const screen = m.name === 'Screen'
-        const glass = ['Glass', 'Rooflight'].includes(m.name)
-        const t = new T.MeshStandardMaterial({
-          name: m.name,
-          side: T.DoubleSide,
-          color: m.color.clone(),
-          transparent: screen,
-          depthWrite: !screen,
-          opacity: screen ? m.opacity : 1,
-          roughness: glass ? 0.28 : 0.87,
-          metalness: glass ? 0.22 : 0.025,
-        })
-        if (obj === shell) {
-          t.emissive.copy(m.color).multiplyScalar(0.2)
-          t.color.multiplyScalar(0.83)
-        }
-        if (glass) {
-          t.onBeforeCompile = (shader) => {
-            shader.vertexShader =
-              'varying vec3 wp;\n' +
-              shader.vertexShader.replace(
-                '#include <worldpos_vertex>',
-                '#include <worldpos_vertex>\nwp=(modelMatrix*vec4(transformed,1.)).xyz;',
-              )
-            shader.fragmentShader =
-              'varying vec3 wp;\n' +
-              shader.fragmentShader.replace(
-                '#include <color_fragment>',
-                '#include <color_fragment>\nfloat y=clamp(fract(max(wp.y,0.)/9.),0.,1.);diffuseColor.rgb *= .56+.57*y;diffuseColor.rgb += vec3(.06,.09,.1)*smoothstep(.39,.43,fract((wp.y-.16*wp.x+.12*wp.z)/8.));',
-              )
-          }
-        }
-        converted.set(m, t)
-      }
+      if (!converted.has(m)) converted.set(m, modelMaterial(m, obj === shell))
       o.material = converted.get(m)
+      if (obj === house && isFraming(m.name)) concealed.push(o)
     })
   await document.fonts.ready
   canRender = true

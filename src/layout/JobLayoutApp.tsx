@@ -4,7 +4,7 @@ import { IndexedDbAuditRepository } from '../repositories/IndexedDbAuditReposito
 import { createInitialEditorState, editorReducer } from '../state/editorReducer'
 import type { Project } from '../types'
 import { LayoutSession } from './LayoutSession'
-import { jobLayoutLabel, parseLayoutReturn, RETURN_KEY, returnHref } from './navigation'
+import { jobLayoutLabel, parseLayoutReturn, RETURN_KEY, returnHref, type EnvelopeTarget } from './navigation'
 
 export function JobLayoutApp({ jobId }: { jobId: string | null }) {
   const [loaded, setLoaded] = useState<{ session: LayoutSession; project: Project } | null>(null)
@@ -36,10 +36,12 @@ export function JobLayoutApp({ jobId }: { jobId: string | null }) {
     return () => { active = false; session?.pause(); repository.close() }
   }, [jobId])
 
-  const returnToAudit = async (dashboard = false) => {
+  const returnToAudit = async (dashboard = false, target?: EnvelopeTarget) => {
     if (!loaded || !jobId) return
     try {
       await loaded.session.flush()
+      if (target) sessionStorage.setItem(RETURN_KEY, JSON.stringify(parseLayoutReturn({ jobId, section: 'envelope',
+        envelope: { subsection: target.subsection, path: target.path ?? '' }, scrollTop: 0 })))
       const raw = dashboard ? null : sessionStorage.getItem(RETURN_KEY)
       const context = raw ? parseLayoutReturn(JSON.parse(raw)) : null
       if (dashboard) sessionStorage.removeItem(RETURN_KEY)
@@ -49,7 +51,7 @@ export function JobLayoutApp({ jobId }: { jobId: string | null }) {
       setNavigationError(error instanceof Error ? error.message : 'Unable to save and return. Your drawing remains open.')
     }
   }
-  if (loaded) loaded.session.onReturn = () => { void returnToAudit() }
+  if (loaded) loaded.session.onReturn = target => { void returnToAudit(false, target) }
 
   useEffect(() => {
     const session = loaded?.session

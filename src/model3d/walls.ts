@@ -26,6 +26,8 @@ import {
 import { openSides } from './specialSpaces.ts'
 import type { Cell } from './plan.ts'
 import type { MapEntity } from '../types.ts'
+import type { Construction } from './construction.ts'
+import { BOARD, LUMBER, framingName, insulationName, strips } from './framing.ts'
 
 export type Side = { cell: Cell; a: Point; b: Point; length: number; dx: number; dy: number }
 export function perimeter(cells: Cell[]) {
@@ -56,6 +58,8 @@ export interface Pin {
   mode: 'front' | 'rear' | 'exploded' | 'top' | 'below' | 'underside' | 'layer' | 'left' | 'right'
 }
 export type BuildState = {
+  construction: Construction
+  cells: Cell[]
   house: Mesh
   shell: Mesh
   pins: Pin[]
@@ -69,6 +73,8 @@ export type BuildState = {
   flat: number
   contacts: Map<string, { overGarage: number; exposed: number }>
 }
+// Siding and sheathing outside the wall framing.
+const SKIN = 0.085
 export function walls(state: BuildState, cells: Cell[]) {
   const { house, shell, pins, used } = state
   const sides = perimeter(cells.filter((c) => !openSides(c.role) && !c.seat))
@@ -79,7 +85,6 @@ export function walls(state: BuildState, cells: Cell[]) {
     const below = c.order < 0,
       attic = role === 'attic',
       garage = role === 'garage'
-    const depth = below ? 0.58 : Math.min(0.37, length / 4)
     const u = unit([dx, dy, 0]),
       n = cross(u, z(1)),
       o = point(a, 0)
@@ -125,6 +130,12 @@ export function walls(state: BuildState, cells: Cell[]) {
       }
     }
     if (!surface.length && !boundary.length && !adjacent.length) continue
+    const beyond = adjacent.filter((part) => part.m === 'ToAtticWall').reduce((sum, part) => sum + area(part.shape), 0)
+    const assembly = state.construction[beyond > area(full) / 2 ? 'knee' : 'wall']
+    const framedWall = conditioned && !below && role !== 'sunroom' && !assembly.solid
+    const depth = below ? 0.58
+      : Math.min(framedWall ? Math.min(1.2, assembly.depthIn / 12) + BOARD + SKIN : 0.37, length / 4)
+    const bay = depth - BOARD - SKIN
     // The deck already fills the band below a finished upper floor.
     if (role !== 'open' && !below && base > c.bottom)
       surface = minus(surface, rect(-1, c.bottom - 1, length + 1, base))
@@ -409,7 +420,27 @@ export function walls(state: BuildState, cells: Cell[]) {
       continue
     }
     const wallColor = below ? 'Concrete' : 'Chalk'
-    house
+    if (framedWall && bay > 0.1) {
+      house.group(layer, key).plate(wallColor, punched, (x, h) => local(x, h, -SKIN), scale(n, SKIN), 'Reveal', 'Sheathing')
+      // The neighboring wall's siding covers each corner, so everything inside it stops short.
+      const core = clip(punched, rect(SKIN, -1e3, length - SKIN, 1e3))
+      house.group(layer, 'Interior finish').plate('Drywall', core, (x, h) => local(x, h, -depth), scale(n, BOARD))
+      const { y, Y } = bounds(punched)
+      const studs = strips(rect(SKIN, y, length - SKIN, Y), false, assembly.spacingIn / 12)
+      // Lumber also frames each opening and closes the bottom of the wall.
+      const around = holes.map((hole) => {
+        const b = bounds(hole)
+        return rect(b.x - LUMBER, b.y - LUMBER, b.X + LUMBER, b.Y + LUMBER)
+      })
+      const lumber = merge(studs, ...around, rect(-1, y, length + 1, y + LUMBER))
+      const inside = (x: number, h: number) => local(x, h, -depth + BOARD)
+      house.group(layer, framingName(assembly)).plate('Lumber', clip(core, lumber), inside, scale(n, bay))
+      const fill = assembly.insulation
+      if (fill)
+        house
+          .group(layer, insulationName(assembly))
+          .plate(fill.material, minus(core, lumber), inside, scale(n, Math.max(0.03, Math.min(bay - 0.01, fill.thicknessIn / 12))))
+    } else house
       .group(layer, key)
       .plate(
         wallColor,

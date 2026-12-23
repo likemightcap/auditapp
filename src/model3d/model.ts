@@ -17,6 +17,8 @@ import {
   type Vector,
 } from './geometry.ts'
 import { glb } from './glb.ts'
+import { assemblyPlaces, readConstruction, type Assembly, type Construction } from './construction.ts'
+import { BOARD, cavity, framingName, insulationName, rim, spansX, trussWebs } from './framing.ts'
 import { readPlan, type Cell } from './plan.ts'
 import { alignAttics } from './attic.ts'
 import { openSides, supports } from './specialSpaces.ts'
@@ -193,7 +195,11 @@ function horizontal(state: BuildState, parts: Cell[], outline: Shape, cuts: Acce
       })
       shell.group(layer, 'Flat ceiling').plate('ToAttic', skin, (x, y) => [x, y, c.top])
       state.flat += area(skin)
-      house.group('Roof', 'Ceiling').slab('Limewash', cuts.ceiling(c, surface), c.top, c.top + 0.18)
+      const lid = cuts.ceiling(c, surface)
+      house.group('Roof', 'Ceiling').slab('Drywall', lid, c.top, c.top + BOARD)
+      const flatAssembly = state.construction.flat
+      if (c.conditioned)
+        cavity(house, 'Roof', lid, () => c.top + BOARD, spansX(lid), flatAssembly, Math.min(1.25, flatAssembly.depthIn / 12), lid, 1.5)
     } else if (garage) {
       const { Y } = bounds(surface)
       const height = (x: number, y: number) => c.height(x, y) + 0.24 + (Y - y) * 0.083
@@ -245,6 +251,65 @@ function fitDecks(cells: Cell[]) {
   })
 }
 
+const DECK = 0.07
+// Subfloor, joists and, where a room lies below, its ceiling. Insulation is drawn only under heated floors
+// that meet a garage, an unconditioned space or the outdoors.
+function floorPlatform(state: BuildState, cells: Cell[], layer: string, order: number, part: Shape, lo: number, base: number) {
+  const { house, construction } = state
+  const under = cells.filter((c) => c.order === order - 1)
+  const over = (test: (c: Cell) => boolean) => clip(part, shapeOf(under.filter(test)))
+  const slab = order === 0 ? minus(part, over((c) => c.role !== 'slab')) : []
+  const h = house.group(layer, 'Floor structure')
+  if (slab.length) h.slab('Floor', slab, lo, base, 'Chalk', 'Limewash')
+  const framed = minus(part, slab)
+  if (!framed.length) return
+  h.slab('Floor', framed, base - DECK, base, 'Chalk', 'Sheathing')
+  rim(house, 'Chalk', framed, () => lo, base - DECK - lo)
+  const finished = over((c) => c.conditioned || c.role === 'garage')
+  if (finished.length) h.slab('Drywall', finished, lo, lo + BOARD)
+  const room = base - DECK - lo - BOARD
+  const heated = clip(part, shapeOf(cells.filter((c) => c.order === order && c.conditioned)))
+  const garage = clip(heated, over((c) => c.role === 'garage' && !c.conditioned))
+  const cool = minus(clip(heated, over((c) => !c.conditioned && c.role !== 'garage' && !openSides(c.role))), garage)
+  const exposed = minus(heated, garage, cool, over((c) => c.conditioned))
+  const rest = minus(framed, garage, cool, exposed)
+  const alongX = spansX(framed)
+  for (const [shape, assembly, insulated] of [
+    [garage, construction.garageFloor, true],
+    [cool, construction.crawlFloor, true],
+    [exposed, construction.exposedFloor, true],
+    [rest, betweenFloors, false],
+  ] as const) {
+    const depth = Math.min(room, assembly.depthIn / 12)
+    if (insulated) cavity(house, layer, shape, () => base - DECK - depth, alongX, assembly, depth)
+    else cavity(house, layer, shape, () => base - DECK - depth, alongX, assembly, depth, [])
+  }
+}
+const betweenFloors: Assembly = {
+  title: 'Floor', framing: 'joist', depthIn: 9.25, spacingIn: 16, insulation: null, solid: false,
+  framingText: '2×10 joists, 16 in on center (illustrative)', insulationText: '',
+  recorded: { framing: false, insulation: false }, note: '', link: { subsection: 'floors' },
+}
+
+function atticFloor(state: BuildState, layer: string, cells: Cell[], shape: Shape, base: number) {
+  const { house } = state
+  const assembly = state.construction.flat
+  const depth = Math.min(1.25, assembly.depthIn / 12)
+  house.group(layer, 'Attic floor').slab('Drywall', shape, base, base + BOARD)
+  rim(house, 'Lumber', shape, () => base + BOARD, Math.max(0.385, depth))
+  // Members run with the slope above, across the ridge.
+  const uphill = (c: Cell) => Math.abs(c.height(1, 0) - c.height(0, 0)) > Math.abs(c.height(0, 1) - c.height(0, 0))
+  for (const alongX of [true, false]) {
+    const group = cells.filter((c) => (flat(c) ? spansX(c.shape) : uphill(c)) === alongX)
+    const part = clip(shape, shapeOf(group))
+    const heated = clip(part, shapeOf(state.cells.filter((c) => c.conditioned && Math.abs(c.top - base) < 0.4)))
+    cavity(house, layer, part, () => base + BOARD, alongX, assembly, depth, heated, 1.5)
+    if (assembly.framing === 'truss')
+      for (const c of group)
+        if (!flat(c)) trussWebs(house, layer, framingName(assembly), c.shape, alongX, assembly.spacingIn / 12, base + BOARD + depth, c.height)
+  }
+}
+
 function floorDecks(state: BuildState, cells: Cell[], cuts: AccessCuts) {
   const { house } = state
   for (const layer of new Set(cells.map((c) => c.layer))) {
@@ -258,27 +323,21 @@ function floorDecks(state: BuildState, cells: Cell[], cuts: AccessCuts) {
       if (order < 0) {
         if (role === 'slab') h.slab('Concrete', shape, -0.64, -0.005)
         else h.slab(role === 'crawl' ? 'Gravel' : 'Concrete', shape, base - 0.22, base)
-      } else if (role === 'attic') h.slab('Ash', shape, base, base + 0.43, 'Fascia', 'Limewash')
+      } else if (role === 'attic') atticFloor(state, layer, at, shape, base)
       else if (openSides(role)) h.slab('Stone', shape, c.base - 0.46, c.base, 'Concrete')
       else if (role === 'garage') {
         h.slab('Garage', shape, base - 0.63, base - 0.01, 'Concrete')
       } else {
         for (const bottom of new Set(at.map((p) => p.bottom))) {
-          h.slab(
-            'Floor',
-            merge(...at.filter((p) => p.bottom === bottom).map((c) => cuts.deck(c))),
-            order === 0 ? base - 0.63 : bottom,
-            base,
-            'Chalk',
-            'Limewash',
-          )
+          const part = merge(...at.filter((p) => p.bottom === bottom).map((c) => cuts.deck(c)))
+          floorPlatform(state, cells, layer, order, part, order === 0 ? base - 0.63 : bottom, base)
         }
         edges(shape, (a, b) => h.beam('Fascia', point(a, base - 0.1), point(b, base - 0.1), 0.12, 0.18))
       }
     }
   }
 }
-export function buildModel(project: Project) {
+export function buildModel(project: Project, construction: Construction = readConstruction(null)) {
   const warnings = new Set<string>()
   const plan = readPlan(project, warnings)
   const { box, shape } = plan
@@ -300,6 +359,8 @@ export function buildModel(project: Project) {
       )
   }
   const state: BuildState = {
+    construction,
+    cells: [],
     house: new Mesh(),
     shell: new Mesh(),
     pins: [],
@@ -317,6 +378,7 @@ export function buildModel(project: Project) {
   const parts = fitDecks(alignAttics(plan.parts, warnings))
   const attic = parts.filter((c) => c.role === 'attic')
   if (!parts.length) throw new Error('Draw a floor before switching to 3D.')
+  state.cells = parts
   const cuts = accessFeatures(state, parts)
   floorDecks(state, parts, cuts)
   supports(state, parts)
@@ -339,7 +401,7 @@ export function buildModel(project: Project) {
     )
   const metrics = calculateProjectMetrics(project)
   const floors = sortFloorsByPresetOrder(project.floors)
-  const layers = [],
+  const layers: { id: string; name: string; icon: string; size: string; groups: string[]; order: number; rows: string[][]; plan?: number; detail: string }[] = [],
     shifts: Record<string, number> = {}
   const roofNames = [
     ...new Set(
@@ -387,7 +449,7 @@ export function buildModel(project: Project) {
         'The roof follows mapped ceiling profiles where available. Gables, valleys, low covers and exterior finishes are illustrative.',
     })
   for (const key of roofNames)
-    shifts[key] = key === 'Roof' ? order * 12 + 7 : key === 'GarageRoof' ? 6 : Number(key.slice(5)) * 12 + 6
+    shifts[key] = key === 'Roof' ? order * 12 + 10 : key === 'GarageRoof' ? 6 : Number(key.slice(5)) * 12 + 6
   const groups = [...new Set(parts.map((p) => p.layer))]
   for (const key of groups) {
     const zones = parts.filter((p) => p.layer === key),
@@ -518,6 +580,29 @@ export function buildModel(project: Project) {
       })
   }
   layers.sort((a, b) => b.order - a.order)
+  const drawn = [...house.batches.values()]
+  const assemblies = assemblyPlaces.flatMap((place) => {
+    const assembly = construction[place]
+    const names = [framingName(assembly), insulationName(assembly)]
+    const groups = new Set(drawn.filter((b) => names.includes(b.name)).map((b) => b.layer))
+    if (!groups.size) return []
+    return [{
+      place,
+      title: assembly.title,
+      framing: assembly.framingText,
+      insulation: assembly.insulationText,
+      material: assembly.insulation?.material ?? null,
+      recorded: assembly.recorded,
+      note: assembly.note,
+      link: assembly.link,
+      names,
+      layers: layers.filter((l) => l.groups.some((g) => groups.has(g))).map((l) => l.id),
+    }]
+  })
+  if (assemblies.some((a) => !a.recorded.framing || !a.recorded.insulation))
+    warnings.add(
+      'Framing or insulation marked “assumed” has not been entered in the audit. It is drawn as 2×6 lumber at 24 in on center with 6 in fiberglass batts.',
+    )
   const garageCells = parts.filter((c) => c.role === 'garage'),
     garage = shapeOf(garageCells)
   const over = clip(garage, shapeOf(parts.filter((c) => c.order > 0 && c.role === 'story' && c.conditioned)))
@@ -587,6 +672,7 @@ export function buildModel(project: Project) {
     description,
     box,
     grade,
+    assemblies,
     front: directions[orient] ?? project.orientation,
     orient,
     counts: openingCounts,
