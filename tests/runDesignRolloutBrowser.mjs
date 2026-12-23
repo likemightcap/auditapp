@@ -5,10 +5,10 @@ const { send, evaluate, wait, click, viewport, screenshot, close, failures } = a
 const jobId = 'phase8b-rollout-prototype'
 const tablets = [[1180, 820], [1024, 768], [820, 1180], [768, 1024]]
 const modules = {
-  job: ['customer', 'property', 'audit', 'bills', 'household', 'concerns', 'notes'],
+  job: ['customer', 'property', 'audit', 'bills', 'household', 'concerns'],
   building: ['general', 'configuration', 'foundation', 'systems'],
   envelope: ['attics', 'walls', 'openings', 'floors', 'foundations'],
-  'hvac-dhw': ['heating', 'cooling', 'distribution', 'water'],
+  'hvac-dhw': ['zones', 'water'],
   testing: ['safety', 'blower', 'caz', 'duct', 'ventilation'],
 }
 const checks = []
@@ -47,7 +47,8 @@ async function checkScreen(section, modal = false) {
       contentFits:panel.scrollWidth<=panel.clientWidth+1,panelHeight:panel.clientHeight,
       controlsFit:actions.every(visible),
       inputSizes:inputs.filter(e=>rect(e).height>0).every(e=>rect(e).height>=44&&parseFloat(getComputedStyle(e).fontSize)>=16),
-      dockSeparate:!dock||rect(dock).right<=rect(footer).left+1,
+      // Layout shares the footer with the section steps and never covers them.
+      dockSeparate:!dock||[...footer.querySelectorAll('a')].filter(a=>a!==dock).every(a=>rect(a).left>=rect(dock).right||rect(a).top>=rect(dock).bottom),
       modalSize:dialog?[rect(dialog).width/innerWidth,rect(dialog).height/innerHeight]:null};
   })()`)
   for (const field of ['documentFits', 'contentFits', 'controlsFit', 'inputSizes', 'dockSeparate'])
@@ -81,19 +82,19 @@ try {
     const links=[...document.querySelectorAll('.audit-workflow-step')];
     return links.map((link,index)=>{
       const r=link.getBoundingClientRect(),style=getComputedStyle(link);
-      return {height:r.height,polygon:style.clipPath.startsWith('polygon('),
+      return {height:r.height,rectangular:style.clipPath==='none',
         noDecoration:['::before','::after'].every(p=>['none','normal'].includes(getComputedStyle(link,p).content)),
         tipHit:index===links.length-1||link.contains(document.elementFromPoint(r.right-4,r.y+r.height/2))};
     });
   })()`)
-  assert.equal(new Set(geometry.map(item => item.height)).size, 1, 'Unequal chevron heights')
-  assert.ok(geometry.every(item => item.polygon && item.noDecoration && item.tipHit), JSON.stringify(geometry))
+  assert.equal(new Set(geometry.map(item => item.height)).size, 1, 'Unequal section tab heights')
+  assert.ok(geometry.every(item => item.rectangular && item.noDecoration && item.tipHit), JSON.stringify(geometry))
   await evaluate(`document.querySelector('.audit-workflow-step').focus()`)
   await key('Tab', 9)
   assert.equal(await evaluate(`document.activeElement.matches('.audit-workflow-step[href$="/building"]:focus-visible') &&
     getComputedStyle(document.activeElement).boxShadow!=='none'`), true, 'Workflow keyboard focus must remain visible')
   for (const [section, assessmentTabs] of Object.entries(modules)) {
-    const subsections = [...assessmentTabs.filter(id => id !== 'notes'), 'photos', 'notes']
+    const subsections = [...assessmentTabs, 'photos']
     await navigate(section)
     for (const [width, height] of [...tablets, [768, 360], [390, 360]]) {
       await viewport(width, height)
@@ -115,7 +116,7 @@ try {
               photoActionsReady:section.slice(0,2).every(e=>e.getClientRects().length&&!e.disabled),
               icons:section.map(e=>e.querySelector('path')?.getAttribute('d'))};
           })()`)
-          assert.deepEqual(photos.section, ['Take Photos', 'Add Photos', 'Add Note'])
+          assert.deepEqual(photos.section, ['Take photo', 'Add photos', 'Add note'])
           assert.equal(photos.noToolbar, true)
           assert.equal(photos.photoActionsReady, true)
           assert.equal(new Set(photos.icons).size, 3)
@@ -157,10 +158,20 @@ try {
     ['envelope', 'openings', 'add exterior door', 'envelope.doors'],
     ['envelope', 'floors', 'add floor assembly', 'envelope.floors'],
     ['envelope', 'foundations', 'add basement', 'envelope.foundations'],
-    ['hvac-dhw', 'heating', 'add equipment', 'hvacSystems'],
-    ['hvac-dhw', 'distribution', 'add distribution system', 'distributionSystems'],
+    ['hvac-dhw', 'zones', 'add distribution', 'distributionSystems'],
+    ['hvac-dhw', 'zones', 'heating equipment', 'hvacSystems'],
     ['hvac-dhw', 'water', 'add water heater', 'waterHeaters'],
   ]
+  // Distribution is added from the equipment it serves inside a zone.
+  await evaluate(`(async()=>{
+    const {IndexedDbAuditRepository}=await import('/src/repositories/IndexedDbAuditRepository.ts');
+    const {createZone}=await import('/src/domain/hvac/zones.ts');
+    const {answered}=await import('/src/domain/audit/fields.ts');
+    const r=new IndexedDbAuditRepository();
+    try{const job=await r.get('${jobId}');const zone=createZone(job);const id=zone?.id??job.hvacZones[0].id;
+      job.hvacSystems[0].hvacZoneId=answered(id);await r.save(job)}finally{r.close()}
+  })()`)
+  await send('Page.reload'); await wait(`document.querySelector('.audit-shell')!==null`)
   for (const [section, subsection, action, collection] of editors) {
     await viewport(1180, 820); await navigate(section); await tab(subsection)
     const before = await readJob()
@@ -198,11 +209,11 @@ try {
     }
   }
   await viewport(1180, 820); await navigate('envelope'); await tab('attics')
-  await reveal('.audit-attic-assembly-row'); await click('.audit-attic-assembly-row')
+  await reveal('.audit-insulation-edit'); await click('.audit-insulation-edit')
   await wait(`document.querySelector('dialog[open]')!==null`)
   await screenshot('insulation-modal.png'); await key('Escape', 27)
-  await navigate('hvac-dhw'); await tab('heating')
-  await click('.audit-mechanical-list button'); await wait(`document.querySelector('dialog[open]')!==null`)
+  await navigate('hvac-dhw'); await tab('zones')
+  await evaluate(`document.querySelector('button[data-review-record^="/hvacSystems"]').click()`); await wait(`document.querySelector('dialog[open]')!==null`)
   await screenshot('equipment-modal.png'); await key('Escape', 27)
   await navigate('job'); await tab('customer'); await viewport(768, 1024)
   await screenshot('portrait.png')

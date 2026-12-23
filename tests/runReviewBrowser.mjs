@@ -12,9 +12,9 @@ try {
   await wait(`Boolean(document.querySelector('.audit-shell'))`)
   await evaluate(`import('/tests/helpers/designSystem.fixture.ts').then(m=>m.seedDesignPrototype('unconfigured-review-example'))`)
   await evaluate(`location.hash='#/jobs/unconfigured-review-example/review'`)
-  await text('.audit-review-overall', 'No completion policy')
-  assert.equal(await evaluate(`document.querySelectorAll('[role=progressbar]').length`), 0)
-  assert.equal(await evaluate(`document.querySelector('[aria-label="Completion actions"] button').disabled`), false)
+  // A new job without an assigned template is checked against the local default profile.
+  await text('.audit-review-overall', 'no audit template assigned')
+  assert.equal(await evaluate(`document.querySelector('[aria-label="Completion actions"] button').disabled`), true, 'Open requirements block completion')
   await screenshot('review-unconfigured.png')
   await send('Page.navigate', { url: `${url}${configured}/review` })
   await text('.audit-review-overall', 'Development fixture only')
@@ -39,7 +39,7 @@ try {
         document.documentElement.scrollWidth === innerWidth && panel.scrollHeight > panel.clientHeight &&
         document.querySelectorAll('.audit-review-section').length === 6;
     })()`), true)
-    assert.deepEqual(await evaluate(`[...document.querySelectorAll('[role=progressbar]')].map(e=>e.getAttribute('aria-valuenow'))`), ['50', '50', '50'])
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('[role=progressbar]')].map(e=>e.getAttribute('aria-valuenow'))`), ['50', '50'])
     if (width === 1180 || width === 820) await screenshot(`review-configured-${width > height ? 'landscape' : 'portrait'}.png`)
   }
   const requiredFilter = '[aria-label="Filter findings"] button:nth-child(2)'

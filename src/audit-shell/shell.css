@@ -70,7 +70,7 @@ html .audit-shell[data-job-workspace="true"] .audit-main {
 .audit-job-title { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; }
 .audit-job-title strong { font-size: 23px; line-height: 1.2; font-weight: 800; letter-spacing: -.03em; color: var(--ui-ink); }
 .audit-job-context p { margin: 3px 0 0; }
-.audit-property-meta { display: flex; flex-wrap: wrap; gap: 1px 14px; font-size: 12.5px; line-height: 1.4; color: var(--ui-muted); }
+.audit-property-meta { display: flex; flex-wrap: wrap; gap: 1px 14px; max-height: 1.4em; overflow: hidden; font-size: 12.5px; line-height: 1.4; color: var(--ui-muted); }
 .audit-property-meta > span { display: inline-flex; align-items: center; gap: 5px; }
 .audit-property-meta svg { width: 15px; height: 15px; }
 .audit-document .audit-job-status {
@@ -215,7 +215,9 @@ html .audit-shell[data-job-workspace="true"] .audit-main {
   .audit-job-title strong { font-size: 18px; }
   .audit-workflow-current { display: none; }
   .audit-workflow-footer { padding-inline: 10px; }
-  .audit-workflow-footer nav { padding-left: 0; border: 0; }
+  .audit-workflow-footer nav { min-width: 0; padding-left: 0; border: 0; }
+  .audit-workflow-footer nav .audit-button:last-child { flex: 0 1 auto; min-width: 0; }
+  .audit-workflow-footer nav .audit-button:last-child span { overflow: hidden; text-overflow: ellipsis; }
   .audit-sidebar { display: none; }
   .audit-sidebar-toolbar { display: none; }
   .audit-sidebar-open { position: absolute; z-index: 6; inset: 78px 0 62px; display: flex; }

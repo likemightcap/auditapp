@@ -129,7 +129,7 @@ try {
       if (event.target.matches?.('dialog.model-view iframe')) event.target.dataset.loaded = 'true'
     }, true)`,
   })
-  await click('.audit-layout-actions button:nth-child(2)')
+  await click('.audit-layout-hero > .audit-button')
   await visible('dialog.model-view iframe[data-loaded="true"]')
   // The sandbox runs in a separate process. Hit Return to Job in the
   // bottom-left of the 1024 x 768 viewer using real input events.

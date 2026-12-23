@@ -1,4 +1,4 @@
-const CACHE_NAME = "audit-app-v21";
+const CACHE_NAME = "audit-app-v22";
 const APP_SHELL = [
   "./",
   "./audit.html",

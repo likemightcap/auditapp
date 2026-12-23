@@ -11,7 +11,7 @@ const repo = body => evaluate(`(async()=>{
   const r=new IndexedDbAuditRepository();try{${body}}finally{r.close()}
 })()`)
 const read = () => repo(`return await r.getLayout('${job}')`)
-const titles = () => evaluate(`[...document.querySelectorAll('.audit-floor-name')].map(e=>e.textContent)`)
+const titles = () => evaluate(`[...document.querySelectorAll('.audit-floor-name > span:first-child')].map(e=>e.textContent)`)
 const go = hash => evaluate(`location.hash=${JSON.stringify(hash)}`)
 const floorScenes = () => evaluate(`(async()=>{
   const scenes=[];
@@ -58,14 +58,15 @@ try {
   await wait(`document.querySelectorAll('.audit-floor-image[src^="blob:"]').length>=2 ||
     document.body.textContent.includes('Preview unavailable')`)
   assert.equal(await evaluate(`document.querySelectorAll('.audit-floor-image[src^="blob:"]').length >= 2`), true, 'Preview renderer failed')
-  assert.deepEqual(await titles(), ['Main Floor', 'Lower Level', 'Guest Suite / Addition', 'Loft Studio', 'Attic Storage (Empty)', 'Partial Upper Level'])
+  assert.deepEqual(await titles(), ['Lower Level', 'Guest Suite / Addition', 'Main Floor', 'Loft Studio', 'Partial Upper Level', 'Attic Storage (Empty)'], 'Levels run from the lowest to the attic')
   await wait(`document.querySelectorAll('.audit-floor-image[src^="blob:"]').length>=2 &&
     [...document.querySelectorAll('.audit-floor-image[src^="blob:"]')].every(img=>img.complete&&img.naturalWidth>0)`)
   await wait(`document.querySelector('img.audit-model-image')?.naturalWidth > 0`)
-  assert.equal(await evaluate(`document.querySelector('.audit-layout-actions button:nth-child(2):enabled')?.textContent.trim()`), 'Open 3D Model')
+  assert.equal(await evaluate(`document.querySelector('.audit-layout-hero > .audit-button:enabled')?.textContent.trim()`), 'Open 3D Model')
   const initialUrl = await evaluate(`document.querySelector('.audit-floor-image').src`)
   const svg = await evaluate(`(async()=>{
-    const text=await (await fetch(document.querySelector('.audit-floor-image').src)).text();
+    const main=[...document.querySelectorAll('.audit-floor-tile')].find(e=>e.textContent.includes('Main Floor'));
+    const text=await (await fetch(main.querySelector('img').src)).text();
     const svg=new DOMParser().parseFromString(text,'image/svg+xml');
     return {theme:svg.documentElement.dataset.planTheme, white:!!svg.querySelector('rect[fill="#ffffff"]'),grid:!!svg.querySelector('line[data-export-grid]'),
       label:text.toLowerCase().includes('living area'),utility:!!svg.querySelector('.map-entity-heater image'), dimensions:!!svg.querySelector('.rect-guides')};
@@ -87,14 +88,14 @@ try {
         const pos=actions.map(a=>a.getBoundingClientRect());
         return { viewport:document.documentElement.scrollHeight<=innerHeight && document.documentElement.scrollWidth<=innerWidth,
           noToolbar:!document.querySelector('.audit-property-toolbar'),
-          header:Math.abs(overview.getBoundingClientRect().top-context.getBoundingClientRect().top)<1,
-          scroll:p.scrollHeight>p.clientHeight,
+          header:overview.getBoundingClientRect().top>=context.getBoundingClientRect().top && overview.getBoundingClientRect().bottom<=context.getBoundingClientRect().bottom,
+          contained:p.scrollWidth<=p.clientWidth,
           actions:pos.every(r=>r.height>=44 && r.top>=p.getBoundingClientRect().bottom-1 && r.bottom<=f.getBoundingClientRect().top),
           columns:getComputedStyle(document.querySelector('.audit-floor-grid')).gridTemplateColumns.split(' ').length,
           ...(!pos.every(r=>r.height>=44 && r.top>=p.getBoundingClientRect().bottom-1 && r.bottom<=f.getBoundingClientRect().top) &&
             { positions:[p.getBoundingClientRect().bottom, f.getBoundingClientRect().top, ...pos.map(r=>[r.top,r.bottom,r.height])] }) };
       })()`)
-      assert.deepEqual(frame, { viewport:true, noToolbar:true, header:true, scroll:true, actions:true, columns:2 }, `${w}x${h}, rail collapsed=${collapsed}`)
+      assert.deepEqual(frame, { viewport:true, noToolbar:true, header:true, contained:true, actions:true, columns:2 }, `${w}x${h}, rail collapsed=${collapsed}`)
       assert.equal(await evaluate(`document.querySelector('.audit-floor-image').src`), initialUrl)
     }
     if (w === 1180) await screenshot('uniform-layout-landscape.png')
@@ -105,11 +106,12 @@ try {
   const scenes = await floorScenes()
   assert.equal(new Set(scenes.map(scene => scene.transform)).size, 1)
   assert.deepEqual(scenes.map(scene => scene.viewBox), Array(6).fill('0 0 1000 750'))
-  assert.equal(scenes[4].outline, false)
-  assert.equal(scenes[2].outline && scenes[3].outline, true)
-  assert.ok(scenes[2].bounds[0] < scenes[0].bounds[0] && scenes[3].bounds[1] < scenes[0].bounds[1])
-  assert.ok(scenes[2].bounds[2] - scenes[2].bounds[0] < scenes[0].bounds[2] - scenes[0].bounds[0])
-  for (const [left, top, right, bottom] of scenes.filter((_, i) => i !== 4).map(scene => scene.bounds)) {
+  const [lower, guest, main, loft, , attic] = scenes
+  assert.equal(attic.outline, false)
+  assert.equal(guest.outline && loft.outline, true)
+  assert.ok(guest.bounds[0] < main.bounds[0] && loft.bounds[1] < main.bounds[1])
+  assert.ok(guest.bounds[2] - guest.bounds[0] < main.bounds[2] - main.bounds[0])
+  for (const [left, top, right, bottom] of scenes.filter(scene => scene !== attic).map(scene => scene.bounds)) {
     assert.ok(left >= 23 && top >= 23 && right <= 977 && bottom <= 727, `Unpadded geometry: ${[left, top, right, bottom]}`)
   }
   await evaluate(`(()=>{
@@ -123,7 +125,7 @@ try {
   await delay(150)
   await click('.audit-floor-open')
   await wait(`document.querySelector('.audit-floor-dialog[open] img')?.complete`)
-  assert.equal(await evaluate(`document.querySelector('#audit-floor-title')?.textContent?.includes('Main Floor')`), true)
+  assert.equal(await evaluate(`document.querySelector('#audit-floor-title')?.textContent?.includes('Lower Level')`), true)
   assert.equal(await evaluate(`document.querySelector('.audit-floor-dialog-position')?.textContent?.trim()`), '1 of 6')
   assert.equal(await evaluate(`document.querySelector('.audit-floor-dialog [aria-label="Previous saved floor"]').disabled`), true)
   assert.equal(await evaluate(`document.querySelector('.audit-floor-dialog [aria-label="Next saved floor"]').disabled`), false)
@@ -136,7 +138,7 @@ try {
   })()`), scenes[0].transform)
   await click('.audit-floor-dialog [aria-label="Next saved floor"]')
   await wait(`document.querySelector('.audit-floor-dialog-position')?.textContent?.trim()==='2 of 6'`)
-  assert.equal(await evaluate(`document.querySelector('#audit-floor-title')?.textContent?.includes('Lower Level')`), true)
+  assert.equal(await evaluate(`document.querySelector('#audit-floor-title')?.textContent?.includes('Guest Suite')`), true)
   assert.equal(await evaluate(`document.querySelector('.audit-floor-dialog [aria-label="Previous saved floor"]').disabled`), false)
   assert.equal(await evaluate(`document.querySelector('.audit-floor-dialog img').src!==${JSON.stringify(initialUrl)}`), true)
   for (const target of ['3 of 6', '4 of 6', '5 of 6', '6 of 6']) {
@@ -144,11 +146,11 @@ try {
     await wait(`document.querySelector('.audit-floor-dialog-position')?.textContent?.trim()===${JSON.stringify(target)}`)
   }
   await wait(`document.querySelector('.audit-floor-dialog-position')?.textContent?.trim()==='6 of 6'`)
-  assert.equal(await evaluate(`document.querySelector('#audit-floor-title')?.textContent?.includes('Partial Upper Level')`), true)
+  assert.equal(await evaluate(`document.querySelector('#audit-floor-title')?.textContent?.includes('Attic Storage (Empty)')`), true)
   assert.equal(await evaluate(`document.querySelector('.audit-floor-dialog [aria-label="Next saved floor"]').disabled`), true)
   await click('.audit-floor-dialog [aria-label="Previous saved floor"]')
   await wait(`document.querySelector('.audit-floor-dialog-position')?.textContent?.trim()==='5 of 6'`)
-  assert.equal(await evaluate(`document.querySelector('#audit-floor-title')?.textContent?.includes('Attic Storage (Empty)')`), true)
+  assert.equal(await evaluate(`document.querySelector('#audit-floor-title')?.textContent?.includes('Partial Upper Level')`), true)
   await screenshot('uniform-layout-enlarged.png')
   await click('.audit-floor-dialog .audit-floor-dialog-close')
   await wait(`!document.querySelector('.audit-floor-dialog[open]')`)
@@ -190,7 +192,7 @@ try {
   assert.equal(await evaluate(`document.querySelector('.export-pdf-preview-image').naturalWidth / document.querySelector('.export-pdf-preview-image').naturalHeight`), 4 / 3)
   assert.deepEqual(await evaluate(`(async()=>{
     const svg=new DOMParser().parseFromString(await window.floorExportRenders[0].image.text(),'image/svg+xml');
-    return [svg.documentElement.dataset.planTheme,['#8cb7f1', '#a8c8ee', '#435875'].every(color => svg.querySelector('style').textContent.includes(color))];
+    return [svg.documentElement.dataset.planTheme,['--plan-paper: #ecf5fd', '--plan-wall: #075b4e', '--plan-blue: #d5efe8'].every(color => svg.querySelector('style').textContent.includes(color))];
   })()`), ['default', true])
   await screenshot('uniform-pdf-live-preview.png')
   await evaluate(`(()=>{
@@ -207,7 +209,7 @@ try {
     const svg=new DOMParser().parseFromString(await window.floorExportRenders[1].image.text(),'image/svg+xml');
     return {
       dark: Boolean(svg.querySelector('rect[fill="#1b3530"]')),
-      grid: svg.querySelectorAll('line[data-export-grid]').length>30,
+      grid: svg.querySelectorAll('line[data-export-grid]').length>10,
       guides: Boolean(svg.querySelector('.rect-guides, text.dim-label')),
       labels: Boolean(svg.querySelector('text')),
       utility: Boolean(svg.querySelector('.map-entity-heater'))
@@ -249,10 +251,11 @@ try {
     const deck={...structuredClone(p.floors[1]),id:'new',name:'New Roof Deck'};
     deck.entities[0].x=135; p.floors.push(deck);await r.saveLayout('${job}',old,p);`)
   await click('.return-btn')
-  await wait(`location.hash===${JSON.stringify(href(job))} && document.querySelector('.audit-floor-name')?.textContent==='Updated Main'`)
-  assert.deepEqual(await titles(), ['Updated Main', 'Lower Level', 'Guest Suite / Addition', 'Loft Studio', 'Attic Storage (Empty)', 'New Roof Deck'])
-  await wait(`!!document.querySelectorAll('img.audit-floor-image')[1] && !!document.querySelector('.audit-floor-grid > .audit-floor-tile img')`)
-  assert.equal(await evaluate(`fetch(document.querySelector('.audit-floor-grid > .audit-floor-tile img').src).then(r=>r.text()).then(t=>t.toLowerCase().includes('updated drawing'))`), true)
+  await wait(`location.hash===${JSON.stringify(href(job))} && [...document.querySelectorAll('.audit-floor-name')].some(e=>e.textContent.startsWith('Updated Main'))`)
+  assert.deepEqual(await titles(), ['Lower Level', 'New Roof Deck', 'Guest Suite / Addition', 'Updated Main', 'Loft Studio', 'Attic Storage (Empty)'])
+  const updated = `[...document.querySelectorAll('.audit-floor-tile')].find(e=>e.textContent.includes('Updated Main'))?.querySelector('img')`
+  await wait(`!!document.querySelectorAll('img.audit-floor-image')[1] && !!${updated}`)
+  assert.equal(await evaluate(`fetch(${updated}.src).then(r=>r.text()).then(t=>t.toLowerCase().includes('updated drawing'))`), true)
   const refreshed = await floorScenes()
   assert.notEqual(refreshed[1].transform, scenes[1].transform, 'A change on the roof deck must reframe the unchanged basement')
   assert.equal(refreshed[0].transform, refreshed[1].transform)

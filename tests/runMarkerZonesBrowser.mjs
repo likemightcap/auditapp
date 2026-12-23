@@ -24,7 +24,7 @@ try {
     input.dispatchEvent(new Event('change',{bubbles:true}))
   })()`)
   await visible('.map-entity-heater')
-  await click('[title="Frame workspace"]')
+  await click('[title="Fit layout"]')
   for (const [i, type] of ['heater', 'condenser'].entries()) {
     const n = i + 1
     await click('.map-entity-' + type)

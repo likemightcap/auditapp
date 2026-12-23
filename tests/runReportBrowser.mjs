@@ -60,9 +60,11 @@ try {
   }
   await viewport(1180, 820)
   await screenshot('review-actions.png')
-  await click(`${target} > button`)
   await wait(`Boolean(document.querySelector('.audit-report-photo-list input'))`)
-  await click('.audit-report-photo-list input')
+  await evaluate(`document.querySelector('.audit-report-photo-list label').scrollIntoView({block:'center'})`)
+  await click('.audit-report-photo-list label')
+  assert.equal(await evaluate(`document.querySelector('.audit-report-photo-list input').checked`), true)
+  await evaluate(`document.querySelector('${target} .audit-review-filters').scrollIntoView({block:'center'})`)
   await click(`${target} .audit-review-filters button`)
   await wait(`Boolean(document.querySelector('dialog[open] iframe[title="Generated Home Audit PDF"]'))`)
   const data = await evaluate(`(async()=>{

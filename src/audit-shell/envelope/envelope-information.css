@@ -149,3 +149,8 @@
 .audit-document .audit-attic-mapped-grid { margin-top: 8px; }
 .audit-insulation-area .audit-field-heading { height: 24px; margin-bottom: 2px; }
 .audit-document .audit-attic-mapped > .audit-attic-object > span { text-align: right; font-weight: 700; }
+
+@media (max-width: 600px) {
+  .audit-area-meter { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+  .audit-area-meter-bar { order: -1; flex: 1 0 100%; }
+}

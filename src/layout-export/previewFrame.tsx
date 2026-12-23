@@ -74,6 +74,11 @@ export function startPreviewFrame(host: HTMLElement) {
           applyExportStyleToSvgClone(rendered, boundsStyle)
           const scene = rendered.querySelector<SVGGElement>(':scope > g')
           if (!scene) throw new Error('The floor scene is missing.')
+          // Measure labels at the size and in the kind of font the saved image uses, on every page that renders a plan.
+          const sizes = document.createElementNS('http://www.w3.org/2000/svg', 'style')
+          sizes.textContent = floorScene
+          rendered.prepend(sizes)
+          rendered.style.fontFamily = 'Arial, sans-serif'
           document.body.append(rendered)
           try {
             await document.fonts.ready
