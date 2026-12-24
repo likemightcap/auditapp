@@ -91,8 +91,8 @@ opens zone mode (its badge shows the zone count). Opening it never creates a zon
 Outside zone mode, each zone is drawn as a thin inset outline in its zone color with one
 numbered badge. Touching spaces of a zone on a floor are **welded into a single region**
 (one outline, one badge at its top-left corner; courtyards stay as holes, separate
-regions each get their own badge). Bump-outs keep their true outline. The standalone map
-(no job) does not show zones.
+regions each get their own badge). Bump-outs keep their true outline. A standalone map
+(no job) keeps any zones of its own in the map file.
 
 ### Zones in previews, reports and PDF export
 
@@ -186,9 +186,8 @@ so the protected map stylesheet asset is byte-identical.
 1. **Done** – Domain model, migration, allocation and validation ([zones.ts](../src/domain/hvac/zones.ts), [tests](../tests/hvacZones.test.mjs)).
 2. **Done** – HVAC Zones subsection, equipment field order, shared distribution, preference/notes/report mapping.
 3. **Done** – Home Layout zone mode, persistent indicators, HVAC ↔ map deep link.
-4. **Next** – Update the historical browser runners that still target the old HVAC tabs
-   (`runDesignRolloutBrowser.mjs`, `runCleanupPass2Browser.mjs`, `runDesignSystemBrowser.mjs`);
-   map Snugg Pro HVAC records when the integration is designed.
+4. **Later** – Map Snugg Pro HVAC records when the integration is designed. Browser check
+   status is listed in the [redesign notes](./redesign.md#checks).
 
 ## Verification
 

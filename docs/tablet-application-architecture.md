@@ -4,22 +4,17 @@ This is a project requirement for every current and future audit screen. It
 supersedes earlier scrolling-page guidance. It does **not** authorize any changes
 to the protected standalone map.
 
-### Phase 8B visual direction and staged adoption
+### Visual direction
 
-The [Phase 8B design system](./phase-8b-design-system.md) extends this permanent
-contract with the approved reference direction: navy application rail, canonical
-property overview, seven-step chevron workflow, cool layered surfaces, royal-blue
-selected controls, gold progress accents and the stationary bottom-left Layout
-dock. The approved A/B checkpoint is extended by the
-[Stage C rollout](./phase-8b-stage-c.md): shared contextual workspaces across
-Job, Building, Envelope and HVAC + DHW, unified major editing dialogs, and
-consistent standalone job screens and placeholder/recovery states.
+The current visual style is described in [the redesign notes](./redesign.md): a
+dark emerald rail, property header, seven section tabs, mint selections and quiet
+light surfaces.
 
 The integrated workflow replaces the separate dashboard stop. Opening a job
 restores its last section/subsection or Job, without changing stable routes or
-the map integration. Completion is **Progress not configured** until an actual
-approved versioned policy is resolved. Photos/settings remain explicitly
-unavailable; no synchronization or identity is invented.
+the map integration. Audits without an assigned completion template use the
+[default requirements](./review-completion.md). No synchronization or identity is
+invented.
 
 ## Layout ownership
 
@@ -35,7 +30,7 @@ unavailable; no synchronization or identity is invented.
   surrounding workspace. Never stack competing nested scrollers.
 - Recent Jobs, New Job, and initial application load have no sidebar or empty
   sidebar column. They occupy the full available application width.
-- Job routes provide expanded navigation or a 68px icon rail. The toggle remains
+- Job routes provide expanded navigation or a 60px icon rail. The toggle remains
   stationary; links can scroll independently only when their space requires it.
   Rail destinations retain accessible labels and at least 44px touch targets,
   including when a desktop scrollbar is present.
@@ -57,7 +52,7 @@ Recent Jobs' empty state, the dashboard, and navigation should fit without
 scrolling at these sizes. Long job lists/forms may scroll internally. Desktop
 and phone layouts must remain usable but are secondary.
 
-Retain navy/blue branding, readable typography, compact comfortable spacing,
+Retain the emerald branding, readable typography, compact comfortable spacing,
 clear panel boundaries, subtle borders/shadows, and stable alignment. Adapt grids
 and remove redundant decoration before consuming more screen space. Do not
 shrink touch targets below 44 x 44 CSS pixels or reduce form text below 16px.
@@ -120,7 +115,7 @@ icon-and-label rows; its list may scroll internally only when height demands it.
 The explicit Save now/retry area occupies a separate grid row below the list,
 never overlapping its last item. Portrait uses a compact wrapping grid.
 Keyboard-height views use a four-column wrapping grid and move Save now into
-the top bar, preserving usable form space. Eight Job subsections remain available.
+the top bar, preserving usable form space. All Job subsections remain available.
 Do not introduce a horizontally scrolling strip or arrows that hide tabs.
 Shared Previous/Next arrows supplement the contextual tabs in modules with
 multiple subsections. They stop at the first and last subsection and use the
