@@ -167,3 +167,10 @@ button.audit-zone-header:hover { background: var(--ui-panel); }
 .audit-zone-system-toggle > .audit-record-picture { grid-row: 1 / span 2; }
 .audit-zone-system-toggle > .audit-zone-chevron { grid-column: 3; grid-row: 1; }
 .audit-zone-board .audit-zone-details { grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); }
+/* While equipment is being entered the plan stays in view as a small key and the form takes the width. */
+.audit-zone-visual { position: sticky; top: 0; }
+@container audit-main (min-width: 761px) {
+  .audit-zone-board[data-figure="true"][data-editing="true"] { grid-template-columns: 178px minmax(0, 1fr); }
+  .audit-zone-board[data-editing="true"] .audit-zone-figure :is(ul, figcaption) { display: none; }
+  .audit-zone-board[data-editing="true"] .audit-zone-figure svg { width: 100%; max-height: 210px; margin: 0; }
+}

@@ -2,6 +2,7 @@ import type { Project, FloorData, MapEntity } from '../types.ts'
 import { inferFloorPresetFromName, sortFloorsByPresetOrder } from '../constants/floors.ts'
 import { kneeWall, linkOpenSpaces, openSides, roomRole } from './specialSpaces.ts'
 import { isOpenSpace } from '../utils/rectanglePresets.ts'
+import { ceilingEnds, isAtticArea, isAtticLevel, isCutout } from '../utils/atticAreas.ts'
 import { bumpOutWorldPolygon } from '../utils/calculations.ts'
 import { getCapeCodGeometry, isCapeCodCeiling } from '../utils/capeCodCeiling.ts'
 import {
@@ -48,6 +49,9 @@ export interface Cell extends Zone {
   room?: Cell
 }
 export const levelType = (floor: FloorData) => floor.floorPreset ?? inferFloorPresetFromName(floor.name)
+// Marked attic areas share a level with living space, so they get their own layer beside that story.
+export const isLevelAttic = (zone: Pick<Zone, 'role' | 'floor' | 'source'>) =>
+  zone.role === 'attic' && isAtticArea(zone.source) && !isAtticLevel(zone.floor)
 export const standard = (e: MapEntity) => Math.max(1, Number(e.metadata.standardHeightFt ?? 8))
 export const footprint = (e: MapEntity) => {
   if (e.metadata.shapeType === 'polygon' || e.metadata.shapeType === 'bumpout') return merge(polygon(bumpOutWorldPolygon(e).map((p) => [p.x, p.y])))
@@ -102,6 +106,31 @@ export function ceilingParts(zone: Zone): Cell[] {
   })
 }
 
+// Height from this level's floor to the underside of the one above.
+export function levelHeightOf(floor: FloorData, above: FloorData | undefined, rects = floor.entities.filter((e) => e.type === 'rectangle')) {
+  const upper = above && levelType(above) !== 'ATTIC' ? above : undefined
+  // A double-height room is not the datum for the entire next floor.
+  const voids = upper ? merge(...upper.entities.filter(isOpenSpace).map(footprint)) : []
+  const main = rects.filter(
+    (e) => !isAtticArea(e) && roomRole(e) === 'story' && (!voids.length || minus(footprint(e), voids).length),
+  )
+  // The next floor rests on the rooms beneath it. A taller room beside the stack, with nothing above it,
+  // keeps its own ceiling without lifting that floor. An edge in common is not a room beneath.
+  const resting = upper
+    ? merge(...upper.entities.filter((e) => e.type === 'rectangle' && !isCutout(e)).map(footprint), loop(upper))
+    : []
+  const supporting = resting.length ? main.filter((e) => area(clip(footprint(e), resting)) > eps) : []
+  // Slope ends can be saved in either order; the next floor meets the lower one.
+  const heights = (supporting.length ? supporting : main.length ? main : rects.filter((e) => !isAtticArea(e))).map((e) =>
+    e.metadata.ceilingType && !['standard', 'none'].includes(e.metadata.ceilingType)
+      ? ceilingEnds(e).low
+      : standard(e),
+  )
+  return voids.length && !main.length
+    ? Math.max(1, Math.min(9, (Math.max(...heights) - 1) / 2))
+    : Math.max(1, ...heights)
+}
+
 export function readPlan(project: Project, warnings: Set<string>) {
   const zones: Zone[] = []
   let story = 0,
@@ -135,32 +164,16 @@ export function readPlan(project: Project, warnings: Set<string>) {
       }
     }
     if (!rects.length) continue
-    // A double-height room is not the datum for the entire next floor.
-    const above = levels[index + 1]
-    const voids =
-      above && !foundation && levelType(above) !== 'ATTIC'
-        ? merge(...above.entities.filter(isOpenSpace).map(footprint))
-        : []
-    const main = rects.filter(
-      (e) => roomRole(e) === 'story' && (!voids.length || minus(footprint(e), voids).length),
-    )
-    const heights = (main.length ? main : rects).map((e) =>
-      e.metadata.ceilingType && !['standard', 'none'].includes(e.metadata.ceilingType)
-        ? Number(e.metadata.lowHeightFt ?? 8)
-        : standard(e),
-    )
-    const levelHeight =
-      voids.length && !main.length
-        ? Math.max(1, Math.min(9, (Math.max(...heights) - 1) / 2))
-        : Math.max(1, ...heights)
+    const levelHeight = levelHeightOf(floor, foundation || attic ? undefined : levels[index + 1], rects)
     let covered: Shape = []
     const order = foundation ? -1 : story
     // A recently drawn area takes precedence over an overlapping earlier one.
     // Attic storage annotations are cut out of the insulation measurement by
     // the audit. They are not additional upper stories.
-    const priority = [...rects].reverse().sort((a, b) => Number(isOpenSpace(b)) - Number(isOpenSpace(a)))
+    const priority = [...rects].reverse().sort((a, b) => Number(isCutout(b)) - Number(isCutout(a)))
     for (const e of priority) {
-      if (attic && /storage/i.test(e.label) && rects.length > 1) continue
+      const levelAttic = !attic && !foundation && isAtticArea(e)
+      if ((attic || levelAttic) && /storage/i.test(e.label) && rects.length > 1) continue
       const raw = e.id === 'wall-loop' ? wallShape : footprint(e)
       const shape = minus(raw, covered)
       if (!shape.length) continue
@@ -171,10 +184,10 @@ export function readPlan(project: Project, warnings: Set<string>) {
           : /crawl/i.test(e.label)
             ? 'crawl'
             : 'basement'
-        : attic
+        : attic || levelAttic
           ? 'attic'
           : roomRole(e)
-      const layer = role === 'story' ? 'Story' + story : role[0].toUpperCase() + role.slice(1)
+      const layer = levelAttic ? 'Attic' + story : role === 'story' ? 'Story' + story : role[0].toUpperCase() + role.slice(1)
       const conditioned =
         !floor.unconditioned &&
         !e.metadata.unconditioned &&
@@ -186,10 +199,10 @@ export function readPlan(project: Project, warnings: Set<string>) {
         ? role === 'slab'
           ? -0.63
           : -standard(e) - 0.63
-        : attic && story
+        : (attic || levelAttic) && story
           ? base - 1
           : base
-      const bottom = foundation ? floorZ : story && !attic ? floorZ - 1 : floorZ
+      const bottom = foundation ? floorZ : story && role !== 'attic' ? floorZ - 1 : floorZ
       const top = foundation ? 0 : floorZ + (e.metadata.ceilingType === 'none' ? levelHeight : standard(e))
       zones.push({ floor, source: e, role, layer, conditioned, base: floorZ, bottom, top, shape, order })
       if (role === 'knee')

@@ -1,3 +1,4 @@
+import { CeilingConflictLayer } from './map-labels/CeilingConflictLayer'
 import { MarkerZones, useZoneSource } from "./hvac-zones/MarkerZones";
 import {calculateProjectMetrics} from "./utils/calculations";
 import { useEffect, useRef, useState } from "react";
@@ -369,6 +370,7 @@ function EditorShell() {
         <MarkerZones.Provider value={zones}>
           <Workspace resetNavigationSignal={canvasResetSignal} />
           <HvacZoneLayer />
+          <CeilingConflictLayer />
         </MarkerZones.Provider>
         {!hasLayout && (
           <div className="layout-lock-overlay">

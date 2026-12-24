@@ -1,4 +1,4 @@
-import { inferFloorPresetFromName, isAtticPreset } from '../constants/floors.ts'
+import { isAtticObject, isExcludedAttic, withoutAtticMarker } from '../utils/atticAreas.ts'
 import { parseLayoutDocument, type LayoutDocument } from '../layout/layoutDocument.ts'
 import { calculateProjectDetailsReport, calculateProjectMetrics } from '../utils/calculations.ts'
 import { AuditDataError } from '../domain/audit/schema.ts'
@@ -30,7 +30,7 @@ function footprintUnion(project: Project, floor: FloorData) {
       ...project, activeFloorId: floor.id,
       floors: [{
         ...floor, unconditioned: false, wallPoints: [], wallSegments: [],
-        entities: unique.map(entity => ({ ...entity, metadata: { ...entity.metadata, unconditioned: false } })),
+        entities: unique.map(withoutAtticMarker),
       }],
     }
     const area = calculateProjectMetrics(probe).activeFloor.rectangleAreaFt2
@@ -99,10 +99,10 @@ export function extractMapMeasurements(input: LayoutDocument): MapMeasurements {
         message: 'Nonpositive rectangle dimensions: preserved map output is not an automatically usable audit measurement.',
         objects: [reference(floor, entity)] })
     }
-    if (!isAtticPreset(floor.floorPreset ?? inferFloorPresetFromName(floor.name))) continue
+    const atticRectangles = rectangles.filter(entity => isAtticObject(floor, entity) && getKneeWallSubtype(entity) === null)
+    if (!atticRectangles.length) continue
     const area = footprintUnion(project, floor)
-    const atticRectangles = rectangles.filter(entity => getKneeWallSubtype(entity) === null)
-    const eligible = atticRectangles.filter(entity => !entity.metadata.unconditioned)
+    const eligible = atticRectangles.filter(entity => !isExcludedAttic(floor, entity))
     const groups = {
       FLAT: eligible.filter(entity => classification(entity) === 'FLAT'),
       SLOPE: eligible.filter(entity => classification(entity) === 'SLOPE'),
@@ -117,14 +117,14 @@ export function extractMapMeasurements(input: LayoutDocument): MapMeasurements {
         measured.status = 'review_required'
         if (kind === 'STORAGE SPACE') { storageReview = true; netReview = true }
         else if (kind === 'UNCLASSIFIED') { categories.forEach(category => review.add(category)); netReview = true }
-        else if (!entity.metadata.unconditioned) review.add(kind)
+        else if (!isExcludedAttic(floor, entity)) review.add(kind)
       }
       if (entity.rotation % 360 !== 0) issues.push({ code: 'rotated_attic_object', severity: 'review',
         message: 'The map footprint calculation does not rotate rectangles; confirm this attic relationship.', objects: [reference(floor, entity)] })
       if (kind === 'UNCLASSIFIED') issues.push({ code: 'unclassified_attic_object', severity: 'review',
         message: 'Attic rectangle has no supported preset label; no category was inferred.', objects: [reference(floor, entity)] })
       objects.push({ reference: reference(floor, entity), classification: kind, geometry: entity,
-        area: measured, excludedFromMapAtticArea: Boolean(entity.metadata.unconditioned) })
+        area: measured, excludedFromMapAtticArea: isExcludedAttic(floor, entity) })
     }
     for (const category of categories) totals[category] += area(groups[category])
     for (let i = 0; i < categories.length; i++) {
@@ -168,7 +168,7 @@ export function extractMapMeasurements(input: LayoutDocument): MapMeasurements {
   const categoryRefs = (category: AtticClassification) => objects
     .filter(object => object.classification === category && (category === 'STORAGE SPACE' || !object.excludedFromMapAtticArea))
     .map(object => object.reference)
-  const atticPresent = project.floors.some(floor => isAtticPreset(floor.floorPreset ?? inferFloorPresetFromName(floor.name))) && objects.length > 0
+  const atticPresent = objects.length > 0
   const categoryMetric = (category: AtticSurfaceCategory) => {
     const result = metric(totals[category], 'sq_ft', categoryRefs(category), atticPresent)
     if (review.has(category)) result.status = 'review_required'

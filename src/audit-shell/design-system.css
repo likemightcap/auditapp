@@ -347,7 +347,7 @@ label[data-requirement] .audit-check-glyph, .audit-info-label[data-requirement] 
 .audit-status-marker[data-state="incomplete"] .audit-status-dot::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ui-gold); }
 .audit-status-marker[data-state="attention"] .audit-status-dot { background: var(--ui-gold); border-color: var(--ui-gold); color: #4a3200; }
 .audit-status-marker[data-state="complete"] .audit-status-dot { background: var(--ui-success); border-color: var(--audit-green-deep); color: #fff; box-shadow: 0 1px 3px #15803d40; }
-.audit-status-marker[data-state="not_applicable"] .audit-status-dot { border-style: dashed; border-color: var(--ui-border); background: transparent; }
+.audit-status-marker:is([data-state="not_applicable"], [data-state="optional"]) .audit-status-dot { border-style: dashed; border-color: var(--ui-border); background: transparent; }
 .audit-status-marker[data-state="not_configured"] .audit-status-dot { border-color: var(--ui-border); background: var(--ui-panel); }
 .audit-status-marker[data-state="incomplete"], .audit-status-marker[data-state="attention"] { color: var(--audit-gold-text); }
 .audit-status-marker[data-state="complete"] { color: var(--audit-green-text); }

@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
-import { AUDIT_SCHEMA_VERSION, createAuditJob, wallSchema } from '../src/domain/audit/model.ts'
+import { AUDIT_SCHEMA_VERSION, createAuditJob, hvacSchema, wallSchema } from '../src/domain/audit/model.ts'
 import { newFloor, newFoundation, newFoundationAssembly } from '../src/audit-shell/envelope/floorFoundationModel.ts'
 import { answered } from '../src/domain/audit/fields.ts'
 import { createMeasurementSettings } from '../src/measurements/model.ts'
@@ -345,7 +345,7 @@ test('Attics overview renders five tabs, four compact categories, sources and su
   const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true, hmr: false, watch: null } })
   t.after(() => server.close())
   const { EnvelopeInformation } = await server.ssrLoadModule('/src/audit-shell/envelope/EnvelopeInformation.tsx')
-  const { AtticEditorModal } = await server.ssrLoadModule('/src/audit-shell/envelope/AtticEditorModal.tsx')
+  const { InsulationAreaCard } = await server.ssrLoadModule('/src/audit-shell/envelope/InsulationAreaCard.tsx')
   const { repo, job, session } = await createSession(t)
   await repo.saveLayout(job.id, null, project())
   await session.load()
@@ -361,10 +361,31 @@ test('Attics overview renders five tabs, four compact categories, sources and su
   assert.doesNotMatch(html, /audit-attic-modal|Framing depth|Coverage area/)
   assert.doesNotMatch(html, /Layout Revision|Revision \d|home-layout-metrics-and/)
   const ceiling = session.getSnapshot().draft.envelope.ceilings[0]
-  const modal = renderToStaticMarkup(createElement(AtticEditorModal, {
-    editor: { kind: 'ceiling', category: 'FLAT', record: ceiling },
-    session, snapshot: session.getSnapshot(), onClose: () => {}, mappedArea: () => 100,
-  }))
-  assert.match(modal, /FLAT · 100 sq ft<small>From Home Layout<\/small>/)
-  assert.doesNotMatch(modal, /Level attic|flat-one|flat-two/)
+  assert.match(html, /Missing: insulation type, depth/)
+  const card = renderToStaticMarkup(createElement(InsulationAreaCard, { ceiling, category: 'FLAT', title: 'Insulation area 1', open: true,
+    session, snapshot: session.getSnapshot(), mappedArea: () => 100, remaining: 300, onOpen: () => {}, onClose: () => {} }))
+  for (const text of ['Depth', 'R-value', 'Condition', 'Framing size', 'Framing spacing', 'Area notes']) assert.match(card, new RegExp(text))
+  assert.match(card, /FLAT<small>[^<]*100 ft²/)
+  assert.doesNotMatch(card, /<dialog|Framing type|Trusses|Level attic|flat-one|flat-two/)
+})
+
+test('edits to every audit part made while a save is running survive it', async t => {
+  const { repo, job } = await createSession(t)
+  let release
+  const slow = Object.create(repo)
+  slow.getMeasurementContext = id => repo.getMeasurementContext(id)
+  slow.saveAtticSnapshot = async (...args) => { const saved = await repo.saveAtticSnapshot(...args); await new Promise(resolve => { release = resolve }); return saved }
+  const session = new AtticSession(job.id, slow, () => {})
+  await session.load()
+  const system = hvacSchema.create(); system.id = 'system'
+  session.edit(draft => { draft.hvacSystems.push(system) })
+  const saving = session.save()
+  while (!release) await new Promise(resolve => setTimeout(resolve, 5))
+  session.edit(draft => { draft.hvacSystems[0].heating.identity.model = answered('H-1') })
+  slow.saveAtticSnapshot = (...args) => repo.saveAtticSnapshot(...args)
+  release(); await saving; await session.flush()
+  assert.equal((await repo.get(job.id)).hvacSystems[0].heating.identity.model.value, 'H-1')
+  session.guard('card', 'Correct this first')
+  await assert.rejects(session.flush(), /Correct this first/)
+  session.guard('card', null); await session.flush(); session.dispose()
 })

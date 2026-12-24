@@ -173,7 +173,6 @@ test('foundation distribution uses one footprint, counts unconditioned foundatio
 
 test('incomplete/conflicting foundation coverage is review-only; slab is never inferred from missing classifications', () => {
   for (const entities of [
-    [rect('partial', 0, 0, 5, 10, 'BASEMENT')],
     [rect('unclassified', 0, 0, 20, 10)],
     [rect('b', 0, 0, 20, 10, 'BASEMENT'), rect('c', 0, 0, 20, 10, 'CRAWLSPACE')],
     [rect('b', 0, 0, 20, 10, 'BASEMENT'), rect('unknown-overlay', 0, 0, 5, 5)],
@@ -182,6 +181,12 @@ test('incomplete/conflicting foundation coverage is review-only; slab is never i
     assert.equal(map.building.foundation.completeCoverage, false)
     assert.equal(resolveBuildingMeasurements(map, createAuditJob()).foundation.slab.effective.state, 'unanswered')
   }
+  // Only the drawn foundation counts. Floor beyond it, such as a bay, is a cantilever and not a missing share.
+  const bay = extract(foundationScene([rect('partial', 0, 0, 18, 10, 'BASEMENT')]))
+  assert.deepEqual([bay.building.values['foundation.basement'].value, bay.building.values['foundation.basement'].status], [100, 'valid'])
+  assert.deepEqual([bay.building.foundation.unsupportedArea, bay.building.values.cantileverArea.value], [20, 20])
+  const conflict = extract(foundationScene([rect('b', 0, 0, 20, 10, 'BASEMENT'), rect('c', 0, 0, 5, 10, 'CRAWLSPACE')]))
+  assert.equal(conflict.building.values.includesBasement.status, 'review_required')
   const slab = extract(foundationScene([rect('slab', 0, 0, 20, 10, 'SLAB', { unconditioned: true })]))
   assert.equal(slab.building.values['foundation.slab'].value, 100)
   assert.equal(slab.building.values['foundation.slab'].status, 'valid')

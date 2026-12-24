@@ -14,7 +14,9 @@ import type {
   WallSegment,
 } from "../types";
 import {
+  currentFloorName,
   FLOOR_PRESET_LABELS,
+  floorPresetRank,
   inferFloorPresetFromName,
   isAtticPreset,
   isBasementPreset,
@@ -22,8 +24,9 @@ import {
 } from "../constants/floors.ts";
 import { MAX_ZOOM, MIN_ZOOM, clamp, normalize } from "../utils/geometry.ts";
 import { atticPresetFor } from "../utils/rectanglePresets.ts";
+import { atticAreaMetadata, hasRaisedCeiling, isAtticArea } from "../utils/atticAreas.ts";
 
-function uid(prefix: string): string {
+export function uid(prefix: string): string {
   return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
 }
 
@@ -137,7 +140,7 @@ function upsertEntity(list: MapEntity[], next: MapEntity): MapEntity[] {
 
 function cloneRectanglesForDuplicate(sourceFloor: FloorData): MapEntity[] {
   return sourceFloor.entities
-    .filter((entity) => entity.type === "rectangle")
+    .filter((entity) => entity.type === "rectangle" && !isAtticArea(entity))
     .map((entity) => ({
       ...entity,
       id: uid("ent"),
@@ -149,13 +152,20 @@ function cloneRectanglesForLevelCopyAsBasic(
   sourceFloor: FloorData,
   targetPreset: FloorPreset,
   targetFloorUnconditioned: boolean,
+  directlyAbove: boolean,
 ): MapEntity[] {
   const isAtticTarget = isAtticPreset(targetPreset);
   const isBasementTarget = isBasementPreset(targetPreset);
 
   return sourceFloor.entities
-    .filter((entity) => entity.type === "rectangle")
+    // An attic area already closes off the space above it, so it is never repeated on another level.
+    .filter((entity) => entity.type === "rectangle" && !isAtticArea(entity))
     .map((entity) => {
+      const outline: MapEntity["metadata"] =
+        entity.metadata.shapeType === "polygon" ? { shapeType: "polygon", vertices: entity.metadata.vertices } : {};
+      if (directlyAbove && !isAtticTarget && !isBasementTarget && hasRaisedCeiling(entity)) {
+        return { ...entity, id: uid("ent"), label: "VAULT", metadata: { ...outline, ...atticAreaMetadata() } };
+      }
       const label = isAtticTarget ? atticPresetFor(entity) : isBasementTarget ? "BASEMENT" : "";
       const pitched = isAtticTarget && label !== "FLAT";
       return {
@@ -163,7 +173,7 @@ function cloneRectanglesForLevelCopyAsBasic(
         id: uid("ent"),
         label,
         metadata: {
-          ...(entity.metadata.shapeType === "polygon" ? {shapeType:"polygon",vertices:entity.metadata.vertices} : {}),
+          ...outline,
           color: pitched ? "YELLOW" : isAtticTarget || (isBasementTarget && targetFloorUnconditioned) ? "RED" : "BLUE",
           unconditioned: false,
           ceilingType: pitched ? entity.metadata.ceilingType : "standard",
@@ -202,7 +212,7 @@ function normalizeFloorForPreset(floor: FloorData): FloorData {
   return {
     ...floor,
     floorPreset: preset,
-    name: floor.name || FLOOR_PRESET_LABELS[preset],
+    name: currentFloorName(floor.name) || FLOOR_PRESET_LABELS[preset],
     unconditioned: resolveFloorUnconditioned(preset, Boolean(floor.unconditioned)),
   };
 }
@@ -819,7 +829,10 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       if (action.copyFromFloorId) {
         const source = state.project.floors.find((floor) => floor.id === action.copyFromFloorId);
         if (source) {
-          nextFloor.entities = cloneRectanglesForLevelCopyAsBasic(source, preset, nextFloor.unconditioned);
+          // Only the level immediately below shares its ceiling with the new floor.
+          const below = sortFloorsByPresetOrder(state.project.floors)
+            .filter((floor) => floorPresetRank(floorPresetFor(floor)) < floorPresetRank(preset)).at(-1);
+          nextFloor.entities = cloneRectanglesForLevelCopyAsBasic(source, preset, nextFloor.unconditioned, below?.id === source.id);
           nextFloor.duplicateConditionedBaseline = conditionedRectangleBaselineForFloor(source);
         }
       }

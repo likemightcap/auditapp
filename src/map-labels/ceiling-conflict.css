@@ -1,0 +1,10 @@
+.cc-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; overflow: hidden; }
+.cc-prompt { position: absolute; top: 14px; left: 50%; z-index: 9; width: min(440px, calc(100% - 28px)); padding: 14px 16px; transform: translateX(-50%);
+  border: 1px solid var(--ui-border); border-left: 4px solid #ad381f; border-radius: 12px; background: #fff; color: var(--ui-ink);
+  font-family: inherit; box-shadow: 0 12px 28px rgba(15, 29, 43, 0.2); }
+.cc-prompt h2 { margin: 0 0 4px; font-size: 16px; font-weight: 800; }
+.cc-prompt p { margin: 0 0 10px; font-size: 14px; line-height: 1.4; }
+.cc-prompt > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.cc-prompt button { flex: 1 1 120px; min-height: 44px; padding: 0 12px; border: 1px solid var(--ui-border); border-radius: 10px; background: #fff;
+  color: var(--ui-ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+.cc-prompt .cc-primary { border-color: var(--ui-pine); background: var(--ui-pine); color: #fff; }

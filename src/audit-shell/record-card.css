@@ -1,0 +1,96 @@
+.audit-record-stack { display: grid; gap: 10px; min-width: 0; }
+.audit-record-card { min-width: 0; border: 1px solid var(--ui-border); border-radius: 10px; background: var(--ui-paper); }
+.audit-record-card[data-open="true"] { border-color: var(--ui-pine); box-shadow: var(--ui-shadow); }
+.audit-record-card > header { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 12px 0 0; }
+.audit-record-toggle { display: flex; align-items: center; flex: 1; gap: 12px; min-width: 0; min-height: 60px; padding: 8px 0 8px 10px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--ui-ink); font: inherit; text-align: left; cursor: pointer; }
+.audit-record-toggle > img, .audit-record-icon { flex: 0 0 58px; width: 58px; height: 42px; border-radius: 7px; object-fit: cover; }
+.audit-record-icon { display: grid; place-items: center; background: var(--ui-panel); color: var(--ui-pine); }
+.audit-record-icon svg { width: 22px; height: 22px; }
+.audit-card-summary { flex: 1; min-width: 0; }
+.audit-card-summary strong { display: block; font-size: 15.5px; font-weight: 750; }
+.audit-card-summary small { display: block; margin-top: 2px; font-size: 13.5px; line-height: 1.35; color: var(--ui-muted); overflow-wrap: anywhere; }
+.audit-card-summary .audit-record-missing { color: #96480f; font-weight: 650; }
+.audit-record-amount { flex: 0 0 auto; font-size: 16px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.audit-record-toggle > svg { flex: 0 0 20px; width: 20px; height: 20px; color: var(--ui-muted); }
+.audit-record-body { display: grid; gap: 18px; padding: 14px 16px 16px; border-top: 1px solid var(--ui-border); container-type: inline-size; }
+.audit-record-body[hidden] { display: none; }
+.audit-record-body > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 14px; border-top: 1px solid var(--ui-border); }
+.audit-record-actions { display: flex; gap: 10px; margin-left: auto; }
+.audit-record-actions .audit-button { min-width: 104px; }
+
+.audit-entry-group { min-width: 0; }
+.audit-entry-group > h4 { margin: 0 0 8px; font-size: 13px; font-weight: 750; letter-spacing: .02em; color: var(--ui-pine); }
+.audit-entry-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 216px), 1fr)); gap: 14px 22px; align-items: start; }
+.audit-entry-grid > [data-wide], .audit-entry-grid > .audit-material-field, .audit-entry-grid > .audit-type-picture { grid-column: 1 / -1; }
+.audit-entry { min-width: 0; }
+.audit-entry .audit-field-heading .audit-info-label > span { font-weight: 500; color: var(--ui-muted); }
+.audit-entry select, .audit-entry input[type="text"], .audit-entry textarea { box-sizing: border-box; width: 100%; min-height: 46px; padding: 9px 12px; border: 1px solid var(--ui-border);
+  border-radius: 8px; background: var(--ui-paper); color: var(--ui-ink); font: inherit; font-size: 16px; }
+.audit-entry textarea { min-height: 68px; resize: vertical; }
+.audit-entry input[aria-invalid="true"] { border-color: #9b361f; }
+.audit-entry-measure { display: flex; align-items: stretch; gap: 6px; }
+.audit-entry-measure > .audit-control-with-unit { flex: 1; }
+.audit-entry-measure > button { flex: 0 0 46px; display: grid; place-items: center; min-height: 46px; padding: 0; border: 1px solid var(--ui-border); border-radius: 8px;
+  background: var(--ui-panel); color: var(--ui-pine); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.audit-entry-measure > button.audit-entry-use { flex: 0 1 auto; padding: 4px 12px; }
+.audit-entry-measure > button svg { width: 19px; height: 19px; }
+.audit-entry-choices, .audit-entry-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.audit-entry-presets { margin-top: 6px; }
+.audit-entry-choices button, .audit-entry-presets button { min-height: 46px; padding: 6px 13px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-paper);
+  color: var(--ui-ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.audit-entry-choices button { flex: 1 1 auto; }
+.audit-entry-presets button { min-width: 46px; min-height: 44px; padding: 4px 10px; font-size: 14.5px; }
+.audit-entry-choices button[aria-pressed="true"], .audit-entry-presets button[aria-pressed="true"] { border-color: var(--ui-pine); background: var(--ui-mint, #ddeee8); color: var(--ui-pine); font-weight: 750; box-shadow: inset 0 0 0 1px var(--ui-pine); }
+.audit-entry-note { margin: 6px 0 0; font-size: 13px; line-height: 1.4; color: var(--ui-muted); }
+.audit-entry-note:empty { display: none; }
+.audit-entry-more { border-top: 1px solid var(--ui-border); }
+.audit-entry-more > summary { display: flex; align-items: center; gap: 8px; min-height: 46px; list-style: none; font-size: 14.5px; font-weight: 700; color: var(--ui-pine); cursor: pointer; }
+.audit-entry-more > summary::-webkit-details-marker { display: none; }
+.audit-entry-more > summary svg { width: 18px; height: 18px; transition: transform .15s; }
+.audit-entry-more[open] > summary svg { transform: rotate(180deg); }
+.audit-entry-more > div { display: grid; gap: 16px; padding: 4px 0 6px; }
+.audit-record-card .audit-attic-delete { min-height: 44px; }
+.audit-record-body .audit-attic-mapped { margin: 0; }
+.audit-record-empty { margin: 0; font-size: 14px; color: var(--ui-muted); }
+.audit-record-detected { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--ui-mint, #ddeee8); font-size: 14px; color: var(--ui-ink); }
+.audit-record-detected svg { width: 18px; height: 18px; color: var(--ui-pine); }
+@media (max-width: 600px) {
+  .audit-record-toggle .audit-source-chip { display: none; }
+  .audit-record-actions { width: 100%; margin: 0; } .audit-record-actions .audit-button { flex: 1; }
+  .audit-record-amount { font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .audit-entry-more > summary svg { transition: none; } }
+
+/* Assembly sections: heading with its add button, then the record cards. */
+.audit-assembly-sections { display: grid; gap: 14px; min-width: 0; }
+.audit-document .audit-assembly-sections > .audit-attic-category { margin: 0; }
+.audit-assembly-sections .audit-assembly-heading { flex-wrap: wrap; }
+.audit-assembly-sections .audit-assembly-heading > div { flex: 1 1 200px; }
+.audit-assembly-sections .audit-assembly-heading > .audit-attic-add { flex: 0 0 auto; }
+.audit-assembly-heading .audit-record-missing { display: block; color: #96480f; font-weight: 650; }
+.audit-attic-add:disabled { opacity: .5; cursor: default; }
+.audit-attic-category > .audit-record-stack:empty { display: none; }
+.audit-attic-entrances { display: grid; gap: 10px; justify-items: start; } .audit-attic-entrances > .audit-record-stack { width: 100%; }
+.audit-entry-fixed { display: flex; align-items: center; gap: 8px; min-height: 46px; margin: 0; font-size: 16px; font-weight: 650; }
+.audit-entry-fixed svg { width: 17px; height: 17px; color: var(--ui-pine); }
+.audit-foundation-assembly { display: grid; gap: 14px; padding: 12px 14px; border: 1px solid var(--ui-border); border-radius: 9px; background: var(--ui-panel); }
+.audit-foundation-assembly > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.audit-foundation-assembly h4 { margin: 0; font-size: 15px; font-weight: 750; }
+.audit-ff-add-assemblies { display: flex; flex-wrap: wrap; gap: 8px; } .audit-ff-add-assemblies:empty { display: none; }
+
+/* Equipment: Heating first, then Cooling, each with its own nameplate. */
+.audit-equipment-form { display: grid; gap: 18px; }
+.audit-equipment-part { display: grid; gap: 12px; padding: 12px 14px 16px; border: 1px solid var(--ui-border); border-left: 4px solid #c5602c; border-radius: 9px; background: #fff; }
+.audit-equipment-part[data-part="cooling"] { border-left-color: #2f7fae; }
+.audit-equipment-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.audit-equipment-heading h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; font-weight: 800; }
+.audit-equipment-heading h4 svg { width: 21px; height: 21px; color: #c5602c; } [data-part="cooling"] .audit-equipment-heading h4 svg { color: #2f7fae; }
+.audit-equipment-heading .audit-button { min-height: 44px; }
+.audit-equipment-more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; } .audit-equipment-more > span { flex: 1 1 260px; font-size: 13px; color: var(--ui-muted); }
+.audit-details-modal { width: min(860px, calc(100vw - 32px)); }
+.audit-details-body { display: grid; flex: 1 1 auto; align-content: start; gap: 24px; padding: 18px; overflow-y: auto; overscroll-behavior: contain; }
+.audit-zone-card .audit-record-card { background: var(--ui-paper); }
+.audit-zone-unzoned { display: grid; gap: 8px; }
+.audit-details-body .audit-entry-group > h4 { margin-bottom: 12px; padding-bottom: 6px; border-bottom: 1px solid var(--ui-border); font-size: 15.5px; }
+.audit-entry-grid > .audit-attic-association > label { display: flex; align-items: center; height: 28px; margin: 0 0 4px; font-size: 14px; font-weight: 600; }

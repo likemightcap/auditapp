@@ -1,210 +1,128 @@
-import { useRef, useState } from 'react'
-import { ModalHeading } from '../DesignSystem'
-import { Icon } from '../Icon'
-import { illustration } from '../illustrations'
-import { useEditingDialog } from '../useEditingDialog'
-import { answered } from '../../domain/audit/fields'
+import { answered, valueOf } from '../../domain/audit/fields'
 import { doorSchema, windowSchema, type AuditJob } from '../../domain/audit/model'
 import { identifier } from '../../domain/audit/schema'
 import { catalogs } from '../../domain/options/catalogs'
 import { isLayoutManaged } from '../../domain/envelope/layoutOpenings'
-import type { ObjectReference } from '../../measurements/model'
-import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { formatMeasurement, formatMeasurementDifference } from '../fields/measurementFormatting'
-import { ChoiceField, MapSelection, MeasureField, NumberField, TextField } from './EnvelopeControls'
-import { fieldArea, useEnvelopeFields } from './envelopeFieldModel'
-import { measuredOpeningArea, openingMapKinds as mapKinds } from './openingArea'
-import { mappedOpeningCount, openingCountSummary, openingTitle } from './openingSystems'
+import { ChoiceEntry, MeasureEntry, TextEntry } from '../fields/Entries'
+import { Icon } from '../Icon'
+import { illustration } from '../illustrations'
+import { EntryGroup, MoreDetails, RecordCard } from '../RecordCard'
+import { useRecordCards, useRecordEditor } from '../useRecordEditor'
 import type { AtticSession, AtticSnapshot } from './AtticSession'
+import { EnvelopeMapLinks } from './EnvelopeMapLinks'
+import { fieldArea } from './envelopeFieldModel'
+import { amount, unanswered } from './InsulationEntry'
+import { measuredOpeningArea, openingMapKinds as mapKinds, type OpeningKind } from './openingArea'
+import { mappedOpeningCount, openingCountSummary } from './openingSystems'
 
-type Kind = 'windows' | 'skylights' | 'doors'
 type Window = AuditJob['envelope']['windows'][number]
 type Door = AuditJob['envelope']['doors'][number]
-type Editor = { kind: 'windows' | 'skylights'; record: Window } | { kind: 'doors'; record: Door }
-const titles: Record<Kind, string> = { windows: 'Windows', skylights: 'Skylights', doors: 'Exterior doors' }
-const openingPictures = { windows: 'open-window', skylights: 'open-skylight', doors: 'open-door' } as const
-function OpeningEditor({ editor, snapshot, session, close }: {
-  editor: Editor; snapshot: AtticSnapshot; session: AtticSession; close: () => void
+type Shared = { session: AtticSession; snapshot: AtticSnapshot; open: boolean; isNew: boolean; onOpen: () => void; onClose: () => void }
+const titles: Record<OpeningKind, string> = { windows: 'Windows', skylights: 'Skylights', doors: 'Exterior doors' }
+const pictures = { windows: 'open-window', skylights: 'open-skylight', doors: 'open-door' } as const
+const label = (options: readonly { code: string; label: string }[], code: string | undefined) => options.find(option => option.code === code)?.label
+const lists = { windows: (job: AuditJob) => job.envelope.windows, skylights: (job: AuditJob) => job.envelope.skylights, doors: (job: AuditJob) => job.envelope.doors }
+const Fixed = ({ name, text }: { name: string; text: string | undefined }) => <div className="audit-entry"><div className="audit-field-heading"><span className="audit-info-label">{name}</span></div>
+  <p className="audit-entry-fixed"><Icon name="layout" />{text ?? 'Not specified'}</p></div>
+const countValue = (count: number | undefined) => count === undefined ? undefined : `× ${count}`
+
+function MappedOpenings({ kind, record, snapshot, modify }: {
+  kind: OpeningKind; record: Window | Door; snapshot: AtticSnapshot
+  modify: ReturnType<typeof useRecordEditor<Window>>['modify'] | ReturnType<typeof useRecordEditor<Door>>['modify']
 }) {
-  const { kind } = editor
-  const mapKind = mapKinds[kind]
-  const [record, setRecord] = useState<Window | Door>(() => structuredClone(editor.record))
-  const oldLink = snapshot.preferences.envelopeLinks.find(item => item.kind === mapKind && item.recordId === record.id)
-  const [selected, setSelected] = useState<ObjectReference[]>(() => structuredClone(oldLink?.objects ?? []))
-  const [error, setError] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const lock = useRef(false)
-  const dialog = useEditingDialog()
-  const controls = useEnvelopeFields()
-  const change = (mutate: (value: Window | Door) => void) => setRecord(previous => {
-    const next = structuredClone(previous); mutate(next); return next
-  })
-  const mapArea = measuredOpeningArea(snapshot, kind, selected)
-  const mappedCount = mappedOpeningCount(snapshot, kind)
-  const area = fieldArea(record.area)
-  const persist = async (remove: boolean) => {
-    if (lock.current || Object.keys(controls.errors).length) return
-    lock.current = true; setSaving(true); setError('')
-    try {
-      await session.saveModal((job, settings) => {
-        if (kind === 'doors') {
-          const index = job.envelope.doors.findIndex(item => item.id === record.id)
-          if (index < 0 && snapshot.draft?.envelope.doors.some(item => item.id === record.id))
-            throw new AuditRepositoryError('conflict', 'This door was removed elsewhere. Review before saving.')
-          if (remove) {
-            if (index < 0) throw new Error('This door is not saved.')
-            job.envelope.doors.splice(index, 1)
-          } else if (index < 0) job.envelope.doors.push(record as Door)
-          else job.envelope.doors[index] = record as Door
-        } else {
-          const records = job.envelope[kind]
-          const index = records.findIndex(item => item.id === record.id)
-          if (index < 0 && snapshot.draft?.envelope[kind].some(item => item.id === record.id))
-            throw new AuditRepositoryError('conflict', 'This opening was removed elsewhere. Review before saving.')
-          if (remove) {
-            if (index < 0) throw new Error('This opening is not saved.')
-            records.splice(index, 1)
-          } else if (index < 0) records.push(record as Window)
-          else records[index] = record as Window
-        }
-        const selectionChanged = JSON.stringify(selected) !== JSON.stringify(oldLink?.objects ?? [])
-        if (remove || selectionChanged) settings.envelopeLinks = settings.envelopeLinks.filter(link =>
-          !(link.kind === mapKind && link.recordId === record.id))
-        if (!remove && selectionChanged && selected.length) {
-          if (!snapshot.layout) throw new Error('Home Layout is unavailable. Save without selecting map objects.')
-          settings.envelopeLinks.push({ recordId: record.id, kind: mapKind,
-            layoutId: snapshot.layout.id, layoutRevision: snapshot.layout.revision, objects: selected })
-        }
-      })
-      close()
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Opening could not be saved. Edits remain in this modal.')
-    } finally { lock.current = false; setSaving(false) }
-  }
-  const windowRecord = kind !== 'doors' ? record as Window : null
-  const door = kind === 'doors' ? record as Door : null
+  const link = snapshot.preferences.envelopeLinks.find(item => item.kind === mapKinds[kind] && item.recordId === record.id)
+  const mapped = measuredOpeningArea(snapshot, kind, link?.objects ?? []), area = fieldArea(record.area)
+  const difference = area !== null && mapped !== null ? formatMeasurementDifference(Math.abs(area - mapped), 'area') : null
+  return <>
+    <EnvelopeMapLinks kind={mapKinds[kind]} recordId={record.id} snapshot={snapshot} modify={mutate => modify((_: unknown, settings) => mutate(settings))} />
+    {mapped !== null && <p className="audit-entry-note">From Home Layout: {formatMeasurement(mapped, 'area')} ft².{difference ? ` The entered area differs by ${difference} ft² and stays in use.` : ''}{' '}
+      <button type="button" className="audit-attic-link" onClick={() => modify((next: { area: Window['area'] }) => {
+        next.area = answered({ kind: 'exact', value: mapped, unit: 'sq_ft' }, { source: 'map_geometry', reference: snapshot.layout?.id ?? null, recordedAt: new Date().toISOString() })
+      })}>Use Layout Value</button></p>}
+    {link && mapped === null && kind !== 'skylights' && <p className="audit-entry-note">Mapped openings need review. The entered area is unchanged.</p>}
+  </>
+}
+const managedNote = (noun: string, set: string) => `This ${noun} comes from Home Layout, which sets its ${set} and count. Change those there; complete the rest here.`
+
+function WindowCard({ record: initial, kind, session, snapshot, open, isNew, onOpen, onClose }: Shared & { record: Window; kind: 'windows' | 'skylights' }) {
+  const editor = useRecordEditor<Window>({ session, snapshot, list: lists[kind], initial, isNew, keepUntouched: valueOf(initial.count) !== undefined })
+  const { record, modify, check } = editor
+  const managed = isLayoutManaged(record), noun = kind === 'windows' ? 'window' : 'skylight'
+  const glazing = label(catalogs.glazingTypes, valueOf(record.glazing)), frame = label(catalogs.frameTypes, valueOf(record.frame)), count = valueOf(record.count)
+  const u = amount(record.uFactor), shgc = amount(record.shgc)
+  return <RecordCard path={`/envelope/${kind}/${encodeURIComponent(record.id)}`} title={[glazing, frame].filter(Boolean).join(' · ') || (isNew ? `New ${noun} type` : `${noun[0].toUpperCase()}${noun.slice(1)} type`)} subtitle="Saves as you go"
+    icon="window" picture={illustration(pictures[kind])} source={managed && 'Home Layout'} value={countValue(count)}
+    open={open} isNew={isNew} changed={editor.changed} blocked={editor.blocked}
+    facts={[u !== null && `U-${u}`, shgc !== null && `SHGC ${shgc}`, valueOf(record.notes)]}
+    missing={[unanswered(record.glazing) && 'glazing', unanswered(record.frame) && 'frame', unanswered(record.count) && 'count']}
+    onOpen={onOpen} onDone={() => { editor.finish(); onClose() }} onCancel={() => { if (isNew) { editor.remove(); onClose() } else editor.undo() }}
+    onDelete={managed ? undefined : () => { editor.remove(); onClose() }} deleteNote={`Delete this ${noun} type?`}>
+    {managed && <p className="audit-entry-note">{managedNote(`${noun} type`, 'glazing, frame')}</p>}
+    <EntryGroup>
+      {managed ? <Fixed name="Glazing" text={glazing} /> : <ChoiceEntry label="Glazing" options={catalogs.glazingTypes} value={record.glazing} onChange={field => modify(next => { next.glazing = field })} />}
+      {managed ? <Fixed name="Frame" text={frame} /> : <ChoiceEntry label="Frame" options={catalogs.frameTypes} value={record.frame} onChange={field => modify(next => { next.frame = field })} />}
+      {managed ? <Fixed name="Count" text={count === undefined ? undefined : String(count)} /> :
+        <MeasureEntry label="Count" scalar integer step={1} value={record.count} onInvalid={check('count')} onChange={field => modify(next => { next.count = field })} />}
+      <MeasureEntry label="U-factor" unit="btu_per_hour_sq_ft_deg_f" unitLabel="U" value={record.uFactor} onInvalid={check('u')} onChange={field => modify(next => { next.uFactor = field })} />
+      <MeasureEntry label="SHGC" unit="ratio" unitLabel="0–1" max={1} value={record.shgc} onInvalid={check('shgc')} onChange={field => modify(next => { next.shgc = field })} />
+    </EntryGroup>
+    <MoreDetails label={managed ? 'Notes' : 'Mapped openings & notes'}>
+      {!managed && <MappedOpenings kind={kind} record={record} snapshot={snapshot} modify={modify} />}
+      <TextEntry label="Notes" multiline value={record.notes} onChange={field => modify(next => { next.notes = field })} />
+    </MoreDetails>
+  </RecordCard>
+}
+function DoorCard({ record: initial, session, snapshot, open, isNew, onOpen, onClose }: Shared & { record: Door }) {
+  const editor = useRecordEditor<Door>({ session, snapshot, list: lists.doors, initial, isNew })
+  const { record, modify, check } = editor
   const managed = isLayoutManaged(record)
-  const typeNoun = kind === 'doors' ? 'system' : 'type'
-  const choiceLabel = (options: readonly { code: string; label: string }[],
-    field: { state: string; value?: string }) =>
-    options.find(option => field.state === 'answered' && option.code === field.value)?.label ?? 'Not specified'
-  const fixed = (label: string, text: string) => <p className="audit-attic-association">{label}<br /><strong>{text}</strong></p>
-  return <dialog ref={dialog} className="audit-attic-modal audit-design-modal" aria-labelledby="audit-opening-title"
-    onCancel={event => { if (saving) event.preventDefault(); else close() }}>
-    <header className="audit-attic-modal-header"><ModalHeading id="audit-opening-title" icon="home"
-      title={openingTitle(kind, record)} subtitle={kind === 'doors' ? 'Opening system and mapped quantities'
-        : `${kind === 'windows' ? 'Window' : 'Skylight'} type and mapped quantities`} />
-      <button type="button" className="audit-attic-modal-close" aria-label="Close without saving"
-        disabled={saving} onClick={close}><Icon name="close" /></button></header>
-    <div className="audit-attic-modal-body">
-      {managed && <p className="audit-attic-modal-note">
-        This {kind === 'doors' ? 'door' : 'window'} type comes from Home Layout. Its {kind === 'doors' ? 'door type, glass coverage' : 'glazing, frame'} and
-        count are set by the {kind === 'doors' ? 'doors' : 'windows'} placed there; change them in Home Layout. Everything else can be completed here.</p>}
-      {windowRecord && <>
-        {managed ? fixed('Glazing', choiceLabel(catalogs.glazingTypes, windowRecord.glazing)) :
-          <ChoiceField id="opening-glazing" label="Glazing" value={windowRecord.glazing} controls={controls}
-            options={catalogs.glazingTypes} update={field => change(next => {
-              if ('glazing' in next) next.glazing = field
-            })} />}
-        {managed ? fixed('Frame', choiceLabel(catalogs.frameTypes, windowRecord.frame)) :
-          <ChoiceField id="opening-frame" label="Frame" value={windowRecord.frame} controls={controls}
-            options={catalogs.frameTypes} update={field => change(next => {
-              if ('frame' in next) next.frame = field
-            })} />}
-        <MeasureField id="opening-u" label="U-factor" unit="btu_per_hour_sq_ft_deg_f"
-          value={windowRecord.uFactor} controls={controls}
-          update={field => change(next => { if ('uFactor' in next) next.uFactor = field })} />
-        <MeasureField id="opening-shgc" label="SHGC" unit="ratio" max={1} value={windowRecord.shgc} controls={controls}
-          update={field => change(next => { if ('shgc' in next) next.shgc = field })} />
-      </>}
-      {door && <>
-        {managed ? fixed('Door type', choiceLabel(catalogs.doorTypes, door.type)) :
-          <ChoiceField id="door-type" label="Door type" value={door.type} controls={controls}
-            options={catalogs.doorTypes} update={field => change(next => { if ('type' in next) next.type = field })} />}
-        {managed ? fixed('Glass coverage', choiceLabel(catalogs.glassCoverage, door.glassCoverage)) :
-          <ChoiceField id="door-glass" label="Glass coverage" value={door.glassCoverage} controls={controls}
-            options={catalogs.glassCoverage} update={field => change(next => {
-              if ('glassCoverage' in next) next.glassCoverage = field
-            })} />}
-      </>}
-      {managed ? fixed('Count', record.count.state === 'answered' ? String(record.count.value) : 'Not specified') :
-        <NumberField id="opening-count" label="Count" controls={controls} integer value={record.count}
-          update={field => change(next => { next.count = field })} />}
-      <TextField id="opening-notes" label="Notes" value={record.notes} controls={controls}
-        update={field => change(next => { next.notes = field })} />
-      {mappedCount !== null && !managed && <p className="audit-attic-modal-note">
-        From Home Layout · {mappedCount} {kind}
-        {record.count.state === 'answered' && record.count.value !== mappedCount && snapshot.draft?.envelope[kind].length === 0 &&
-          ' · Entered count differs from mapped total'}
-      </p>}
-      {kind === 'doors' && snapshot.layout && <p className="audit-attic-modal-note">
-        Home Layout does not distinguish exterior from interior doors; door types created from it count every door placed there.</p>}
-      {!managed && (oldLink || kind !== 'doors' && snapshot.layout) && <details className="audit-envelope-optional-map">
-        <summary>Mapped opening associations (optional)</summary>
-        <MapSelection kind={mapKind} snapshot={snapshot} ownerId={record.id} selected={selected}
-          onChange={setSelected} />
-      {mapArea !== null && <p className="audit-attic-modal-note">From Home Layout · {formatMeasurement(mapArea, 'area')} sq ft
-        {area !== null && formatMeasurementDifference(Math.abs(area - mapArea), 'area') !== null &&
-          ` · Entered area differs by ${formatMeasurement(Math.abs(area - mapArea), 'area')} sq ft`}
-        . The entered total remains in use.
-        <button type="button" className="audit-attic-link" onClick={() => change(next => {
-          next.area = answered({ kind: 'exact', value: mapArea, unit: 'sq_ft' }, {
-            source: 'map_geometry', reference: snapshot.layout?.id ?? null,
-            recordedAt: new Date().toISOString(),
-          })
-        })}>Use Layout Value</button></p>}
-      {selected.length > 0 && mapArea === null && <p className="audit-attic-modal-note">
-        Mapped geometry needs review. Existing area observations are preserved.</p>}
-      </details>}
-      {error && <p role="alert">{error}</p>}
-    </div>
-    <footer className="audit-attic-modal-footer">
-      {snapshot.draft?.envelope[kind].some(item => item.id === record.id) && !managed &&
-        <button type="button" className="audit-attic-delete" disabled={saving}
-          onClick={() => confirmDelete ? void persist(true) : setConfirmDelete(true)}>
-          {confirmDelete ? 'Confirm delete' : 'Delete'}</button>}
-      <button type="button" className="audit-button audit-button-secondary" disabled={saving} onClick={close}>Cancel</button>
-      <button type="button" className="audit-button" disabled={saving || Object.keys(controls.errors).length > 0}
-        onClick={() => { void persist(false) }}>{saving ? 'Saving...' : `Save ${typeNoun}`}</button>
-    </footer>
-  </dialog>
+  const type = label(catalogs.doorTypes, valueOf(record.type)), glass = label(catalogs.glassCoverage, valueOf(record.glassCoverage)), count = valueOf(record.count)
+  const linked = snapshot.preferences.envelopeLinks.some(link => link.kind === 'door' && link.recordId === record.id)
+  return <RecordCard path={`/envelope/doors/${encodeURIComponent(record.id)}`} title={type ?? (isNew ? 'New exterior door' : 'Exterior door')} subtitle="Saves as you go"
+    icon="door" picture={illustration(pictures.doors)} source={managed && 'Home Layout'} value={countValue(count)}
+    open={open} isNew={isNew} changed={editor.changed} blocked={editor.blocked} facts={[glass && `Glass: ${glass.toLowerCase()}`, valueOf(record.notes)]}
+    missing={[unanswered(record.type) && 'door type', unanswered(record.glassCoverage) && 'glass coverage', unanswered(record.count) && 'count']}
+    onOpen={onOpen} onDone={() => { editor.finish(); onClose() }} onCancel={() => { if (isNew) { editor.remove(); onClose() } else editor.undo() }}
+    onDelete={managed ? undefined : () => { editor.remove(); onClose() }} deleteNote="Delete this door type?">
+    {managed && <p className="audit-entry-note">{managedNote('door type', 'door type, glass coverage')} Home Layout does not tell exterior from interior doors, so the count includes every door placed there.</p>}
+    <EntryGroup>
+      {managed ? <Fixed name="Door type" text={type} /> : <ChoiceEntry label="Door type" options={catalogs.doorTypes} value={record.type} onChange={field => modify(next => { next.type = field })} />}
+      {managed ? <Fixed name="Glass coverage" text={glass} /> : <ChoiceEntry label="Glass coverage" options={catalogs.glassCoverage} value={record.glassCoverage} onChange={field => modify(next => { next.glassCoverage = field })} />}
+      {managed ? <Fixed name="Count" text={count === undefined ? undefined : String(count)} /> :
+        <MeasureEntry label="Count" scalar integer step={1} value={record.count} onInvalid={check('count')} onChange={field => modify(next => { next.count = field })} />}
+    </EntryGroup>
+    <MoreDetails label={linked && !managed ? 'Mapped openings & notes' : 'Notes'}>
+      {linked && !managed && <MappedOpenings kind="doors" record={record} snapshot={snapshot} modify={modify} />}
+      <TextEntry label="Notes" multiline value={record.notes} onChange={field => modify(next => { next.notes = field })} />
+    </MoreDetails>
+  </RecordCard>
 }
 
 export function OpeningsSection({ session, snapshot }: { session: AtticSession; snapshot: AtticSnapshot }) {
-  const [editor, setEditor] = useState<Editor | null>(null)
+  const cards = useRecordCards<Window | Door, OpeningKind>()
   const job = snapshot.draft
   if (!job) return null
-  return <div className="audit-attic-overview">
-    {(['windows', 'skylights', 'doors'] as const).map(kind => {
-      const mapped = mappedOpeningCount(snapshot, kind)
-      const summary = openingCountSummary(job.envelope[kind], mapped)
-      return <section key={kind} className="audit-attic-category">
-      <div className="audit-assembly-heading"><img src={illustration(openingPictures[kind])} alt="" />
-        <div><strong>{titles[kind]}</strong><small>{job.envelope[kind].length} recorded {kind === 'doors' ? 'systems' : 'types'}
-          {mapped !== null && ` · Home Layout: ${mapped}`}</small></div></div>
-      {mapped !== null && job.envelope[kind].length > 0 &&
-        <p className="audit-attic-category-coverage">Recorded: {summary.recorded}{!summary.complete && ' + unmeasured'}
-          {' · '}From Home Layout: {mapped}
-          {summary.difference !== null && summary.difference !== 0 &&
-            ' · Entered total differs from mapped count'}</p>}
-      {job.envelope[kind].map(item => <button key={item.id} type="button"
-        className="audit-attic-summary audit-attic-assembly-row" data-review-record={`/envelope/${kind}/${encodeURIComponent(item.id)}`} onClick={() =>
-          setEditor(kind === 'doors' ? { kind, record: item as Door } : { kind, record: item as Window })}>
-        <strong>{openingTitle(kind, item)}</strong>
-        {(isLayoutManaged(item) || snapshot.preferences.envelopeLinks.some(link => link.kind === mapKinds[kind] &&
-          link.recordId === item.id)) && <small>From Home Layout</small>}
-      </button>)}
-      <button type="button" className="audit-attic-add" onClick={() => {
-        const record = kind === 'doors' ? doorSchema.create() : windowSchema.create()
-        record.id = identifier.create()
-        if (job.envelope[kind].length === 0 && mapped !== null)
-          record.count = answered(mapped, { source: 'map_geometry', reference: snapshot.layout?.id ?? null,
-            recordedAt: new Date().toISOString() })
-        setEditor(kind === 'doors' ? { kind, record: record as Door } : { kind, record: record as Window })
-      }}><Icon name="plus" />Add {kind === 'doors' ? 'exterior door' : kind === 'windows' ? 'window type' : 'skylight type'}</button>
-    </section>})}
-    {editor && <OpeningEditor key={editor.record.id} editor={editor} snapshot={snapshot}
-      session={session} close={() => setEditor(null)} />}
-  </div>
+  return <div className="audit-assembly-sections">{(['windows', 'skylights', 'doors'] as const).map(kind => {
+    const mapped = mappedOpeningCount(snapshot, kind), summary = openingCountSummary(job.envelope[kind], mapped)
+    const fresh = cards.fresh?.context === kind ? cards.fresh.record : null
+    const records: (Window | Door)[] = [...(fresh ? [fresh] : []), ...job.envelope[kind].filter(item => item.id !== fresh?.id)]
+    return <section key={kind} className="audit-attic-category" aria-label={titles[kind]}>
+      <div className="audit-assembly-heading"><img src={illustration(pictures[kind])} alt="" />
+        <div><strong>{titles[kind]}</strong><small>{summary.recorded} {summary.recorded === 1 ? 'opening' : 'openings'} in {job.envelope[kind].length} {job.envelope[kind].length === 1 ? 'type' : 'types'}
+          {!summary.complete && ' · some counts missing'}{mapped !== null && ` · Home Layout: ${mapped}`}</small>
+          {summary.difference !== null && summary.difference !== 0 && <small className="audit-record-missing">Recorded total differs from Home Layout by {Math.abs(summary.difference)}</small>}</div>
+        <button type="button" className="audit-attic-add" disabled={fresh !== null} onClick={() => {
+          const record = kind === 'doors' ? doorSchema.create() : windowSchema.create()
+          record.id = identifier.create()
+          if (job.envelope[kind].length === 0 && mapped !== null)
+            record.count = answered(mapped, { source: 'map_geometry', reference: snapshot.layout?.id ?? null, recordedAt: new Date().toISOString() })
+          cards.add(record as Window | Door, kind)
+        }}><Icon name="plus" />Add {kind === 'doors' ? 'exterior door' : kind === 'windows' ? 'window type' : 'skylight type'}</button></div>
+      <div className="audit-record-stack">{records.map(record => {
+        const shared = { session, snapshot, isNew: record.id === fresh?.id, open: cards.openId === record.id, onOpen: () => cards.open(record.id), onClose: cards.close }
+        return kind === 'doors' ? <DoorCard key={record.id} record={record as Door} {...shared} /> : <WindowCard key={record.id} kind={kind} record={record as Window} {...shared} />
+      })}</div>
+    </section>
+  })}</div>
 }

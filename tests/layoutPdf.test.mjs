@@ -32,23 +32,28 @@ test('interactive sheets use one page and default to the selected preview floor'
   const doc = await render(options)
   assert.equal(doc.getPageCount(), 1)
   const fields = doc.catalog.lookup(properties, PDFDict).lookup(PDFName.of('Fields'), PDFArray)
-  assert.equal(fields.size(), 8)
-  const opening = doc.getPage(0).node.Resources().lookup(PDFName.of('XObject'), PDFDict).entries().find(([key]) => key.toString().startsWith('/OpeningFloor'))[1]
-  options.levels.forEach((_, i) => {
-    const plan = fields.lookup(i, PDFDict)
-    const appearance = plan.lookup(PDFName.of('AP'), PDFDict).get(PDFName.of('N'))
-    assert.equal(appearance === opening, i === options.initial)
-    assert.equal(plan.get(PDFName.of('F')).asNumber(), i === options.initial ? 4 : 6)
-    const action = fields.lookup(i + 4, PDFDict).lookup(PDFName.of('A'), PDFDict)
-    const show = action.lookup(PDFName.of('Next'), PDFDict)
-    assert.equal(action.get(PDFName.of('S')).toString(), '/Hide')
-    assert.equal(action.get(PDFName.of('H')).asBoolean(), true)
-    assert.deepEqual(action.lookup(PDFName.of('T'), PDFArray).asArray().map(t => t.decodeText()),
-      ['Plan0','Plan1','Plan2','Plan3'].filter(name => name !== 'Plan' + i))
-    assert.equal(show.get(PDFName.of('S')).toString(), '/Hide')
-    assert.equal(show.get(PDFName.of('H')).asBoolean(), false)
-    assert.equal(show.get(PDFName.of('T')).decodeText(), 'Plan' + i)
-  })
+  // The opening floor is painted on the page, so it stays reachable even where a viewer cannot re-show a field.
+  const values = fields.asArray().map((_, i) => fields.lookup(i, PDFDict))
+  const named = prefix => values.filter(field => field.get(PDFName.of('T')).decodeText().startsWith(prefix))
+  assert.deepEqual(named('Plan').map(field => [field.get(PDFName.of('T')).decodeText(), field.get(PDFName.of('F')).asNumber()]), [['Plan0', 6], ['Plan2', 6], ['Plan3', 6]])
+  assert.ok(doc.getPage(0).node.Resources().lookup(PDFName.of('XObject'), PDFDict).keys().some(key => key.toString().startsWith('/OpeningFloor')))
+  assert.equal(named('Tab').length, 4)
+  // A viewer that stacks fields by position must not be able to put a plan over a tab.
+  const box = field => field.lookup(PDFName.of('Rect'), PDFArray).asArray().map(n => n.asNumber())
+  for (const plan of named('Plan')) for (const tab of named('Tab')) assert.ok(box(plan)[3] <= box(tab)[1])
+  named('Mark').forEach((mark, i) => assert.deepEqual(box(mark), box(named('Tab')[i])))
+  // Whatever was open before, each tab leaves exactly its own floor and highlight visible.
+  const visible = new Set(named('Mark').filter(field => field.get(PDFName.of('F')).asNumber() === 4).map(field => field.get(PDFName.of('T')).decodeText()))
+  assert.deepEqual([...visible], ['Mark' + options.initial])
+  for (const chosen of [0, 1, 2, 3, 1, 3, 0, 2, 1]) {
+    for (let action = named('Tab')[chosen].lookup(PDFName.of('A'), PDFDict); action; action = action.lookupMaybe(PDFName.of('Next'), PDFDict)) {
+      assert.equal(action.get(PDFName.of('S')).toString(), '/Hide')
+      const name = action.get(PDFName.of('T')).decodeText()
+      if (action.get(PDFName.of('H')).asBoolean()) visible.delete(name)
+      else visible.add(name)
+    }
+    assert.deepEqual([...visible].sort(), chosen === options.initial ? ['Mark' + chosen] : ['Mark' + chosen, 'Plan' + chosen])
+  }
   const texts = labels(doc.getPage(0))
   for (const item of ['LAYOUT DETAILS','WINDOWS','DOORS','Overhangs (0)','Over unconditioned (0)','NE']) {
     assert.ok(texts.includes(item), item)
@@ -70,7 +75,7 @@ test('a busy plan keeps one aligned drawing page and moves the complete breakdow
   options.details.floorBreakdown[0].rectangles = rooms
   const doc = await render(options)
   assert.equal(doc.getPageCount(), 2)
-  assert.equal(doc.getPage(0).node.Annots().size(), 6)
+  assert.equal(doc.getPage(0).node.Annots().size(), 8)
   const summary = labels(doc.getPage(1))
   assert.deepEqual(summary.filter(label => label.startsWith('Office ')), rooms.map(room => room.name))
   assert.ok(summary.includes('Over unconditioned (0)'))

@@ -56,8 +56,8 @@ test('recorded framing and insulation drive the attic and link back to that reco
     ceiling('large', 620, { size: 'two_by_ten', spacing: 16, type: 'truss', material: 'cellulose', thickness: 14 }))
   const { flat, wall } = readConstruction(job)
   assert.deepEqual([flat.framing, flat.depthIn, flat.spacingIn, flat.insulation.material, flat.insulation.thicknessIn],
-    ['truss', 9.25, 16, 'Cellulose', 14])
-  assert.equal(flat.framingText + flat.insulationText, '2×10 trusses, 16 in on centerCellulose, 14 in')
+    ['joist', 9.25, 16, 'Cellulose', 14], 'A framing type saved earlier must not change the drawing')
+  assert.equal(flat.framingText + flat.insulationText, '2×10 joists, 16 in on centerCellulose, 14 in')
   assert.equal(flat.note, 'Largest of 2 recorded areas shown')
   assert.equal(wall.recorded.framing, false)
   const { data, house: glb } = buildModel(house, readConstruction(job))

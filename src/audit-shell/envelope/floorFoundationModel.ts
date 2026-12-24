@@ -101,11 +101,19 @@ export function foundationAssemblyActions(foundation: Foundation) {
   if (type === 'basement' || type === 'crawlspace') actions.push({ type: 'rim_joist', label: 'Rim joist' })
   return actions
 }
-export function foundationLayoutArea(snapshot: AtticSnapshot, type: 'basement' | 'crawlspace'): number | null {
+/** What Home Layout shows for one foundation type. It says the type exists; it is never an assessment of it. */
+export function detectedFoundation(snapshot: AtticSnapshot, type: 'basement' | 'crawlspace' | 'slab'): { area: number; clear: boolean; note: string } | null {
   const { layout, map } = snapshot
-  if (!layout || !map || layout.id !== map.source.layoutId || layout.revision !== map.source.layoutRevision ||
-    !map.building.foundation.completeCoverage || map.building.values[`foundation.${type}`].status !== 'valid') return null
-  return map.building.foundation.areas[type]
+  if (!layout || !map || layout.id !== map.source.layoutId || layout.revision !== map.source.layoutRevision) return null
+  const area = map.building.foundation.areas[type]
+  if (!area) return null
+  const { status, note } = map.building.values[`foundation.${type}`]
+  return { area, clear: map.building.foundation.completeCoverage && status === 'valid', note }
+}
+// Offered as this record's area only when the mapped type is unambiguous.
+export function foundationLayoutArea(snapshot: AtticSnapshot, type: 'basement' | 'crawlspace' | 'slab'): number | null {
+  const detected = detectedFoundation(snapshot, type)
+  return detected?.clear ? detected.area : null
 }
 function foundationAssemblyFactory(): FoundationAssembly {
   return { id: identifier.create(), type: { state: 'unanswered' }, linearLength: { state: 'unanswered' },

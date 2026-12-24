@@ -1,4 +1,5 @@
 import { vertices, usable } from '../utils/paths.ts'
+import { currentFloorName } from '../constants/floors.ts'
 import * as s from '../domain/audit/schema.ts'
 import type { Project } from '../types'
 import { capeCodAverageHeight, getCapeCodGeometry, isCapeCodCeiling } from '../utils/capeCodCeiling.ts'
@@ -94,7 +95,7 @@ export function parseLayoutProject(value: unknown): Project {
     unique([...entities, ...wallPoints, ...wallSegments].map(({ id }) => id), 'floor geometry')
     const baseline = s.array(s.object({ x: s.number, y: s.number, width: s.number, height: s.number }))
     return {
-      id: s.identifier.parse(floor.id), name: s.text.parse(floor.name), entities, wallPoints, wallSegments,
+      id: s.identifier.parse(floor.id), name: currentFloorName(s.text.parse(floor.name)), entities, wallPoints, wallSegments,
       ...(floor.floorPreset !== undefined ? { floorPreset: presets.parse(floor.floorPreset) } : {}),
       ...(floor.unconditioned !== undefined ? { unconditioned: s.boolean.parse(floor.unconditioned) } : {}),
       ...(floor.duplicateConditionedBaseline !== undefined ? { duplicateConditionedBaseline: baseline.parse(floor.duplicateConditionedBaseline) } : {}),

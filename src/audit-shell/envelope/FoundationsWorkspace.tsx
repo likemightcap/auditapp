@@ -1,46 +1,130 @@
-import { useRef, useState } from 'react'
-import { ModalHeading } from '../DesignSystem'
-import { Icon } from '../Icon'
-import { useEditingDialog } from '../useEditingDialog'
-import { valueOf } from '../../domain/audit/fields'
+import { useState } from 'react'
+import { valueOf, type Field } from '../../domain/audit/fields'
+import type { AuditJob } from '../../domain/audit/model'
 import { catalogs } from '../../domain/options/catalogs'
-import { AuditRepositoryError } from '../../repositories/AuditRepository'
 import { formatMeasurement } from '../fields/measurementFormatting'
+import { ChoiceEntry, MeasureEntry, TextEntry } from '../fields/Entries'
+import { Icon } from '../Icon'
 import { illustration } from '../illustrations'
-import { FramingFields, InsulationLayers, OptionalField } from './FloorFoundationFields'
-import { foundationCategories, foundationTitle, foundationAssemblyTitle, foundationAssemblyActions, foundationAssemblyApplicable,
-  foundationLayoutArea, measuredValue, newFoundation, newFoundationAssembly,
-  type Foundation, type FoundationAssembly } from './floorFoundationModel'
+import { EntryGroup, MoreDetails, RecordCard } from '../RecordCard'
+import { useRecordCards, useRecordEditor } from '../useRecordEditor'
 import type { AtticSession, AtticSnapshot } from './AtticSession'
+import { amount, areaText, FramingEntry, insulationFacts, LayerEntry, LayerNotes, newLayer, unanswered, type InsulationLayer } from './InsulationEntry'
+import { detectedFoundation, foundationAssemblyActions, foundationAssemblyApplicable, foundationAssemblyTitle, foundationCategories, foundationLayoutArea, foundationTitle,
+  measuredValue, newFoundation, newFoundationAssembly, type Foundation, type FoundationAssembly } from './floorFoundationModel'
 import './floor-foundation.css'
 
 type Category = (typeof foundationCategories)[number]['code']
-type Editor = { kind: 'foundation'; record: Foundation; isNew: boolean } |
-  { kind: 'assembly'; parent: Foundation; record: FoundationAssembly; isNew: boolean; parentNew?: boolean }
-const foundationType = (record: Foundation) => valueOf(record.type)
+const pictures = { basement: 'found-basement', crawlspace: 'found-crawl', slab: 'found-slab' } as const
+const list = (job: AuditJob) => job.envelope.foundations
+const feet = (value: number) => `${formatMeasurement(value, 'area')} ft²`
+const slabChoices = [{ code: 'insulated', label: 'Insulated' }, { code: 'uninsulated', label: 'Uninsulated' }] as const
 
-const foundationPictures = { basement: 'found-basement', crawlspace: 'found-crawl', slab: 'found-slab' } as const
+function AssemblyFields({ assembly, foundation, path, change, remove, check }: {
+  assembly: FoundationAssembly; foundation: Foundation; path: string; change: (mutate: (item: FoundationAssembly) => void) => void; remove: () => void
+  check: (key: string) => (invalid: boolean) => void
+}) {
+  const type = valueOf(assembly.type), base = `${path}/assemblies/${encodeURIComponent(assembly.id)}`
+  const layer = (id: string, mutate: (layer: InsulationLayer) => void) => change(item => {
+    const found = item.insulation.find(entry => entry.id === id)
+    if (found) mutate(found)
+  })
+  const active = foundationAssemblyApplicable(foundation, assembly)
+  return <section className="audit-foundation-assembly" aria-label={foundationAssemblyTitle(assembly, foundation)} data-review-inactive={!active || undefined}>
+    <header><h4>{foundationAssemblyTitle(assembly, foundation)}</h4><button type="button" className="audit-attic-link" onClick={remove}>Remove</button></header>
+    {!active && <p className="audit-entry-note">Saved · not currently applicable to the choices above. Kept for review and not counted as active.</p>}
+    {assembly.insulation.length > 1 && <p className="audit-entry-note">Existing multiple insulation layers are retained separately and stay editable.</p>}
+    {assembly.insulation.map((item, index) => <LayerEntry key={item.id} layer={item} path={base} check={check} change={mutate => layer(item.id, mutate)}
+      title={assembly.insulation.length > 1 ? `Insulation layer ${index + 1}` : 'Insulation'}
+      first={index === 0 && <>
+        {type !== 'slab' && <MeasureEntry label={type === 'rim_joist' ? 'Rim joist length' : 'Insulated wall length'} unit="ft" value={assembly.linearLength}
+          onInvalid={check(`${assembly.id}-length`)} onChange={field => change(next => { next.linearLength = field })} />}
+        <MeasureEntry label={type === 'rim_joist' ? 'Rim joist area, if measured' : 'Insulated area'} unit="sq_ft" unitLabel="ft²" value={assembly.floorArea}
+          onInvalid={check(`${assembly.id}-area`)} onChange={field => change(next => { next.floorArea = field })} />
+        {type === 'slab' && <TextEntry label="Insulation placement" value={assembly.slabInsulationLocation} onChange={field => change(next => { next.slabInsulationLocation = field })} />}</>} />)}
+    {!assembly.insulation.length && <button type="button" className="audit-attic-link" onClick={() => { const added = newLayer(); change(next => { next.insulation.push(structuredClone(added)) }) }}>Add insulation</button>}
+    {(type === 'floor_over' || type === 'wall' && valueOf(foundation.type) === 'basement') &&
+      <FramingEntry id={assembly.id} framing={assembly.framing} check={check} change={mutate => change(next => { mutate(next.framing) })} />}
+    <MoreDetails label="Insulation notes"><LayerNotes layers={assembly.insulation} change={layer} />
+      <TextEntry label="Assembly notes" multiline value={assembly.notes} onChange={field => change(next => { next.notes = field })} /></MoreDetails>
+  </section>
+}
+
+export function FoundationCard({ foundation, open, isNew, session, snapshot, onOpen, onClose }: {
+  foundation: Foundation; open: boolean; isNew: boolean; session: AtticSession; snapshot: AtticSnapshot; onOpen: () => void; onClose: () => void
+}) {
+  const editor = useRecordEditor({ session, snapshot, list, initial: foundation, isNew, keepUntouched: true })
+  const { record, modify, check } = editor
+  const type = valueOf(record.type) as Category | undefined
+  const path = `/envelope/foundations/${encodeURIComponent(record.id)}`
+  const alone = !snapshot.draft?.envelope.foundations.some(item => item.id !== record.id && valueOf(item.type) === type)
+  const detected = type && type in pictures ? foundationLayoutArea(snapshot, type) : null
+  const area = measuredValue(record.area)
+  const active = record.assemblies.filter(part => foundationAssemblyApplicable(record, part))
+  const perimeter = amount(record.wallLength), height = amount(record.wallHeight)
+  const name = foundationCategories.find(item => item.code === type)?.label ?? 'Foundation'
+  const assembly = (id: string, mutate: (item: FoundationAssembly) => void) => modify(next => {
+    const found = next.assemblies.find(item => item.id === id)
+    if (found) mutate(found)
+  })
+  const text = (options: readonly { code: string; label: string }[], field: Field<string>) => options.find(item => item.code === valueOf(field))?.label
+  return <RecordCard path={path} title={isNew ? `New: ${foundationTitle(record)}` : foundationTitle(record)} subtitle="Saves as you go" icon="foundation" picture={type && type in pictures ? illustration(pictures[type]) : null}
+    open={open} isNew={isNew} changed={editor.changed} blocked={editor.blocked}
+    value={areaText(record.area) ?? (detected !== null && alone ? feet(detected) : null)}
+    source={area === null && detected !== null && alone && 'Home Layout area'}
+    facts={[perimeter !== null && `${formatMeasurement(perimeter, 'length')} ft perimeter`, height !== null && `${formatMeasurement(height, 'length')} ft high`,
+      type === 'basement' && text(catalogs.basementWallConditions, record.wallCondition), type === 'crawlspace' && text(catalogs.crawlConditions, record.crawlCondition),
+      type === 'slab' && text(slabChoices, record.slabInsulation), ...active.map(part => `${foundationAssemblyTitle(part, record).replace(' Insulation', '')}: ${insulationFacts(part.insulation).filter(Boolean).join(', ') || 'details not entered'}`),
+      record.assemblies.length > active.length && `${record.assemblies.length - active.length} saved, not applicable`]}
+    missing={[unanswered(record.area) && !(detected !== null && alone) && 'area', type !== 'slab' && unanswered(record.wallLength) && 'wall perimeter', type !== 'slab' && unanswered(record.wallHeight) && 'wall height',
+      type === 'basement' && unanswered(record.wallCondition) && 'wall finish', type === 'crawlspace' && unanswered(record.crawlInsulationConfiguration) && 'insulation location', type === 'slab' && unanswered(record.slabInsulation) && 'slab insulation']}
+    onOpen={onOpen} onDone={() => { editor.finish(); onClose() }} onCancel={() => { if (isNew) { editor.remove(); onClose() } else editor.undo() }}
+    onDelete={() => { editor.remove(); onClose() }} deleteNote="Delete this foundation and its insulation records?">
+    <EntryGroup title={type === 'slab' ? 'Slab' : `${name} walls and area`}>
+      <MeasureEntry label={`${name} area`} unit="sq_ft" unitLabel="ft²" value={record.area} path={`${path}/area`} onInvalid={check('area')} onChange={field => modify(next => { next.area = field })}
+        placeholder={detected !== null && alone ? `${formatMeasurement(detected, 'area')} from Home Layout` : undefined}
+        action={detected !== null && alone && area !== null && <button type="button" className="audit-entry-use" onClick={() => modify(next => { next.area = { state: 'unanswered' } })}>Use Layout Value</button>}
+        note={detected === null ? undefined : !alone ? `Home Layout total for this type: ${feet(detected)}. Divide it between these records.` :
+          `From Home Layout: ${feet(detected)}.${area !== null && Math.abs(area - detected) > 0.01 ? ` Your value differs by ${feet(Math.abs(area - detected))}.` : ''}`} />
+      {type !== 'slab' && <>
+        <MeasureEntry label="Wall perimeter" unit="ft" value={record.wallLength} path={`${path}/wallLength`} onInvalid={check('length')} onChange={field => modify(next => { next.wallLength = field })} />
+        <MeasureEntry label="Wall height" unit="ft" presets={[3, 4, 7, 8, 9]} value={record.wallHeight} path={`${path}/wallHeight`} onInvalid={check('height')} onChange={field => modify(next => { next.wallHeight = field })} /></>}
+      {type === 'slab' && <ChoiceEntry label="Slab insulation" options={slabChoices} value={record.slabInsulation as Field<'insulated' | 'uninsulated'>} onChange={field => modify(next => { next.slabInsulation = field })} />}
+    </EntryGroup>
+    {type === 'basement' && <EntryGroup title="Conditions">
+      <ChoiceEntry label="Conditioning status" select options={catalogs.basementConditioningModes} value={record.basementConditioning} onChange={field => modify(next => { next.basementConditioning = field })} />
+      <ChoiceEntry label="Wall finish / construction" select options={catalogs.basementWallConditions} value={record.wallCondition} onChange={field => modify(next => { next.wallCondition = field })} />
+      {record.conditioning.state !== 'unanswered' && <ChoiceEntry label="Previously recorded conditioning" select options={catalogs.conditioning} value={record.conditioning} onChange={field => modify(next => { next.conditioning = field })} />}
+    </EntryGroup>}
+    {type === 'crawlspace' && <EntryGroup title="Conditions">
+      <ChoiceEntry label="Conditioning status" options={catalogs.conditioning} value={record.conditioning} onChange={field => modify(next => { next.conditioning = field })} />
+      <ChoiceEntry label="Crawlspace ventilation / conditioning" select options={catalogs.crawlConditions} value={record.crawlCondition} onChange={field => modify(next => { next.crawlCondition = field })} />
+      <ChoiceEntry label="Insulation location" select options={catalogs.crawlInsulationConfigurations} value={record.crawlInsulationConfiguration} onChange={field => modify(next => { next.crawlInsulationConfiguration = field })} />
+    </EntryGroup>}
+    {record.assemblies.map(part => <AssemblyFields key={part.id} assembly={part} foundation={record} path={path} check={check} change={mutate => assembly(part.id, mutate)}
+      remove={() => modify(next => { next.assemblies = next.assemblies.filter(item => item.id !== part.id) })} />)}
+    <div className="audit-ff-add-assemblies">{foundationAssemblyActions(record).map(action => <button type="button" className="audit-attic-add" key={action.type}
+      onClick={() => { const added = newFoundationAssembly(action.type); modify(next => { next.assemblies.push(structuredClone(added)) }) }}><Icon name="plus" />Add {action.label.toLowerCase()} insulation</button>)}</div>
+    <MoreDetails label="Foundation notes"><TextEntry label="Foundation notes" multiline value={record.notes} onChange={field => modify(next => { next.notes = field })} /></MoreDetails>
+  </RecordCard>
+}
 
 export function FoundationsWorkspace({ session, snapshot }: { session: AtticSession; snapshot: AtticSnapshot }) {
-  const [editor, setEditor] = useState<Editor | null>(null)
+  const cards = useRecordCards<Foundation, Category>()
   const [associationError, setAssociationError] = useState<string | null>(null)
   const foundations = snapshot.draft?.envelope.foundations ?? []
-  const base = foundations.filter(item => foundationType(item) === 'basement' || foundationType(item) === 'crawlspace')
-  const unassigned = foundations.filter(item => !foundationCategories.some(category => category.code === foundationType(item)))
-  const openNew = (category: Category) => {
-    setEditor({ kind: 'foundation', record: newFoundation(category), isNew: true })
-  }
+  const base = foundations.filter(item => ['basement', 'crawlspace'].includes(valueOf(item.type) ?? ''))
+  const unassigned = foundations.filter(item => !foundationCategories.some(category => category.code === valueOf(item.type)))
   const associate = async (parentId: string, assemblyId: string, destinationId: string) => {
     setAssociationError(null)
     try {
       await session.saveModal(job => {
         const source = job.envelope.foundations.find(item => item.id === parentId)
         const destination = job.envelope.foundations.find(item => item.id === destinationId)
-        if (!source || !destination || !['basement', 'crawlspace'].includes(foundationType(destination) ?? ''))
+        if (!source || !destination || !['basement', 'crawlspace'].includes(valueOf(destination.type) ?? ''))
           throw new Error('The foundation changed. Review the latest audit before associating the rim joist.')
         const index = source.assemblies.findIndex(item => item.id === assemblyId)
-        if (index < 0 || valueOf(source.assemblies[index].type) !== 'rim_joist' ||
-          destination.assemblies.some(item => item.id === assemblyId))
+        if (index < 0 || valueOf(source.assemblies[index].type) !== 'rim_joist' || destination.assemblies.some(item => item.id === assemblyId))
           throw new Error('The rim joist changed. Review the latest audit before associating it.')
         destination.assemblies.push(source.assemblies.splice(index, 1)[0])
         if (source.type.state === 'unanswered' && source.assemblies.length === 0)
@@ -50,294 +134,34 @@ export function FoundationsWorkspace({ session, snapshot }: { session: AtticSess
       setAssociationError(cause instanceof Error ? cause.message : 'Association failed. The rim joist remains unassigned.')
     }
   }
+  const card = (item: Foundation, isNew = false) => <FoundationCard key={item.id} foundation={item} isNew={isNew} open={cards.openId === item.id} session={session} snapshot={snapshot}
+    onOpen={() => cards.open(item.id)} onClose={cards.close} />
   return <section className="audit-ff-workspace" aria-label="Foundations">
-    <p className="audit-attic-muted">Foundation distribution remains in Building Information. Enter wall perimeter and height
-      from field measurements; Home Layout does not classify exterior boundaries or foundation-level heights.</p>
-    <div className="audit-attic-overview">{foundationCategories.map(category => {
-      const group = foundations.filter(item => foundationType(item) === category.code)
-      const mapped = category.code === 'slab' ? null : foundationLayoutArea(snapshot, category.code)
-      return <section className="audit-attic-category" key={category.code}>
-        <div className="audit-assembly-heading"><img src={illustration(foundationPictures[category.code])} alt="" />
-          <div><strong>{category.label}</strong><small>{group.length} recorded</small></div></div>
-        {mapped !== null && <p className="audit-attic-category-coverage">From Home Layout · {formatMeasurement(mapped, 'area')} sq ft</p>}
-        {group.map(item => <div key={item.id}>
-          <button type="button" className="audit-attic-summary audit-attic-assembly-row"
-            onClick={() => setEditor({ kind: 'foundation', record: item, isNew: false })}>
-            <strong>{foundationTitle(item)}</strong>
-            <span>{measuredValue(item.area) !== null ? `${formatMeasurement(measuredValue(item.area)!, 'area')} sq ft` :
-              mapped !== null && group.length === 1 ? `${formatMeasurement(mapped, 'area')} sq ft · Home Layout` : 'Area not entered'}</span>
-            <span>{item.assemblies.filter(part => foundationAssemblyApplicable(item, part)).length} active insulation assemblies</span>
-          </button>
-          {item.assemblies.map(assembly => <button key={assembly.id} type="button"
-            className="audit-attic-summary audit-attic-assembly-row"
-            onClick={() => setEditor({ kind: 'assembly', parent: item, record: assembly, isNew: false })}>
-            {foundationAssemblyTitle(assembly, item)} · {foundationAssemblyApplicable(item, assembly)
-              ? `${assembly.insulation.length} insulation ${assembly.insulation.length === 1 ? 'layer' : 'layers'}` : 'Saved · not currently applicable'}
-          </button>)}
-        </div>)}
-        <button type="button" className="audit-attic-add" onClick={() => openNew(category.code)}>
-          <Icon name="plus" />Add {category.label.toLowerCase()}</button>
+    <p className="audit-attic-muted">Walls, conditions and insulation for each foundation. How the home divides between types is set in Building.</p>
+    <div className="audit-assembly-sections">{foundationCategories.map(category => {
+      const group = foundations.filter(item => valueOf(item.type) === category.code)
+      const detected = detectedFoundation(snapshot, category.code)
+      const fresh = cards.fresh?.context === category.code ? cards.fresh.record : null
+      return <section className="audit-attic-category" key={category.code} aria-label={category.label}>
+        <div className="audit-assembly-heading"><img src={illustration(pictures[category.code])} alt="" />
+          <div><strong>{category.label}</strong><small>{group.length ? `${group.length} assessed` : detected ? 'In Home Layout · not assessed yet' : 'Not recorded'}</small></div>
+          <button type="button" className="audit-attic-add" disabled={fresh !== null} onClick={() => cards.add(newFoundation(category.code), category.code)}><Icon name="plus" />
+            {detected && !group.length ? 'Assess' : 'Add'} {category.label.toLowerCase()}</button></div>
+        {detected && <p className="audit-record-detected"><Icon name="layout" /><b>{feet(detected.area)} of {category.label.toLowerCase()}</b> from Home Layout.
+          {!detected.clear ? ` ${detected.note}` : !group.length ? ' Wall height, perimeter, finish and insulation still need an assessment.' : ''}</p>}
+        <div className="audit-record-stack">{fresh && card(fresh, true)}{group.filter(item => item.id !== fresh?.id).map(item => card(item))}</div>
       </section>
     })}</div>
     {unassigned.length > 0 && <section className="audit-attic-category audit-ff-legacy" aria-label="Unassigned foundation records">
-      <div className="audit-attic-category-header"><strong>Unassigned foundation records</strong>
-        <small>{unassigned.length} saved</small></div>
+      <div className="audit-attic-category-header"><strong>Unassigned foundation records</strong><small>{unassigned.length} saved</small></div>
       <p className="audit-ff-legacy-note">Previously saved observations remain available. Assign rim joists only after identifying their foundation.</p>
-      {unassigned.map(parent => <div key={parent.id}>
-        <button type="button" className="audit-attic-summary" onClick={() => setEditor({
-          kind: 'foundation', record: parent, isNew: false,
-        })}>Foundation type not entered · {parent.assemblies.length} saved assemblies</button>
-        {parent.assemblies.map(part => <div key={part.id}>
-          <button type="button" className="audit-attic-summary" onClick={() => setEditor({
-            kind: 'assembly', parent, record: part, isNew: false,
-          })}>{foundationAssemblyTitle(part, parent)}</button>
-          {valueOf(part.type) === 'rim_joist' && base.length > 0 && <label className="audit-attic-association">
-            Associate with foundation
-            <select value="" onChange={event => { if (event.target.value) void associate(parent.id, part.id, event.target.value) }}>
-              <option value="">Choose foundation...</option>
-              {base.map((item, index) => <option key={item.id} value={item.id}>{foundationTitle(item)} {index + 1}</option>)}
-            </select>
-          </label>}
-        </div>)}
-      </div>)}
+      <div className="audit-record-stack">{unassigned.map(parent => <div key={parent.id}>{card(parent)}
+        {parent.assemblies.filter(part => valueOf(part.type) === 'rim_joist' && base.length > 0).map(part => <label key={part.id} className="audit-attic-association">Associate with foundation
+          <select value="" onChange={event => { if (event.target.value) void associate(parent.id, part.id, event.target.value) }}>
+            <option value="">Choose foundation...</option>
+            {base.map((item, index) => <option key={item.id} value={item.id}>{foundationTitle(item)} {index + 1}</option>)}
+          </select></label>)}</div>)}</div>
       {associationError && <p role="alert">{associationError}</p>}
     </section>}
-    {editor && <FoundationModal key={editor.record.id} editor={editor} session={session}
-      snapshot={snapshot} onClose={() => setEditor(null)} />}
   </section>
-}
-
-export function FoundationModal({ editor, session, snapshot, onClose }: {
-  editor: Editor; session: AtticSession; snapshot: AtticSnapshot; onClose: () => void
-}) {
-  const [record, setRecord] = useState(() => structuredClone(editor.record))
-  const [activeAssemblyId, setActiveAssemblyId] = useState<string | null>(null)
-  const [invalid, setInvalid] = useState<Record<string, boolean>>({})
-  const [saving, setSaving] = useState(false)
-  const [deleting, setDeleting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const lock = useRef(false)
-  const dialog = useEditingDialog()
-  const foundation = editor.kind === 'foundation' ? record as Foundation : null
-  const assembly = editor.kind === 'assembly' ? record as FoundationAssembly : null
-  const changeFoundation = (mutate: (item: Foundation) => void) => setRecord(current => {
-    const next = structuredClone(current) as Foundation; mutate(next); return next
-  })
-  const changeAssembly = (mutate: (item: FoundationAssembly) => void) => setRecord(current => {
-    const next = structuredClone(current) as FoundationAssembly; mutate(next); return next
-  })
-  const check = (key: string) => (bad: boolean) => setInvalid(current => ({ ...current, [key]: bad }))
-  const clearAssemblyValidation = () => setInvalid(previous => Object.fromEntries(Object.entries(previous)
-    .filter(([key]) => ['area', 'length', 'height'].includes(key))))
-  const save = async (remove = false) => {
-    if (lock.current || !remove && Object.values(invalid).some(Boolean)) return
-    lock.current = true; setSaving(true); setError(null)
-    try {
-      await session.saveModal(job => {
-        const foundations = job.envelope.foundations
-        if (editor.kind === 'foundation') {
-          const index = foundations.findIndex(item => item.id === record.id)
-          if (editor.isNew && index >= 0 || !editor.isNew && index < 0)
-            throw new Error('This foundation changed elsewhere. Review the latest audit.')
-          if (remove) foundations.splice(index, 1)
-          else if (index >= 0) {
-            const current = foundations[index]
-            const originallySeen = new Set(editor.record.assemblies.map(item => item.id))
-            const draft = record as Foundation
-            foundations[index] = { ...draft, assemblies: [
-              ...current.assemblies.filter(item => !originallySeen.has(item.id) &&
-                !draft.assemblies.some(other => other.id === item.id)),
-              ...draft.assemblies,
-            ] }
-          } else foundations.push(record as Foundation)
-        } else {
-          let parent = foundations.find(item => item.id === editor.parent.id)
-          if (!parent && editor.parentNew && !remove) {
-            parent = structuredClone(editor.parent)
-            foundations.push(parent)
-          }
-          if (!parent) throw new Error('This foundation was removed. Review the latest audit.')
-          const index = parent.assemblies.findIndex(item => item.id === record.id)
-          if (editor.isNew && index >= 0 || !editor.isNew && index < 0)
-            throw new Error('This insulation assembly changed elsewhere. Review the latest audit.')
-          if (remove) {
-            parent.assemblies.splice(index, 1)
-            if (parent.type.state === 'unanswered' && parent.assemblies.length === 0)
-              foundations.splice(foundations.indexOf(parent), 1)
-          }
-          else if (index >= 0) parent.assemblies[index] = record as FoundationAssembly
-          else parent.assemblies.push(record as FoundationAssembly)
-        }
-      })
-      onClose()
-    } catch (cause) {
-      setError(cause instanceof AuditRepositoryError && cause.code === 'conflict'
-        ? 'The audit changed elsewhere. Your entries remain here; reload the audit before retrying.'
-        : cause instanceof Error ? cause.message : 'Saving failed. Your entries remain here.')
-    } finally { lock.current = false; setSaving(false) }
-  }
-  const type = foundation ? foundationType(foundation) : valueOf(assembly!.type)
-  const activeAssembly = foundation?.assemblies.find(item => item.id === activeAssemblyId) ?? assembly
-  const editActiveAssembly = (mutate: (item: FoundationAssembly) => void) => {
-    if (foundation) changeFoundation(item => {
-      const current = item.assemblies.find(part => part.id === activeAssemblyId)
-      if (current) mutate(current)
-    })
-    else changeAssembly(mutate)
-  }
-  const mapped = foundation && ['basement', 'crawlspace'].includes(type ?? '') ?
-    foundationLayoutArea(snapshot, type as 'basement' | 'crawlspace') : null
-  const currentArea = foundation ? measuredValue(foundation.area) : null
-  const sameCategoryCount = snapshot.draft?.envelope.foundations.filter(item =>
-    item.id !== foundation?.id && foundationType(item) === type).length ?? 0
-  const remainingArea = sameCategoryCount === 0 ? mapped : null
-  const contextFoundation = foundation ?? (editor.kind === 'assembly' ? editor.parent : null)
-  const activeApplicable = !!(activeAssembly && contextFoundation &&
-    foundationAssemblyApplicable(contextFoundation, activeAssembly))
-  const changeClassification = (mutate: (item: Foundation) => void) => {
-    changeFoundation(mutate)
-    setActiveAssemblyId(null)
-    clearAssemblyValidation()
-  }
-  const areaNote = remainingArea !== null ? <p className="audit-attic-modal-note audit-ff-source" role="status">
-    From Home Layout · {formatMeasurement(remainingArea, 'area')} sq ft
-    {currentArea !== null && Math.abs(currentArea - remainingArea) > 0.01 &&
-      ` · Manual value differs by ${formatMeasurement(Math.abs(currentArea - remainingArea), 'area')} sq ft`}
-    {currentArea !== null && <button className="audit-attic-link" type="button" onClick={() =>
-      changeFoundation(item => { item.area = { state: 'unanswered' } })}>Use Layout Value</button>}
-  </p> : mapped !== null && sameCategoryCount > 0 ?
-    <p className="audit-attic-modal-note audit-ff-source">
-      Home Layout category total: {formatMeasurement(mapped, 'area')} sq ft. Multiple assessments need manually allocated areas.
-    </p> : null
-  return <dialog ref={dialog} className="audit-attic-modal audit-ff-modal audit-design-modal" aria-labelledby="audit-ff-foundation-title"
-    onCancel={event => { if (saving) event.preventDefault(); else onClose() }}>
-    <header className="audit-attic-modal-header"><ModalHeading id="audit-ff-foundation-title" icon="badge"
-      title={foundation ? foundationTitle(foundation) : foundationAssemblyTitle(assembly!, editor.kind === 'assembly' ? editor.parent : undefined)}
-      subtitle="Foundation conditions and insulation" />
-      <button type="button" className="audit-attic-modal-close" disabled={saving}
-        aria-label="Close without saving" onClick={onClose}><Icon name="close" /></button></header>
-    <div className="audit-attic-modal-body">
-      {foundation && <>
-        <OptionalField label={`${type === 'basement' ? 'Basement' : type === 'crawlspace' ? 'Crawlspace' : 'Foundation'} area`}
-          value={foundation.area} unit="sq_ft" onInvalid={check('area')}
-          placeholder={remainingArea !== null ? `${formatMeasurement(remainingArea, 'area')} from Home Layout` : undefined}
-          onChange={field => changeFoundation(item => { item.area = field })} />
-        {type === 'slab' && areaNote}
-        {type !== 'slab' && <>
-          <OptionalField label="Foundation wall perimeter" value={foundation.wallLength} unit="ft"
-            onInvalid={check('length')} onChange={field => changeFoundation(item => { item.wallLength = field })} />
-          {areaNote}
-          <OptionalField label="Foundation wall height" value={foundation.wallHeight} unit="ft"
-            onInvalid={check('height')} onChange={field => changeFoundation(item => { item.wallHeight = field })} />
-          {type === 'basement' && <OptionalField label="Conditioning status" value={foundation.basementConditioning}
-            options={catalogs.basementConditioningModes} observations preferSelect
-            onChange={field => changeFoundation(item => { item.basementConditioning = field })} />}
-          {type === 'crawlspace' && <OptionalField label="Conditioning status" value={foundation.conditioning}
-            options={catalogs.conditioning} observations
-            onChange={field => changeFoundation(item => { item.conditioning = field })} />
-          }
-        </>}
-        {type === 'basement' && <>
-          <OptionalField label="Wall finish / construction" value={foundation.wallCondition} observations
-            options={catalogs.basementWallConditions} onChange={field =>
-              changeClassification(item => { item.wallCondition = field })} />
-          {foundation.conditioning.state !== 'unanswered' && <OptionalField label="Previously recorded conditioning"
-            value={foundation.conditioning} options={catalogs.conditioning} observations
-            onChange={field => changeFoundation(item => { item.conditioning = field })} />}
-        </>}
-        {type === 'crawlspace' && <>
-          <OptionalField label="Crawlspace insulation configuration" value={foundation.crawlInsulationConfiguration}
-            options={catalogs.crawlInsulationConfigurations} observations allowUnknown preferSelect
-            onChange={field => changeClassification(item => { item.crawlInsulationConfiguration = field })} />
-          <OptionalField label="Crawlspace ventilation / conditioning" value={foundation.crawlCondition}
-            options={catalogs.crawlConditions} observations
-            onChange={field => changeFoundation(item => { item.crawlCondition = field })} />
-        </>}
-        <OptionalField label="Foundation notes" value={foundation.notes} multiline
-          onChange={field => changeFoundation(item => { item.notes = field })} />
-        {type === 'slab' && <OptionalField label="Slab insulation" value={foundation.slabInsulation}
-          options={[{ code: 'insulated', label: 'Insulated' }, { code: 'uninsulated', label: 'Uninsulated' }]}
-          allowUnknown onChange={field => changeClassification(item => { item.slabInsulation = field })} />}
-        <section className="audit-ff-layers" aria-label="Foundation insulation assemblies">
-          <h3>Insulation assemblies</h3>
-          {foundation.assemblies.some(part => !foundationAssemblyApplicable(foundation, part)) &&
-            <p className="audit-ff-legacy-note">Saved insulation observations not applicable to the current selection are retained for review, not counted as active.</p>}
-          {foundation.assemblies.map((part, index) => <button key={part.id} type="button"
-            className="audit-attic-summary audit-attic-assembly-row"
-            aria-pressed={activeAssemblyId === part.id}
-            onClick={() => { clearAssemblyValidation(); setActiveAssemblyId(part.id) }}>
-            {foundationAssemblyTitle(part, foundation)} {index + 1} · {foundationAssemblyApplicable(foundation, part)
-              ? `${part.insulation.length} insulation ${part.insulation.length === 1 ? 'layer' : 'layers'}`
-              : 'Saved · not currently applicable'}
-          </button>)}
-          <div className="audit-ff-add-assemblies">
-            {foundationAssemblyActions(foundation).map(action =>
-              <button type="button" className="audit-attic-link" key={action.type} onClick={() => {
-                const added = newFoundationAssembly(action.type)
-                changeFoundation(item => { item.assemblies.push(added) })
-                clearAssemblyValidation()
-                setActiveAssemblyId(added.id)
-              }}>Add {action.label.toLowerCase()} insulation</button>)}
-          </div>
-          {activeAssemblyId && <button type="button" className="audit-attic-delete"
-            onClick={() => {
-              const removed = foundation.assemblies.find(part => part.id === activeAssemblyId)
-              changeFoundation(item => { item.assemblies = item.assemblies.filter(part => part.id !== activeAssemblyId) })
-              setInvalid(previous => {
-                const next = { ...previous }
-                delete next[`${activeAssemblyId}-length`]
-                delete next[`${activeAssemblyId}-area`]
-                delete next[`${activeAssemblyId}-framing-depth`]
-                delete next[`${activeAssemblyId}-framing-spacing`]
-                removed?.insulation.forEach(layer => {
-                  delete next[`${layer.id}-thickness`]
-                  delete next[`${layer.id}-r`]
-                })
-                return next
-              })
-              setActiveAssemblyId(null)
-            }}>Remove selected insulation assembly</button>}
-        </section>
-      </>}
-      {activeAssembly && <>
-        {foundation && <h3 className="audit-ff-layers">{foundationAssemblyTitle(activeAssembly, foundation)} details</h3>}
-        {!activeApplicable && <p className="audit-ff-legacy-note">
-          This saved observation is not applicable to the current foundation selection. Its data is preserved for review.</p>}
-        {valueOf(activeAssembly.type) !== 'slab' && <OptionalField key={`${activeAssembly.id}-length`}
-          label={valueOf(activeAssembly.type) === 'rim_joist' ? 'Rim-joist linear length' : 'Insulated wall length'}
-          value={activeAssembly.linearLength} unit="ft" onInvalid={check(`${activeAssembly.id}-length`)}
-          onChange={field => editActiveAssembly(item => { item.linearLength = field })} />}
-        <OptionalField key={`${activeAssembly.id}-area`}
-          label={valueOf(activeAssembly.type) === 'rim_joist' ? 'Rim-joist area (only if measured)' : 'Insulated area'}
-          value={activeAssembly.floorArea} unit="sq_ft" onInvalid={check(`${activeAssembly.id}-area`)}
-          onChange={field => editActiveAssembly(item => { item.floorArea = field })} />
-        {valueOf(activeAssembly.type) === 'slab' && <OptionalField label="Insulation placement"
-          value={activeAssembly.slabInsulationLocation} onChange={field => editActiveAssembly(item => {
-            item.slabInsulationLocation = field
-          })} />}
-        {(valueOf(activeAssembly.type) === 'floor_over' || valueOf(activeAssembly.type) === 'wall' &&
-          contextFoundation && foundationType(contextFoundation) === 'basement') &&
-          <FramingFields framing={activeAssembly.framing}
-            onInvalid={(field, bad) => check(`${activeAssembly.id}-framing-${field}`)(bad)}
-            onChange={mutate => editActiveAssembly(item => { mutate(item.framing) })} />}
-        <div className="audit-ff-layers">
-          {activeAssembly.insulation.length > 1 && <p className="audit-ff-legacy-note">Existing multiple insulation layers are retained separately. Review each layer before changing this assembly.</p>}
-          <InsulationLayers layers={activeAssembly.insulation} onInvalid={(key, bad) => check(key)(bad)}
-            onChange={layers => editActiveAssembly(item => { item.insulation = layers })} singleConfiguration />
-        </div>
-        <OptionalField key={`${activeAssembly.id}-notes`}
-          label="Insulation notes"
-          value={activeAssembly.notes} multiline onChange={field => editActiveAssembly(item => { item.notes = field })} />
-      </>}
-      {error && <p role="alert">{error}</p>}
-      {deleting && <p role="alert">Delete this record? This cannot be undone.</p>}
-    </div>
-    <footer className="audit-attic-modal-footer">
-      {!editor.isNew && <button type="button" className="audit-attic-delete" disabled={saving}
-        onClick={() => deleting ? void save(true) : setDeleting(true)}>{deleting ? 'Confirm delete' : 'Delete'}</button>}
-      <button type="button" className="audit-button audit-button-secondary" disabled={saving} onClick={onClose}>Cancel</button>
-      <button type="button" className="audit-button" disabled={saving || Object.values(invalid).some(Boolean)}
-        onClick={() => { void save() }}>{saving ? 'Saving...' : 'Save assessment'}</button>
-    </footer>
-  </dialog>
 }

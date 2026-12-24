@@ -21,6 +21,11 @@ export interface AtticSnapshot {
   inputs: Readonly<Record<string, string>>
   errors: Readonly<Record<string, string>>
 }
+// Everything edited through this session. Edits made while a save is running are kept for each of these.
+const editedParts = ['envelope', 'testing', 'hvacZones', 'hvacSystems', 'distributionSystems', 'waterHeaters', 'improvements'] as const
+const partNames: Record<typeof editedParts[number], string> = { envelope: 'Envelope', testing: 'Diagnostics', hvacZones: 'HVAC zones',
+  hvacSystems: 'HVAC equipment', distributionSystems: 'Distribution', waterHeaters: 'Water heating', improvements: 'Replacement plans' }
+const copyPart = <K extends typeof editedParts[number]>(target: AuditJob, source: AuditJob, key: K) => { target[key] = structuredClone(source[key]) }
 type PendingText = { value: string; commit: (value: string) => void }
 
 export class AtticSession {
@@ -34,6 +39,7 @@ export class AtticSession {
   private running: Promise<void> | null = null
   private modalSaving: Promise<void> | null = null
   private epoch = 0
+  private guards = new Map<string, string>()
   readonly id: string
   private repository: AtticRepository
   private onSaved: () => void
@@ -98,6 +104,11 @@ export class AtticSession {
       this.publish({ errors: { ...this.snapshot.errors, [id]: message } })
     }
   }
+  // An inline entry that cannot be saved yet. Autosave continues for the rest; leaving the section waits for it.
+  guard(id: string, message: string | null) {
+    if (message === null) this.guards.delete(id)
+    else this.guards.set(id, message)
+  }
   private queue() {
     if (this.timer) clearTimeout(this.timer)
     if (!this.snapshot.error) this.timer = setTimeout(() => { void this.save() }, 400)
@@ -119,8 +130,8 @@ export class AtticSession {
       const saved = await this.repository.saveAtticSnapshot(copy, settings?.revision ?? null, changed)
       const later = this.snapshot.draft !== draft || this.snapshot.preferences !== preferences || this.pending.size > 0
       const rebased = later && this.snapshot.draft
-        ? { ...saved.job, envelope: structuredClone(this.snapshot.draft.envelope),
-          testing: structuredClone(this.snapshot.draft.testing) } : saved.job
+        ? structuredClone(saved.job) : saved.job
+      if (later && this.snapshot.draft) for (const key of editedParts) copyPart(rebased, this.snapshot.draft, key)
       this.publish({ job: saved.job, settings: saved.settings, draft: rebased,
         preferences: later ? this.snapshot.preferences : saved.settings,
         dirty: later, saving: false, saved: !later, error: null })
@@ -134,6 +145,8 @@ export class AtticSession {
     if (this.modalSaving) await this.modalSaving
     for (const id of [...this.pending.keys()]) this.commitText(id)
     if (Object.keys(this.snapshot.errors).length) throw new Error('Correct the highlighted attic entries before leaving.')
+    const [blocked] = this.guards.values()
+    if (blocked) throw new Error(blocked)
     if (this.snapshot.error) throw this.snapshot.error
     while (this.snapshot.dirty || this.snapshot.saving) {
       await this.save()
@@ -181,13 +194,11 @@ export class AtticSession {
     const { review, job, draft, settings: baseSettings, preferences } = this.snapshot
     if (!review || !draft || !job) throw new Error('Review the latest attic record first.')
     const merged = structuredClone(review.job)
-    if (JSON.stringify(job.envelope) !== JSON.stringify(draft.envelope))
-      merged.envelope = structuredClone(draft.envelope)
-    if (JSON.stringify(job.testing) !== JSON.stringify(draft.testing)) {
-      if (JSON.stringify(job.testing) !== JSON.stringify(review.job.testing)) {
-        throw new Error('Diagnostics also changed in another tab. This draft was retained; reconcile the two versions before saving.')
-      }
-      merged.testing = structuredClone(draft.testing)
+    for (const key of editedParts) {
+      if (JSON.stringify(job[key]) === JSON.stringify(draft[key])) continue
+      if (key !== 'envelope' && JSON.stringify(job[key]) !== JSON.stringify(review.job[key]))
+        throw new Error(`${partNames[key]} also changed in another tab. This draft was retained; reconcile the two versions before saving.`)
+      copyPart(merged, draft, key)
     }
     const latest = review.settings ?? createMeasurementSettings()
     const base = baseSettings ?? createMeasurementSettings()

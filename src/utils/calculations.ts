@@ -1,6 +1,7 @@
 import { worldVertices } from './paths.ts'
 import { area, minus, merge, polygon, rect as box, type Shape } from '../model3d/geometry.ts'
 import { isOpenSpace } from "./rectanglePresets.ts";
+import { isAtticArea, isCutout } from "./atticAreas.ts";
 import type { FloorData, FloorPreset, MapEntity, Orientation, Project, WallPoint } from "../types";
 import { inferFloorPresetFromName, isAtticPreset, isBasementPreset, sortFloorsByPresetOrder } from "../constants/floors.ts";
 import { capeCodAverageHeight, getCapeCodGeometry, isCapeCodCeiling } from "./capeCodCeiling.ts";
@@ -173,7 +174,7 @@ function inferSingleLoopArea(floor: FloorData): number {
     return 0;
   }
 
-  const openings = openSpaceCells(floor.entities);
+  const openings = cutoutCells(floor.entities);
   let removed = 0;
   for (const key of openings) {
     const [x, y] = key.split(",").map(Number);
@@ -598,7 +599,7 @@ function getDuplicateBaselineStateForFloor(
 
   if (isAtticPreset(floorPreset)) {
     const baseline = supportingFloor.entities
-      .filter((entity) => entity.type === "rectangle" && Boolean(entity.metadata.unconditioned))
+      .filter((entity) => entity.type === "rectangle" && Boolean(entity.metadata.unconditioned) && !isAtticArea(entity))
       .map((entity) => {
         const b = rectBounds(entity);
         return { x: b.x1, y: b.y1, width: b.x2 - b.x1, height: b.y2 - b.y1 };
@@ -639,12 +640,12 @@ function getDuplicateBaselineStateForFloor(
   };
 }
 
-// A void can be drawn on top of a copied floor. Subtract its grid cells
+// A void or attic area can be drawn on top of a copied floor. Subtract its grid cells
 // even when a larger, conditioned rectangle is still underneath it.
-function openSpaceCells(rectangles: MapEntity[]): Set<string> {
+export function cutoutCells(rectangles: MapEntity[], matches: (entity: MapEntity) => boolean = isCutout): Set<string> {
   const cells = new Set<string>();
   for (const entity of rectangles) {
-    if (!isOpenSpace(entity)) continue;
+    if (!matches(entity)) continue;
     const { x1, y1, x2, y2 } = rectBounds(entity);
     const polygon = isBumpOutRectangle(entity) ? bumpOutWorldPolygon(entity) : null;
     for (let x = x1; x < x2; x++) {
@@ -697,7 +698,7 @@ function collectOverflowCellsForFloor(floor: FloorData, baselineState: Duplicate
     }
   }
 
-  for (const key of openSpaceCells(rectangles)) {
+  for (const key of cutoutCells(rectangles)) {
     overhangCells.delete(key);
     overUnconditionedCells.delete(key);
   }
@@ -827,7 +828,7 @@ export function conditionedRectangleCells(floor: FloorData): Set<string> {
     }
   }
 
-  for (const key of openSpaceCells(rectangles)) cells.delete(key);
+  for (const key of cutoutCells(rectangles)) cells.delete(key);
   return cells;
 }
 
@@ -849,16 +850,16 @@ function ceilingAverageHeight(entity: MapEntity): number {
   return (Math.max(1, lowHeightFt) + Math.max(1, highHeightFt)) / 2;
 }
 
-// Newer rooms own overlaps. Open Space removes area from all rooms below it.
+// Newer rooms own overlaps. Open Space and attic areas remove area from all rooms below them.
 export function polygonFloorMetrics(rectangles: MapEntity[]) {
   const outline = (e: MapEntity): Shape => isBumpOutRectangle(e)
     ? polygon(bumpOutWorldPolygon(e).map(p => [p.x, p.y]))
     : box(e.x, e.y, e.x + e.width, e.y + e.height);
-  let covered = merge(...rectangles.filter(isOpenSpace).map(outline));
+  let covered = merge(...rectangles.filter(isCutout).map(outline));
   let roof = covered, surface = 0, ceiling = 0, volume = 0;
   const areas = new Map<string, number>();
   for (const e of [...rectangles].reverse()) {
-    if (e.metadata.unconditioned || isOpenSpace(e)) continue;
+    if (e.metadata.unconditioned || isCutout(e)) continue;
     const shape = outline(e);
     const footprint = area(minus(shape, covered));
     areas.set(e.id, footprint);
@@ -922,7 +923,7 @@ function computeFloorMetrics(floor: FloorData, previewEntity: MapEntity | null =
     }
   }
 
-  for (const key of openSpaceCells(rectangles)) {
+  for (const key of cutoutCells(rectangles)) {
     coveredCells.delete(key);
     cellCeilingHeights.delete(key);
   }
@@ -980,11 +981,10 @@ export function calculateProjectMetrics(project: Project, previewEntity: MapEnti
   const orderedFloors = sortFloorsByPresetOrder(project.floors);
   for (const floor of orderedFloors) {
     const preset = floor.floorPreset ?? inferFloorPresetFromName(floor.name);
-    if (!isAtticPreset(preset)) {
-      continue;
-    }
-
-    const atticCells = conditionedRectangleCells(floor);
+    // Regular levels contribute only the areas marked as attic.
+    const atticCells = isAtticPreset(preset)
+      ? conditionedRectangleCells(floor)
+      : cutoutCells(floor.entities, isAtticArea);
     if (atticCells.size === 0) {
       continue;
     }
@@ -1058,7 +1058,7 @@ export function calculateProjectDetailsReport(project: Project): ProjectDetailsR
     let unnamedRectangleCount = 0;
     let unnamedBumpOutCount = 0;
     let floorTotalAreaFt2 = 0;
-    const voidCenters = [...openSpaceCells(rectangles)].map((key) => {
+    const voidCenters = [...cutoutCells(rectangles)].map((key) => {
       const [x, y] = key.split(",").map(Number);
       return { x: x + 0.5, y: y + 0.5 };
     });
@@ -1068,7 +1068,7 @@ export function calculateProjectDetailsReport(project: Project): ProjectDetailsR
       const cutout = voidCenters.filter((center) =>
         polygon ? pointInPolygon(center, polygon) : rectContainsPoint(entity, center),
       ).length;
-      const areaFt2 = isOpenSpace(entity) ? 0 : Math.max(0, rectangleAreaFt2(entity) - cutout);
+      const areaFt2 = isOpenSpace(entity) ? 0 : isAtticArea(entity) ? rectangleAreaFt2(entity) : Math.max(0, rectangleAreaFt2(entity) - cutout);
       floorTotalAreaFt2 += areaFt2;
 
       const normalizedLabel = String(entity.label ?? "").trim();
@@ -1101,7 +1101,7 @@ export function calculateProjectDetailsReport(project: Project): ProjectDetailsR
         label: normalizedLabel,
         shape: isBumpOut ? "bumpout" : "rectangle",
         areaFt2,
-        conditioned: !entity.metadata.unconditioned && !isOpenSpace(entity),
+        conditioned: !entity.metadata.unconditioned && !isCutout(entity),
       };
     });
 

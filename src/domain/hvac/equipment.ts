@@ -35,11 +35,38 @@ export function categoryForType(type: string | undefined, current: Category | un
   if (current === undefined && heatPumpTypes.has(type)) return 'heating_cooling'
   return current
 }
+// Furnace and AC pairs are two physical units sharing one record, each with its own label.
+export const hasSeparateComponents = (system: HvacSystem) =>
+  ['furnace_ac', 'furnace_heat_pump', 'packaged_furnace_ac'].includes(valueOf(system.type) ?? '') ||
+  (valueOf(system.type) === 'other' && valueOf(system.category) === 'heating_cooling')
+type Identity = HvacSystem['identity']
+// Moves entered values into empty places only. Anything that would overwrite another entry stays where it is.
+function moveIdentity(from: Identity, to: Identity) {
+  for (const key of Object.keys(from) as (keyof Identity)[]) {
+    if (from[key].state === 'unanswered' || to[key].state !== 'unanswered') continue
+    ;(to as Record<string, unknown>)[key] = from[key]
+    from[key] = { state: 'unanswered' }
+  }
+}
+// Keeps age, maker, model and serial number with the unit they describe when a record splits or joins.
+function reseatIdentity(system: HvacSystem, wasSeparate: boolean, wasCooling: boolean) {
+  const separate = hasSeparateComponents(system)
+  if (separate === wasSeparate) return
+  if (separate) moveIdentity(system.identity, system[wasCooling ? 'cooling' : 'heating'].identity)
+  else moveIdentity(system[valueOf(system.category) === 'cooling_only' ? 'cooling' : 'heating'].identity, system.identity)
+}
+export function setEquipmentCategory(system: HvacSystem, category: HvacSystem['category']) {
+  const separate = hasSeparateComponents(system), cooling = valueOf(system.category) === 'cooling_only'
+  system.category = category
+  reseatIdentity(system, separate, cooling)
+}
 // Applies a type choice the same way wherever equipment is edited.
 export function setEquipmentType(system: HvacSystem, type: string | undefined) {
+  const separate = hasSeparateComponents(system), cooling = valueOf(system.category) === 'cooling_only'
   system.type = type ? answered(type as EquipmentType) : { state: 'unanswered' }
   const category = categoryForType(type, valueOf(system.category))
   if (category) system.category = answered(category)
+  reseatIdentity(system, separate, cooling)
   const fuel = valueOf(system.heating.fuel)
   if (fuel && !fuelsForHeating(type).some(option => option.code === fuel)) system.heating.fuel = { state: 'unanswered' }
 }

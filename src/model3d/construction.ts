@@ -5,7 +5,8 @@ import type { Material } from './geometry.ts'
 export const assemblyPlaces = ['flat', 'slope', 'vault', 'knee', 'wall', 'garageFloor', 'crawlFloor', 'exposedFloor'] as const
 export type AssemblyPlace = (typeof assemblyPlaces)[number]
 export type EnvelopeSubsection = 'attics' | 'walls' | 'openings' | 'floors' | 'foundations'
-export type Framing = 'joist' | 'rafter' | 'truss' | 'stud' | 'other'
+// Implied by the surface. A framing type saved by an earlier version stays in the audit but is not drawn.
+export type Framing = 'joist' | 'rafter' | 'stud'
 export interface AuditLink {
   subsection: EnvelopeSubsection
   // The audit record to open, in the same form Review uses to open a finding.
@@ -56,7 +57,7 @@ const places: Record<AssemblyPlace, { title: string; framing: Framing; subsectio
   exposedFloor: { title: 'Exposed floor', framing: 'joist', subsection: 'floors' },
 }
 const framingNames: Record<Framing, string> = {
-  joist: 'joists', rafter: 'rafters', truss: 'trusses', stud: 'studs', other: 'framing',
+  joist: 'joists', rafter: 'rafters', stud: 'studs',
 }
 const num = (value: number) => String(Math.round(value * 100) / 100)
 
@@ -78,7 +79,6 @@ function assemble(place: AssemblyPlace, records: Row[], collection: 'ceilings' |
   const record = [...records].sort((a, b) => areaOf(b) - areaOf(a))[0] as Row | undefined
   const construction = record && 'construction' in record ? valueOf(record.construction) : null
   const solid = construction === 'masonry' || construction === 'concrete'
-  const type = (record && valueOf(record.framing.type)) ?? null
   const nominal = (record && valueOf(record.framing.nominalSize)) ?? null
   const depth = (record && (size[nominal ?? ''] ?? inches(valueOf(record.framing.depth)) ?? size[construction ?? ''])) || null
   const spacing = (record && inches(valueOf(record.framing.spacing))) || null
@@ -89,7 +89,7 @@ function assemble(place: AssemblyPlace, records: Row[], collection: 'ceilings' |
     .sort((a, b) => (b.thickness ?? -1) - (a.thickness ?? -1))[0]
   const bare = entry?.code === 'none' || entry?.thickness === 0
   const look = insulation[entry?.code ?? 'fiberglass_batt'] ?? insulation.other
-  const framing = (type as Framing | null) ?? defaults.framing
+  const { framing } = defaults
   const depthIn = Math.min(24, Math.max(1.5, depth ?? assumed.depthIn))
   const spacingIn = Math.min(48, Math.max(6, spacing ?? assumed.spacingIn))
   const thicknessIn = Math.min(30, entry?.thickness ?? assumed.thicknessIn)
@@ -97,7 +97,7 @@ function assemble(place: AssemblyPlace, records: Row[], collection: 'ceilings' |
     .replace('two_by_', '').replace('three', '3').replace('four', '4').replace('six', '6').replace('eight', '8')
     .replace('ten', '10').replace('twelve', '12')
   const part = (value: string, known: boolean) => value + (known ? '' : ' (assumed)')
-  const anyFraming = type !== null || depth !== null || spacing !== null
+  const anyFraming = depth !== null || spacing !== null
   const anyInsulation = entry !== undefined
   return {
     title: defaults.title,
@@ -108,7 +108,7 @@ function assemble(place: AssemblyPlace, records: Row[], collection: 'ceilings' |
       : !anyFraming
         ? `2×6 ${framingNames[framing]}, 24 in on center (assumed)`
         : [`${lumber ? '2×' + lumber : num(depthIn) + ' in'} ${framingNames[framing]}` +
-              (depth === null ? type === null ? ' (assumed)' : ' (size assumed)' : type === null ? ' (type assumed)' : ''),
+              (depth === null ? ' (assumed)' : ''),
             part(`${num(spacingIn)} in on center`, spacing !== null)].join(', '),
     insulationText: solid
       ? entry && !bare ? `${look.label} recorded, location not drawn` : 'None drawn'

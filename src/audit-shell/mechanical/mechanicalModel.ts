@@ -3,14 +3,11 @@ import { distributionSchema, hvacSchema, waterHeaterSchema, type AuditJob, type 
 import { catalogs } from '../../domain/options/catalogs.ts'
 import type { LayoutDocument } from '../../layout/layoutDocument.ts'
 import { validateZones } from '../../domain/hvac/zones.ts'
-import { coolingTypes, electricOnlyTypes, fuelsForHeating, heatingTypes, heatPumpTypes } from '../../domain/hvac/equipment.ts'
+import { coolingTypes, electricOnlyTypes, fuelsForHeating, hasSeparateComponents, heatingTypes, heatPumpTypes } from '../../domain/hvac/equipment.ts'
 
 export type Mode = 'heating' | 'cooling' | 'distribution' | 'water'
-export { coolingTypes, fuelsForHeating, heatingTypes } from '../../domain/hvac/equipment.ts'
+export { coolingTypes, fuelsForHeating, hasSeparateComponents, heatingTypes } from '../../domain/hvac/equipment.ts'
 export const isHeatPump = (system: HvacSystem) => heatPumpTypes.has(valueOf(system.type) ?? '')
-export const hasSeparateComponents = (system: HvacSystem) =>
-  ['furnace_ac', 'furnace_heat_pump', 'packaged_furnace_ac'].includes(valueOf(system.type) ?? '') ||
-  (valueOf(system.type) === 'other' && valueOf(system.category) === 'heating_cooling')
 export function equipmentIdentity(system: HvacSystem, mode: 'heating' | 'cooling') {
   return hasSeparateComponents(system) ? system[mode].identity : system.identity
 }

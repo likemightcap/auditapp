@@ -1,7 +1,6 @@
 import { useRef, useState, type CSSProperties } from 'react'
 import { answered, valueOf } from '../../domain/audit/fields'
 import type { AuditJob } from '../../domain/audit/model'
-import { catalogs } from '../../domain/options/catalogs'
 import type { AtticCategory, MeasurementSettingsInput, ObjectReference } from '../../measurements/model'
 import { measureSelectedMapArea } from '../../measurements/MapDataAdapter'
 import { AuditRepositoryError } from '../../repositories/AuditRepository'
@@ -17,7 +16,8 @@ import { LayoutSourceNote } from '../fields/LayoutSourceNote'
 import { formatMeasurement } from '../fields/measurementFormatting'
 import { atticArea, atticCategories, atticCoverage, ceilingCategory,
   createAtticAssembly, createAtticEntrance } from './atticModel'
-import { AtticEditorModal } from './AtticEditorModal'
+import { EntranceCard } from './EntranceCard'
+import { useRecordCards } from '../useRecordEditor'
 import { AtticSession, type AtticSnapshot } from './AtticSession'
 import { WallsSection } from './WallsSection'
 import { OpeningsSection } from './OpeningsSection'
@@ -34,8 +34,8 @@ const sections = [
   { id: 'floors', navLabel: 'Floors', icon: 'floors' },
   { id: 'foundations', navLabel: 'Foundations', icon: 'foundation' },
 ] as const
-type Editor = { kind: 'ceiling'; category: AtticCategory; record: AuditJob['envelope']['ceilings'][number] } |
-  { kind: 'entrance'; record: AuditJob['envelope']['entrances'][number] }
+type Ceiling = AuditJob['envelope']['ceilings'][number]
+type Entrance = AuditJob['envelope']['entrances'][number]
 
 function AreaEditor({ category, session, snapshot, onClose }: {
   category: AtticCategory; session: AtticSession; snapshot: AtticSnapshot; onClose: () => void
@@ -127,10 +127,10 @@ const categoryNames: Record<AtticCategory, { tile: string; title: string; image:
 function AtticWorkspace({ session, snapshot }: { session: AtticSession; snapshot: AtticSnapshot }) {
   const job = snapshot.draft
   if (!job) throw new Error('Attic editor needs a loaded audit.')
-  const [editor, setEditor] = useState<Editor | null>(null)
+  const cards = useRecordCards<Ceiling, AtticCategory>()
+  const entrances = useRecordCards<Entrance>()
   const [areaEditor, setAreaEditor] = useState<AtticCategory | null>(null)
   const [selected, select] = useState<AtticCategory | null>(null)
-  const [openArea, setOpenArea] = useState<string | null | undefined>(undefined)
   const deducted = snapshot.map?.attic.deductedStorageArea
   const storage = deducted?.status === 'valid' ? deducted.value : 0
   const other = job.envelope.ceilings.filter(item => ceilingCategory(item.type) === null)
@@ -159,9 +159,12 @@ function AtticWorkspace({ session, snapshot }: { session: AtticSession; snapshot
   const recordTitle = (record: typeof records[number], index: number) => chosen === 'KNEE WALL'
     ? `Knee wall ${valueOf(record.kneeWallSubtype) === 'vertical' ? 'vertical ' : valueOf(record.kneeWallSubtype) === 'flat' ? 'flat ' : ''}area ${index + 1}`
     : `Insulation area ${index + 1}`
-  const openId = openArea === undefined ? records[0]?.id : openArea
+  const fresh = cards.fresh?.context === chosen ? cards.fresh.record : null
+  const cardFor = (record: Ceiling, index: number, isNew = false) => <InsulationAreaCard key={record.id} ceiling={record} category={chosen} title={isNew ? `New ${name.title.toLowerCase()} area` : recordTitle(record, index)}
+    session={session} snapshot={snapshot} mappedArea={mappedArea} remaining={coverage.remaining} isNew={isNew}
+    open={cards.openId === record.id} onOpen={() => cards.open(record.id)} onClose={cards.close} />
   return <>
-    <IllustratedChoice label="Attic and ceiling assemblies" value={chosen} onChange={category => { select(category); setOpenArea(undefined) }}
+    <IllustratedChoice label="Attic and ceiling assemblies" value={chosen} onChange={category => { select(category); cards.close() }}
       options={categories.map(item => ({ code: item.category, label: categoryNames[item.category].tile, image: illustration(categoryNames[item.category].image),
         detail: item.records.length || item.area ? `${areaText(item.effective) ?? 'No area'} · ${item.records.length} recorded` : undefined }))} />
     <section className="audit-attic-category" aria-label={`${chosen} insulation`}>
@@ -182,43 +185,32 @@ function AtticWorkspace({ session, snapshot }: { session: AtticSession; snapshot
       {(coverage.overlap || coverage.incomplete || coverage.exceeds || chosen === 'FLAT' && storage > 0) && <p className="audit-attic-muted">
         {[coverage.overlap && 'Areas share a mapped rectangle; review coverage.', coverage.exceeds && 'Coverage exceeds the total area.',
           coverage.incomplete && 'Some areas are not entered.', chosen === 'FLAT' && storage > 0 && `Storage already excluded: ${formatMeasurement(storage, 'area')} ft².`].filter(Boolean).join(' ')}</p>}
-      {records.map((record, index) => <InsulationAreaCard key={record.id} ceiling={record} title={recordTitle(record, index)} session={session}
-        open={openId === record.id} toggle={() => setOpenArea(openId === record.id ? null : record.id)}
-        edit={() => setEditor({ kind: 'ceiling', category: chosen, record })} />)}
-      <button type="button" className="audit-attic-add" onClick={() => {
+      <button type="button" className="audit-attic-add" disabled={fresh !== null} onClick={() => {
         const copy = structuredClone(job)
-        setEditor({ kind: 'ceiling', category: chosen, record: createAtticAssembly(copy, chosen) })
+        cards.add(createAtticAssembly(copy, chosen), chosen)
       }}><Icon name="plus" />Add insulation area</button>
+      <div className="audit-record-stack">
+        {fresh && cardFor(fresh, records.length, true)}
+        {records.map((record, index) => record.id === fresh?.id ? null : cardFor(record, index))}
+      </div>
     </section>
     {/* Review findings open a record by its stable path, including ones in a category that is not showing. */}
     <div hidden>{categories.filter(item => item.category !== chosen).flatMap(item => item.records.map(record =>
       <button key={record.id} type="button" data-review-record={`/envelope/ceilings/${encodeURIComponent(record.id)}`}
-        onClick={() => { select(item.category); setEditor({ kind: 'ceiling', category: item.category, record }) }} />))}</div>
+        onClick={() => { select(item.category); cards.open(record.id) }} />))}</div>
     <section className="audit-attic-entrances" aria-label="Attic entrances">
       <h3>Attic entrances</h3>
-      <div className="audit-attic-entrance-list">
-        {job.envelope.entrances.map((entrance, index) => {
-          const width = valueOf(entrance.width), length = valueOf(entrance.length)
-          const size = width?.kind !== 'range' && length?.kind !== 'range' && width && length
-            ? `${formatMeasurement(width.value, 'length')}″ × ${formatMeasurement(length.value, 'length')}″` : null
-          return <button type="button" key={entrance.id} className="audit-attic-summary"
-            onClick={() => setEditor({ kind: 'entrance', record: entrance })}>
-            <strong>{catalogs.entranceTypes.find(item => item.code === valueOf(entrance.type))?.label ?? `Entrance ${index + 1}`}</strong>
-            {size && <span>{size}</span>}
-            <span>{valueOf(entrance.location) || 'Location not entered'}</span>
-          </button>
-        })}
-        <button type="button" className="audit-attic-add" onClick={() => {
-          const copy = structuredClone(job)
-          setEditor({ kind: 'entrance', record: createAtticEntrance(copy) })
-        }}><Icon name="plus" />Add attic entrance</button>
-      </div>
+      <button type="button" className="audit-attic-add" disabled={entrances.fresh !== null} onClick={() => {
+        const copy = structuredClone(job)
+        entrances.add(createAtticEntrance(copy), undefined)
+      }}><Icon name="plus" />Add attic entrance</button>
+      <div className="audit-record-stack">{[...(entrances.fresh ? [entrances.fresh.record] : []), ...job.envelope.entrances.filter(item => item.id !== entrances.fresh?.record.id)].map(entrance =>
+        <EntranceCard key={entrance.id} entrance={entrance} index={job.envelope.entrances.findIndex(item => item.id === entrance.id)} isNew={entrance.id === entrances.fresh?.record.id}
+          session={session} snapshot={snapshot} open={entrances.openId === entrance.id} onOpen={() => entrances.open(entrance.id)} onClose={entrances.close} />)}</div>
     </section>
     {snapshot.map?.issues.length ? <p className="audit-attic-muted">Some mapped classifications need review in Home Layout.</p> : null}
     {other.length > 0 && <p className="audit-attic-muted">{other.length} other existing ceiling
       {other.length === 1 ? '' : 's'} retained outside these four categories.</p>}
-    {editor && <AtticEditorModal key={editor.record.id} editor={editor} session={session} snapshot={snapshot}
-      mappedArea={mappedArea} onClose={() => setEditor(null)} />}
     {areaEditor && <AreaEditor key={areaEditor} category={areaEditor} session={session} snapshot={snapshot}
       onClose={() => setAreaEditor(null)} />}
   </>

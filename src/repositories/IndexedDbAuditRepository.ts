@@ -14,7 +14,7 @@ import { PROPERTY_PHOTO_SUBSECTION, validatePhotoFiles, type AuditPhotoRepositor
 import type { AuditReportSource } from "./AuditReportSource.ts";
 import { parseLayoutDocument, parseLayoutProject, type LayoutDocument, type LayoutRepository, type LayoutVersion } from "../layout/layoutDocument.ts";
 import type { Project } from "../types";
-import { inferFloorPresetFromName, isAtticPreset } from "../constants/floors.ts";
+import { isAtticObject } from "../utils/atticAreas.ts";
 import {
   decodeMeasurementSettings, getAtticClassification, getKneeWallSubtype, measurementSettingsSchema,
   type EnvelopeLinkKind, type MeasurementContext, type MeasurementRepository, type MeasurementSettings,
@@ -611,7 +611,7 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
                         link.objects.some(ref => !layout.project.floors.some(floor => floor.id === ref.floorId &&
                           floor.entities.some(entity => entity.id === ref.objectId && entity.type === "rectangle" &&
                             (link.category === "KNEE WALL" ? getKneeWallSubtype(entity) !== null :
-                              isAtticPreset(floor.floorPreset ?? inferFloorPresetFromName(floor.name)) &&
+                              isAtticObject(floor, entity) &&
                               getAtticClassification(entity) === link.category))))) {
                       throw new AuditRepositoryError("invalid_data", "New assembly references must identify existing category objects and ceiling assemblies.");
                     }
@@ -699,7 +699,7 @@ export class IndexedDbAuditRepository implements AuditRepository, LayoutReposito
                         link.objects.some(ref => !layout.project.floors.some(floor => floor.id === ref.floorId &&
                           floor.entities.some(entity => entity.id === ref.objectId && entity.type === "rectangle" &&
                             (link.category === "KNEE WALL" ? getKneeWallSubtype(entity) !== null :
-                              isAtticPreset(floor.floorPreset ?? inferFloorPresetFromName(floor.name)) &&
+                              isAtticObject(floor, entity) &&
                               getAtticClassification(entity) === link.category))))) {
                       throw new AuditRepositoryError("invalid_data", "New geometry links must reference current mapped attic objects.");
                     }

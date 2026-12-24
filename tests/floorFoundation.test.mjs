@@ -10,6 +10,7 @@ import { AUDIT_SCHEMA_VERSION, createAuditJob, parseAuditJob } from '../src/doma
 import { decodeAuditRecord } from '../src/repositories/auditMigrations.ts'
 import { IndexedDbAuditRepository } from '../src/repositories/IndexedDbAuditRepository.ts'
 import { AtticSession } from '../src/audit-shell/envelope/AtticSession.ts'
+import { createMeasurementSettings } from '../src/measurements/model.ts'
 import { floorCategories, foundationCategories, garageCoverage, garageOverlap, foundationLayoutArea,
   foundationAssemblyActions, foundationAssemblyApplicable,
   floorTitle, foundationTitle, foundationAssemblyTitle, newFloor, newFoundation, newFoundationAssembly,
@@ -59,7 +60,7 @@ test('garage floor area uses verified conditioned overlap only, never garage foo
   assert.equal(garageOverlap(snapshot), null)
 })
 
-test('only current, complete, conflict-free foundation union areas are offered from Home Layout', () => {
+test('only current, conflict-free foundation union areas are offered from Home Layout', () => {
   const layout = { id: 'layout-a', revision: 3 }
   const map = { source: { layoutId: 'layout-a', layoutRevision: 3 },
     building: { foundation: { completeCoverage: true,
@@ -194,18 +195,20 @@ test('floor and foundation modal saves commit atomically, keep IDs and preserve 
   assert.equal((await repo.getMeasurementContext(job.id)).job.envelope.foundations[0].assemblies.length, 2)
 })
 
-test('floor and foundation workspaces render their focused categories without mutating snapshot', async t => {
+test('floor and foundation cards show their focused entries in place without mutating the snapshot', async t => {
   const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true },
     appType: 'custom' })
   t.after(() => server.close())
-  const { FloorsWorkspace, FloorModal } = await server.ssrLoadModule('/src/audit-shell/envelope/FloorsWorkspace.tsx')
+  const { FloorsWorkspace, FloorCard } = await server.ssrLoadModule('/src/audit-shell/envelope/FloorsWorkspace.tsx')
   const { FoundationsWorkspace } = await server.ssrLoadModule('/src/audit-shell/envelope/FoundationsWorkspace.tsx')
-  const { FoundationModal } = await server.ssrLoadModule('/src/audit-shell/envelope/FoundationsWorkspace.tsx')
+  const { FoundationCard } = await server.ssrLoadModule('/src/audit-shell/envelope/FoundationsWorkspace.tsx')
   const { OptionalField, InsulationLayers } = await server.ssrLoadModule('/src/audit-shell/envelope/FloorFoundationFields.tsx')
   const job = createAuditJob()
   job.envelope.floors.push(newFloor('over_garage'))
   job.envelope.foundations.push(newFoundation('basement'))
-  const snapshot = { draft: job, map: null, layout: null }
+  const snapshot = { draft: job, map: null, layout: null, preferences: createMeasurementSettings() }
+  const shared = { session: {}, snapshot, open: true, isNew: false, onOpen: () => {}, onClose: () => {} }
+  const alone = (kind, record) => ({ ...shared, snapshot: { ...snapshot, draft: { ...job, envelope: { ...job.envelope, [kind]: [record] } } } })
   job.envelope.floors[0].locationDescription = answered('Legacy floor label')
   job.envelope.foundations[0].location = answered('Legacy foundation label')
   const floors = renderToStaticMarkup(createElement(FloorsWorkspace, { session: {}, snapshot }))
@@ -213,49 +216,38 @@ test('floor and foundation workspaces render their focused categories without mu
   assert.match(floors, /Floor Above Garage/)
   assert.match(floors, /Floor Above Unconditioned Crawlspace/)
   assert.doesNotMatch(foundations, /<strong>Rim Joists<\/strong>/)
-  assert.match(foundations, /Foundation distribution remains in Building Information/)
+  assert.match(foundations, /How the home divides between types is set in Building/)
   assert.doesNotMatch(floors + foundations, /Legacy floor label|Legacy foundation label/)
-  const floorModal = renderToStaticMarkup(createElement(FloorModal, {
-    initial: job.envelope.floors[0], isNew: false, snapshot, mapped: null, session: {}, onClose: () => {},
-  }))
-  assert.match(floorModal, /Effective area|Framing depth|Framing spacing/)
+  const floorModal = renderToStaticMarkup(createElement(FloorCard, { ...shared, floor: job.envelope.floors[0], mapped: null }))
+  assert.match(floorModal, /Floor area.*Framing size.*Framing spacing/s)
   assert.match(floorModal, /Floor Above Garage/)
   assert.doesNotMatch(floorModal, /Location \/ identifier|Legacy floor label|Add insulation layer/)
   assert.match(floorModal, /Not observed/)
   assert.doesNotMatch(floorModal, /Observation options/)
-  assert.match(floorModal, /12 in. o.c.|12 in\./)
+  assert.match(floorModal, /in o\.c\./)
+  assert.doesNotMatch(floorModal, /Framing type|Trusses|<dialog/)
   const legacyFloor = structuredClone(job.envelope.floors[0])
   legacyFloor.insulation.push(newInsulation())
-  const legacyModal = renderToStaticMarkup(createElement(FloorModal, {
-    initial: legacyFloor, isNew: false, snapshot, mapped: null, session: {}, onClose: () => {},
-  }))
+  const legacyModal = renderToStaticMarkup(createElement(FloorCard, { ...alone('floors', legacyFloor), floor: legacyFloor, mapped: null }))
   assert.match(legacyModal, /Existing multiple insulation layers are retained separately/)
   assert.match(legacyModal, /Insulation layer 1/)
   assert.match(legacyModal, /Insulation layer 2/)
   assert.doesNotMatch(legacyModal, /Add insulation layer/)
   assert.equal(job.envelope.floors[0].area.state, 'unanswered')
-  const modal = renderToStaticMarkup(createElement(FoundationModal, {
-    editor: { kind: 'foundation', record: newFoundation('basement'), isNew: true },
-    session: {}, snapshot, onClose: () => {},
-  }))
+  const modal = renderToStaticMarkup(createElement(FoundationCard, { ...shared, foundation: newFoundation('basement'), isNew: true }))
   assert.match(modal, /Add rim joist insulation/)
   assert.doesNotMatch(modal, /Add basement wall insulation/)
   assert.match(modal, /Intentional with Continuous Circulation/)
   assert.match(modal, /Add rim joist insulation/)
   assert.doesNotMatch(modal, /Location \/ identifier|Legacy foundation label/)
   assert.match(modal, /Basement Assessment/)
-  assert.doesNotMatch(modal, /Foundation notes observation/)
   assert.doesNotMatch(modal, /Insulation assembly location|Observation options/)
   const insulated = newFoundation('basement')
   insulated.wallCondition = answered('fiberglass_blanket')
-  const conditioned = renderToStaticMarkup(createElement(FoundationModal, {
-    editor: { kind: 'foundation', record: insulated, isNew: true }, session: {}, snapshot, onClose: () => {},
-  }))
+  const conditioned = renderToStaticMarkup(createElement(FoundationCard, { ...shared, foundation: insulated, isNew: true }))
   assert.match(conditioned, /Add basement wall insulation/)
   const slab = newFoundation('slab')
-  const slabModal = renderToStaticMarkup(createElement(FoundationModal, {
-    editor: { kind: 'foundation', record: slab, isNew: true }, session: {}, snapshot, onClose: () => {},
-  }))
+  const slabModal = renderToStaticMarkup(createElement(FoundationCard, { ...shared, foundation: slab, isNew: true }))
   assert.match(slabModal, /Insulated|Uninsulated|Unknown/)
   assert.doesNotMatch(slabModal, /Add slab insulation|Wall \/ edge linear length/)
   const text = renderToStaticMarkup(createElement(OptionalField, {
@@ -302,11 +294,11 @@ test('type-derived titles and legacy multi-layer records survive canonical reloa
     wall.insulation.map(layer => layer.id))
 })
 
-test('foundation modals show mapped source, manual discrepancy, conditional controls and legacy records', async t => {
+test('foundation cards show mapped source, manual discrepancy, conditional controls and legacy records', async t => {
   const server = await createServer({ configFile: false, plugins: [react()], server: { middlewareMode: true },
     appType: 'custom' })
   t.after(() => server.close())
-  const { FoundationModal, FoundationsWorkspace } = await server.ssrLoadModule(
+  const { FoundationCard, FoundationsWorkspace } = await server.ssrLoadModule(
     '/src/audit-shell/envelope/FoundationsWorkspace.tsx')
   const job = createAuditJob()
   const basement = newFoundation('basement')
@@ -319,16 +311,14 @@ test('foundation modals show mapped source, manual discrepancy, conditional cont
   const legacy = newUnclassifiedFoundation()
   legacy.assemblies.push(newFoundationAssembly('rim_joist'))
   job.envelope.foundations.push(basement, crawl, slab, legacy)
-  const snapshot = { draft: job, layout: { id: 'layout', revision: 2 },
+  const snapshot = { draft: job, preferences: createMeasurementSettings(), layout: { id: 'layout', revision: 2 },
     map: { source: { layoutId: 'layout', layoutRevision: 2 },
       building: { foundation: { completeCoverage: true, areas: { basement: 420.25, crawlspace: 280.5 } },
         values: { 'foundation.basement': { status: 'valid' }, 'foundation.crawlspace': { status: 'valid' } } } } }
-  const render = record => renderToStaticMarkup(createElement(FoundationModal, {
-    editor: { kind: 'foundation', record, isNew: false }, snapshot, session: {}, onClose: () => {},
-  }))
+  const render = record => renderToStaticMarkup(createElement(FoundationCard, { foundation: record, isNew: false, open: true, snapshot, session: {}, onOpen: () => {}, onClose: () => {} }))
   const basementHtml = render(basement)
-  assert.match(basementHtml, /From Home Layout · 420 sq ft/)
-  assert.match(basementHtml, /Manual value differs by 30 sq ft/)
+  assert.match(basementHtml, /From Home Layout: 420 ft²/)
+  assert.match(basementHtml, /Your value differs by 30 ft²/)
   assert.match(basementHtml, /Use Layout Value/)
   assert.match(basementHtml, /Saved · not currently applicable/)
   assert.match(basementHtml, /Add rim joist insulation/)
@@ -344,6 +334,12 @@ test('foundation modals show mapped source, manual discrepancy, conditional cont
   const workspace = renderToStaticMarkup(createElement(FoundationsWorkspace, { session: {}, snapshot }))
   assert.match(workspace, /Unassigned foundation records/)
   assert.match(workspace, /Associate with foundation/)
-  assert.match(workspace, /420 sq ft · Home Layout|450 sq ft/)
+  assert.match(workspace, /450 ft²/)
   assert.doesNotMatch(workspace, /<strong>Rim Joists<\/strong>/)
+  // A basement in the layout is a detected type with an area, not a finished assessment and not a missing one.
+  const empty = { ...snapshot, draft: { ...job, envelope: { ...job.envelope, foundations: [] } } }
+  const detected = renderToStaticMarkup(createElement(FoundationsWorkspace, { session: {}, snapshot: empty }))
+  assert.match(detected, /In Home Layout · not assessed yet/)
+  assert.match(detected, /420 ft² of basement<\/b> from Home Layout/)
+  assert.doesNotMatch(detected, /Not applicable/)
 })

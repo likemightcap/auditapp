@@ -6,7 +6,7 @@ import { useRecordRequirements, useSubsectionCompletion } from './review/ReviewC
 
 const completionLabels: Record<CompletionState, string> = {
   not_configured: 'Progress not configured', incomplete: 'Incomplete', complete: 'Complete',
-  attention: 'Attention required', not_applicable: 'Not applicable',
+  attention: 'Attention required', not_applicable: 'Not applicable', optional: 'No required entries',
 }
 const requirementLabels: Record<RequirementState, string> = {
   not_configured: 'Requirements not configured', optional: 'Optional', required_unanswered: 'Required, unanswered',

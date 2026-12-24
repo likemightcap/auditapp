@@ -6,6 +6,7 @@ import { AUDIT_SCHEMA_VERSION, createAuditJob, distributionSchema, hvacSchema, i
   parseAuditJob, waterHeaterSchema } from '../src/domain/audit/model.ts'
 import { decodeAuditRecord } from '../src/repositories/auditMigrations.ts'
 import { IndexedDbAuditRepository } from '../src/repositories/IndexedDbAuditRepository.ts'
+import { setEquipmentType } from '../src/domain/hvac/equipment.ts'
 import { AtticSession } from '../src/audit-shell/envelope/AtticSession.ts'
 import { equipmentIdentity, fuelsForHeating, fuelsForWater, hasTank, markerOptions,
   newHvac, setDistributionEquipment, totalLoad, tonsToBtu, validateMechanical } from '../src/audit-shell/mechanical/mechanicalModel.ts'
@@ -204,4 +205,25 @@ test('mechanical modal transactions preserve state on revision conflicts and rel
   assert.equal(loaded.ef.value.value, 0.58)
   await duplicate.saveModal(draft => { draft.waterHeaters.splice(0, 1) })
   assert.equal((await repo.get(job.id)).waterHeaters.length, 0)
+})
+
+test('splitting a furnace into furnace and AC keeps its identity with heating, and joining it again restores it', () => {
+  const system = newHvac('heating')
+  setEquipmentType(system, 'furnace')
+  system.identity.serialNumber = answered('F-77'); system.identity.approximateAgeYears = answered(18)
+  system.heating.fuel = answered('natural_gas')
+  setEquipmentType(system, 'furnace_ac')
+  assert.deepEqual([equipmentIdentity(system, 'heating').serialNumber.value, equipmentIdentity(system, 'heating').approximateAgeYears.value, system.identity.serialNumber.state], ['F-77', 18, 'unanswered'])
+  assert.equal(equipmentIdentity(system, 'cooling').serialNumber.state, 'unanswered')
+  equipmentIdentity(system, 'cooling').serialNumber = answered('C-12'); system.cooling.capacity = answered({ kind: 'exact', value: 3, unit: 'tons' })
+  setEquipmentType(system, 'furnace')
+  assert.equal(equipmentIdentity(system, 'heating').serialNumber.value, 'F-77')
+  assert.deepEqual([system.cooling.identity.serialNumber.value, system.cooling.capacity.value.value], ['C-12', 3], 'Cooling details were discarded')
+  setEquipmentType(system, 'furnace_ac')
+  assert.deepEqual([equipmentIdentity(system, 'heating').serialNumber.value, equipmentIdentity(system, 'cooling').serialNumber.value, system.heating.fuel.value], ['F-77', 'C-12', 'natural_gas'])
+  // A central AC that gains a furnace keeps its label on the cooling side; nothing entered is overwritten.
+  const ac = newHvac('cooling'); setEquipmentType(ac, 'central_ac')
+  ac.identity.model = answered('AC-1'); ac.cooling.identity.model = answered('OLDER')
+  setEquipmentType(ac, 'furnace_ac')
+  assert.deepEqual([ac.cooling.identity.model.value, ac.identity.model.value, ac.heating.identity.model.state], ['OLDER', 'AC-1', 'unanswered'])
 })

@@ -1,7 +1,7 @@
 import type { CompletionResult, evaluateCompletion } from '../domain/validation/completion'
 import type { SectionId } from './routes'
 
-export type CompletionState = 'not_configured' | 'incomplete' | 'complete' | 'attention' | 'not_applicable'
+export type CompletionState = 'not_configured' | 'incomplete' | 'complete' | 'attention' | 'not_applicable' | 'optional'
 export type RequirementState = 'not_configured' | 'optional' | 'required_unanswered' | 'required_satisfied' | 'not_applicable'
 export interface ProgressPresentation {
   state: CompletionState

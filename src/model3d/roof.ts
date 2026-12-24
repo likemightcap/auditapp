@@ -19,7 +19,7 @@ import {
 } from './geometry.ts'
 import type { Assembly, Construction } from './construction.ts'
 import { BOARD, cavity, rim } from './framing.ts'
-import type { Cell } from './plan.ts'
+import { isLevelAttic, type Cell } from './plan.ts'
 import type { BuildState } from './walls.ts'
 
 // Model gables from the roof footprint, never from a file name or a known
@@ -127,7 +127,7 @@ export function roof(
     sy = h(0, 1) - h(0, 0)
   const sloping = Math.abs(sx) + Math.abs(sy) > eps
   const alongSlope = Math.abs(sx) >= Math.abs(sy)
-  const layer = garage ? 'GarageRoof' : attic ? 'Roof' : 'Cover' + c.order
+  const layer = garage ? 'GarageRoof' : isLevelAttic(c) ? c.layer + 'Roof' : attic ? 'Roof' : 'Cover' + c.order
   const assembly = ceilingAssembly(c, state.construction)
   const lumber = Math.min(1.25, assembly.depthIn / 12)
   // Framing above a sloped ceiling fills the space between the drywall and the roof deck.

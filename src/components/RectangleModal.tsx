@@ -10,6 +10,8 @@ export interface RectangleModalSubmit {
   heightFt: number;
   color: string;
   unconditioned: boolean;
+  // Attic drawn beside living space on a regular level.
+  atticArea?: boolean;
   ceilingType: CeilingType;
   standardHeightFt: number;
   lowHeightFt: number;
@@ -25,6 +27,7 @@ interface RectangleModalProps {
   onDelete?: () => void;
   bumpOutHostEdge?: "top" | "bottom" | "left" | "right" | null;
   isAtticFloor?: boolean;
+  atticPreset?: "Flat" | "Vault";
   floorPreset?: FloorPreset;
   floorUnconditioned?: boolean;
   initialValues: RectangleModalInitialValues;
@@ -186,7 +189,8 @@ export function RectangleModal({
   variant = "modal",
   onDelete,
   bumpOutHostEdge = null,
-  isAtticFloor = false,
+  isAtticFloor: isAtticLevel = false,
+  atticPreset = "Flat",
   floorPreset,
   floorUnconditioned = false,
   initialValues,
@@ -195,7 +199,13 @@ export function RectangleModal({
   onLiveChange,
 }: RectangleModalProps) {
   const isBasementFloor = floorPreset === "BASEMENT_CRAWLSPACE";
-  const labelOptions = isAtticFloor
+  const [atticArea, setAtticArea] = useState(Boolean(initialValues.atticArea));
+  // The tool panel places living space; an existing area is changed to attic from its editor.
+  const canBeAttic = !placement && !isAtticLevel && !isBasementFloor && bumpOutHostEdge === null;
+  const isAtticFloor = isAtticLevel || atticArea;
+  const initialAtticFloor = isAtticLevel || Boolean(initialValues.atticArea);
+  const initialOptions = initialAtticFloor ? ATTIC_LABEL_OPTIONS : isBasementFloor ? BASEMENT_LABEL_OPTIONS : STANDARD_LABEL_OPTIONS;
+  const labelOptions: readonly string[] = isAtticFloor
     ? ATTIC_LABEL_OPTIONS
     : isBasementFloor
       ? BASEMENT_LABEL_OPTIONS
@@ -223,7 +233,7 @@ export function RectangleModal({
   const isBasementSlab = isBasementFloor && labelOption === "Slab";
   const showBasementCrawlspaceUnconditioned = isBasementCrawlspace && !floorUnconditioned;
   const isOpenSpace = labelOption === "Open Space";
-  const effectiveUnconditioned = isBasementSlab || isOpenSpace || unconditioned;
+  const effectiveUnconditioned = atticArea || isBasementSlab || isOpenSpace || unconditioned;
   const effectiveCeilingType: CeilingType = isBasementSlab || isOpenSpace ? "none" : ceilingType;
   const capeCodSpanFt = effectiveCeilingType === "cape-cod-horizontal" ? heightFt : widthFt;
   const capeCodSizeError = isCapeCodCeiling(effectiveCeilingType) && capeCodSpanFt < CAPE_COD_MIN_SPAN_FT;
@@ -233,7 +243,7 @@ export function RectangleModal({
       return;
     }
     setIsLiveChangeReady(false);
-    const resolvedLabel = resolveLabelSelection(initialValues.label ?? "", labelOptions);
+    const resolvedLabel = resolveLabelSelection(initialValues.label ?? "", initialOptions);
     const nextColor = normalizeRectangleColor(initialValues.color);
     const nextWidthFt = clampToPositiveInt(initialValues.widthFt);
     const nextHeightFt = clampToPositiveInt(initialValues.heightFt);
@@ -243,6 +253,7 @@ export function RectangleModal({
     const nextLowHeightFt = clampToPositiveInt(initialValues.lowHeightFt);
     const nextHighHeightFt = clampToPositiveInt(initialValues.highHeightFt);
 
+    setAtticArea(Boolean(initialValues.atticArea));
     setLabelOption(resolvedLabel.option);
     setCustomLabel(resolvedLabel.customLabel);
     setColor(nextColor);
@@ -255,7 +266,7 @@ export function RectangleModal({
     setHighHeightFt(nextHighHeightFt);
     setColorManuallySet(false);
 
-    if (isAtticFloor) {
+    if (initialAtticFloor) {
       setCeilingType("standard");
       setStandardHeightFt(8);
       setLowHeightFt(8);
@@ -264,17 +275,18 @@ export function RectangleModal({
 
     const isBaselineBasementSlab = isBasementFloor && resolvedLabel.option === "Slab";
     initialLivePayloadRef.current = {
-      label: supportsCustomLabel && resolvedLabel.option === "Custom" ? resolvedLabel.customLabel.trim() : resolvedLabel.option,
+      label: resolvedLabel.option === "Custom" ? resolvedLabel.customLabel.trim() : resolvedLabel.option,
       color: nextColor,
       widthFt: nextWidthFt,
       heightFt: nextHeightFt,
       unconditioned: isBaselineBasementSlab ? true : nextUnconditioned,
-      ceilingType: isBaselineBasementSlab ? "none" : isAtticFloor ? "standard" : nextCeilingType,
-      standardHeightFt: isAtticFloor ? 8 : nextStandardHeightFt,
-      highHeightFt: isAtticFloor ? 12 : nextHighHeightFt,
-      lowHeightFt: isAtticFloor ? 8 : nextLowHeightFt,
+      atticArea: Boolean(initialValues.atticArea),
+      ceilingType: isBaselineBasementSlab ? "none" : initialAtticFloor ? "standard" : nextCeilingType,
+      standardHeightFt: initialAtticFloor ? 8 : nextStandardHeightFt,
+      highHeightFt: initialAtticFloor ? 12 : nextHighHeightFt,
+      lowHeightFt: initialAtticFloor ? 8 : nextLowHeightFt,
     };
-  }, [initialValues, isAtticFloor, isOpen, labelOptions]);
+  }, [initialValues, initialAtticFloor, initialOptions, isBasementFloor, isOpen]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -283,7 +295,7 @@ export function RectangleModal({
     }
     const frame = requestAnimationFrame(() => setIsLiveChangeReady(true));
     return () => window.cancelAnimationFrame(frame);
-  }, [initialValues, isAtticFloor, isOpen, labelOptions]);
+  }, [initialValues, initialAtticFloor, initialOptions, isBasementFloor, isOpen]);
 
   useEffect(() => {
     if (!isOpen || !supportsCustomLabel || labelOption !== "Custom") {
@@ -338,6 +350,7 @@ export function RectangleModal({
       widthFt,
       heightFt,
       unconditioned: effectiveUnconditioned,
+      atticArea,
       ceilingType: isAtticFloor ? "standard" : effectiveCeilingType,
       standardHeightFt: isAtticFloor ? 8 : standardHeightFt,
       highHeightFt: isAtticFloor ? 12 : highHeightFt,
@@ -352,6 +365,7 @@ export function RectangleModal({
       baseline.widthFt === payload.widthFt &&
       baseline.heightFt === payload.heightFt &&
       baseline.unconditioned === payload.unconditioned &&
+      baseline.atticArea === payload.atticArea &&
       baseline.ceilingType === payload.ceilingType &&
       baseline.standardHeightFt === payload.standardHeightFt &&
       baseline.highHeightFt === payload.highHeightFt &&
@@ -363,6 +377,7 @@ export function RectangleModal({
     initialLivePayloadRef.current=payload;
     onLiveChange(payload);
   }, [
+    atticArea,
     canSubmit,
     color,
     customLabel,
@@ -398,6 +413,26 @@ export function RectangleModal({
       >
         {isDocked && onDelete && <DeleteObject onDelete={onDelete} />}
         <h2>{shape?"CUSTOM SHAPE":"RECTANGLE"}</h2>
+
+        {canBeAttic && (
+          <div className="modal-row">
+            <label>USE:</label>
+            <div className="choices presets" role="group" aria-label="Use of this area">
+              <button type="button" aria-pressed={!atticArea} onClick={() => {
+                if (!atticArea) return;
+                setAtticArea(false); setLabelOption(""); setCustomLabel(""); setUnconditioned(false);
+                setColor("BLUE"); setColorManuallySet(false); setCeilingType("standard");
+              }}>Living space</button>
+              <button type="button" aria-pressed={atticArea} onClick={() => {
+                if (atticArea) return;
+                setAtticArea(true); setLabelOption(atticPreset); setCustomLabel(""); setUnconditioned(true);
+                setColor(atticPreset === "Vault" ? "YELLOW" : "RED"); setColorManuallySet(false);
+                setCeilingType("standard"); setStandardHeightFt(8); setLowHeightFt(8); setHighHeightFt(12);
+              }}>Attic area</button>
+            </div>
+          </div>
+        )}
+        {atticArea && <p>Attic beside living space. It counts toward attic insulation, not floor area, volume or HVAC zones.</p>}
 
         <div className="modal-row">
           <label>PRESET:</label>
@@ -543,7 +578,7 @@ export function RectangleModal({
           </div>
         )}
 
-        {isAtticFloor && (
+        {isAtticLevel && (
           <div className="modal-row">
             <label>EXCLUDE:</label>
             <label className="modal-checkbox rect-unconditioned-checkbox" htmlFor="rectAtticUnconditioned">
@@ -629,6 +664,7 @@ export function RectangleModal({
                 widthFt,
                 heightFt,
                 unconditioned: effectiveUnconditioned,
+                atticArea,
                 ceilingType: isAtticFloor ? "standard" : effectiveCeilingType,
                 standardHeightFt: isAtticFloor ? 8 : standardHeightFt,
                 highHeightFt: isAtticFloor ? 12 : highHeightFt,

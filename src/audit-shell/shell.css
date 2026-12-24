@@ -138,7 +138,7 @@ html .audit-shell[data-job-workspace="true"] .audit-main {
 .audit-workflow-step .audit-status-marker .audit-status-dot { width: 13px; height: 13px; border-width: 1.5px; }
 .audit-workflow-step .audit-status-marker .audit-status-dot svg { width: 9px; height: 9px; }
 .audit-workflow-step .audit-status-marker .audit-status-dot::after { width: 5px; height: 5px; }
-.audit-workflow-step .audit-status-marker:is([data-state="not_configured"], [data-state="not_applicable"]) { display: none; }
+.audit-workflow-step .audit-status-marker:is([data-state="not_configured"], [data-state="not_applicable"], [data-state="optional"]) { display: none; }
 .audit-workflow-step[aria-current] .audit-status-marker[data-state="complete"] .audit-status-dot { background: #fff; border-color: #fff; color: var(--ui-pine); }
 .audit-workflow-step[aria-current] .audit-status-marker[data-state="incomplete"] .audit-status-dot { background: transparent; border-color: #ffd9a8; }
 

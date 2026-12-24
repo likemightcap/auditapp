@@ -3,8 +3,7 @@ import { answered, valueOf, type Field, type Measurement } from '../../domain/au
 import { catalogs } from '../../domain/options/catalogs'
 import { formatMeasurement } from '../fields/measurementFormatting'
 import { MaterialField } from '../fields/IllustratedChoice'
-import { spacingPresets } from './atticModel'
-import { newInsulation, type Floor, type Insulation } from './floorFoundationModel'
+import { newInsulation, type Insulation } from './floorFoundationModel'
 
 type Observation = 'unanswered' | 'unknown' | 'not_observed' | 'not_applicable'
 const states: { code: Observation; label: string }[] = [
@@ -102,26 +101,6 @@ export function OptionalField<T extends string | Measurement>({ label, value, on
       <small>Saved range: {formatMeasurement(current.lower, 'length')}–{formatMeasurement(current.upper, 'length')} {current.unit}. Enter an exact value to replace it.</small>}
     {invalid && <span role="alert">Enter a nonnegative number.</span>}
   </div>
-}
-export function FramingFields({ framing, onChange, onInvalid }: {
-  framing: Floor['framing']
-  onChange: (change: (framing: Floor['framing']) => void) => void
-  onInvalid: (field: 'depth' | 'spacing', invalid: boolean) => void
-}) {
-  return <>
-    <OptionalField label="Framing type" value={framing.type} options={catalogs.framingTypes} observations
-      onChange={field => onChange(item => { item.type = field })} />
-    <OptionalField label="Framing depth" value={framing.nominalSize} options={catalogs.framingSizes} observations
-      onChange={field => { onInvalid('depth', false); onChange(item => { item.nominalSize = field }) }} />
-    {(valueOf(framing.nominalSize) === 'other' || framing.depth.state !== 'unanswered') &&
-      <OptionalField label="Exact framing depth" value={framing.depth} unit="in"
-        onInvalid={invalid => onInvalid('depth', invalid)}
-        onChange={field => onChange(item => { item.depth = field })} />}
-    <OptionalField label="Framing spacing" value={framing.spacing} unit="in"
-      presets={spacingPresets.map(code => ({ code, label: `${code} in. o.c.` }))}
-      onInvalid={invalid => onInvalid('spacing', invalid)}
-      onChange={field => onChange(item => { item.spacing = field })} />
-  </>
 }
 export function InsulationLayers({ layers, onChange, onInvalid, singleConfiguration = false }: {
   layers: Insulation[]; onChange: (layers: Insulation[]) => void; onInvalid: (key: string, invalid: boolean) => void

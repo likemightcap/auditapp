@@ -26,6 +26,6 @@ export function useSubsectionCompletion() {
       sectionFor(module) === section && subsectionFor(module, path) === id
     if (result.blocking.some(issue => matches(issue.module, issue.path))) return 'attention'
     const units = result.units.filter(unit => matches(unit.module, unit.path))
-    return units.length ? units.every(unit => unit.satisfied) ? 'complete' : 'incomplete' : 'not_applicable'
+    return units.length ? units.every(unit => unit.satisfied) ? 'complete' : 'incomplete' : 'optional'
   }
 }

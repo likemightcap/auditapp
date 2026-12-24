@@ -45,6 +45,8 @@ import { useLayoutActivity } from "../layout/useLayoutActivity";
 import { createEntityFromTool, createWallPoint, createWallSegment } from "../state/editorReducer";
 import { getToolDefinition } from "../tools/toolDefinitions";
 import { getUtilityIconByEntityType, isUtilityEntityType } from "../assets/utilityIcons";
+import { hasRaisedCeiling, isAtticArea } from "../utils/atticAreas";
+import { levelBelow, overlapsRoom } from "../map-labels/ceilingConflicts";
 import { inferFloorPresetFromName, isAtticPreset, isBasementPreset, sortFloorsByPresetOrder } from "../constants/floors";
 import {
   CAPE_COD_MIN_SPAN_FT,
@@ -2259,13 +2261,18 @@ function rectBoundsForConnectedEdgeMath(entity: MapEntity): RectBounds {
   };
 }
 
+function isTextInverted(rotation: number): boolean {
+  const angle = ((rotation % 360) + 360) % 360;
+  return angle > 90 && angle < 270;
+}
+
 function isUnconditionedRectangle(entity: MapEntity): boolean {
   return entity.type === "rectangle" && Boolean(entity.metadata.unconditioned);
 }
 
 function isAtticStorageSpaceRectangle(entity: MapEntity, isActiveFloorAttic: boolean): boolean {
   return (
-    isActiveFloorAttic &&
+    (isActiveFloorAttic || isAtticArea(entity)) &&
     entity.type === "rectangle" &&
     !isBumpOutRectangle(entity) &&
     String(entity.label ?? "").trim().toUpperCase() === "STORAGE SPACE"
@@ -3977,7 +3984,8 @@ function rectangleLabelInputs(
 ): { input: RectangleLabelInput; textCenterX: number } {
   const width = Math.max(entity.width, 0.4);
   const height = Math.max(entity.height, 0.4);
-  const name = (entity.label ?? "").trim().toUpperCase();
+  const label = (entity.label ?? "").trim().toUpperCase();
+  const name = isAtticArea(entity) ? `ATTIC · ${label}` : label;
   const areaSquareFeet = hasCustomOutline(entity)
     ? polygonAreaSquareFeet(getBumpOutRenderPoints(entity))
     : width * height;
@@ -4317,6 +4325,11 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     [rectangleEntities],
   );
 
+  // A room over a sloped, cathedral or Cape Cod ceiling becomes a Vault when it is changed to an attic area.
+  const editedRectangle = floor.entities.find((entity) => entity.id === rectangleModalState?.entityId);
+  const atticPresetForSelection = editedRectangle && levelBelow(state.project, floor)?.entities.some(
+    (entity) => hasRaisedCeiling(entity) && overlapsRoom(editedRectangle, entity)) ? "Vault" : "Flat";
+
   const sharedCeilingOverlayPlacement = useMemo(
     () => buildSharedCeilingOverlayPlacement(rectangleEntities),
     [rectangleEntities],
@@ -4639,6 +4652,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     heightFt: Math.max(1, Math.round(Math.abs(entity.height))),
     color: String(entity.metadata.color ?? "BLUE").toUpperCase(),
     unconditioned: Boolean(entity.metadata.unconditioned),
+    atticArea: isAtticArea(entity),
     ceilingType: entity.metadata.ceilingType ?? "standard",
     standardHeightFt: Number(entity.metadata.standardHeightFt ?? 8),
     lowHeightFt: Number(entity.metadata.lowHeightFt ?? 8),
@@ -7345,7 +7359,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
 
     if (isActiveFloorAttic) {
       const baseline = supportingFloor.entities
-        .filter((entity) => entity.type === "rectangle" && Boolean(entity.metadata.unconditioned))
+        .filter((entity) => entity.type === "rectangle" && Boolean(entity.metadata.unconditioned) && !isAtticArea(entity))
         .map((entity) => rectBoundsFromEntity(entity));
 
       if (baseline.length === 0) {
@@ -7498,11 +7512,12 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     }
     const sizeText = `${fmtFeet(entity.width)} x ${fmtFeet(entity.height)}`;
     if (entity.type === "door") {
-      const edge = (entity.metadata.edge as RectEdge | undefined) ?? "top";
+      // Read the drawn angle, not the saved edge: bays and drawn-line rooms can turn a "top" door upside down.
+      const labelsInverted = isTextInverted(entity.rotation);
       const flipSign = Boolean(entity.metadata.flipped) ? -1 : 1;
       const labelY = flipSign === 1 ? -WINDOW_LABEL_OFFSET : WINDOW_LABEL_OFFSET;
       const renderedLabelY =
-        edge === "bottom"
+        labelsInverted
           ? pushLabelFurtherFromOpening(labelY, WINDOW_BOTTOM_LABEL_EXTRA_PADDING + (selected ? OPENING_LABEL_UNDER_SELECTED_PADDING : 0))
           : labelY;
       return (
@@ -7514,19 +7529,19 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
             fill={OPENING_SIZE_LABEL_COLOR}
             fontSize={OPENING_SIZE_LABEL_FONT_SIZE}
             fontWeight={900}
-            transform={edge === "bottom" ? `rotate(180 0 ${renderedLabelY})` : undefined}
+            transform={labelsInverted ? `rotate(180 0 ${renderedLabelY})` : undefined}
           >
             {sizeText}
           </text>
           {getDoorKind(entity) === "sliding" && (
             <text
               x={0}
-              y={-renderedLabelY + (edge === "bottom" ? 0.1 : 0.42)}
+              y={-renderedLabelY + (labelsInverted ? 0.1 : 0.42)}
               textAnchor="middle"
               fill={OPENING_SIZE_LABEL_COLOR}
               fontSize={OPENING_SIZE_LABEL_FONT_SIZE * 0.78}
               fontWeight={900}
-              transform={edge === "bottom" ? `rotate(180 0 ${-renderedLabelY + 0.1})` : undefined}
+              transform={labelsInverted ? `rotate(180 0 ${-renderedLabelY + 0.1})` : undefined}
             >
               SLIDING DOOR
             </text>
@@ -7536,8 +7551,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
     }
     if (entity.type === "window") {
       const windowLabelY = getWindowExteriorLabelY(entity, rectangleEntities, selected);
-      const normalizedRotation = ((entity.rotation % 360) + 360) % 360;
-      const labelNeedsFlip = normalizedRotation > 90 && normalizedRotation < 270;
+      const labelNeedsFlip = isTextInverted(entity.rotation);
       return (
         <text
           x={0}
@@ -10282,6 +10296,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
         shape={floor.entities.find(e=>e.id===rectangleModalState?.entityId&&e.metadata.shapeType==="polygon")}
         bumpOutHostEdge={activeBumpOutHostEdge}
         isAtticFloor={isActiveFloorAttic}
+        atticPreset={atticPresetForSelection}
         floorPreset={activeFloorPreset}
         floorUnconditioned={Boolean(floor.unconditioned)}
         initialValues={rectangleModalState?.initialValues ?? DEFAULT_RECTANGLE_MODAL_VALUES}
@@ -10308,6 +10323,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
           const metadata = {
             color: payload.color,
             unconditioned: payload.unconditioned,
+            atticArea: payload.atticArea || undefined,
             ceilingType: isActiveFloorAttic ? "standard" : payload.ceilingType,
             standardHeightFt: isActiveFloorAttic ? 8 : payload.standardHeightFt,
             lowHeightFt: isActiveFloorAttic ? 8 : payload.lowHeightFt,
@@ -10419,6 +10435,7 @@ export function Workspace({ resetNavigationSignal = 0 }: WorkspaceProps) {
           const metadata = {
             color: payload.color,
             unconditioned: payload.unconditioned,
+            atticArea: payload.atticArea || undefined,
             ceilingType: isActiveFloorAttic ? "standard" : payload.ceilingType,
             standardHeightFt: isActiveFloorAttic ? 8 : payload.standardHeightFt,
             lowHeightFt: isActiveFloorAttic ? 8 : payload.lowHeightFt,

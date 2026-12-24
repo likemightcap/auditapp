@@ -18,8 +18,8 @@ import {
 } from './geometry.ts'
 import { glb } from './glb.ts'
 import { assemblyPlaces, readConstruction, type Assembly, type Construction } from './construction.ts'
-import { BOARD, cavity, framingName, insulationName, rim, spansX, trussWebs } from './framing.ts'
-import { readPlan, type Cell } from './plan.ts'
+import { BOARD, cavity, framingName, insulationName, rim, spansX } from './framing.ts'
+import { isLevelAttic, readPlan, type Cell } from './plan.ts'
 import { alignAttics } from './attic.ts'
 import { openSides, supports } from './specialSpaces.ts'
 import { gables, roof } from './roof.ts'
@@ -32,6 +32,7 @@ const center = (shape: Shape, h: number): Vector => {
   return [b.cx, b.cy, h]
 }
 const span = (c: Cell) => c.shape.flat(2).map((p) => c.height(...p))
+const levelName = (name: string) => (name.trim() || 'upper floor').toLowerCase()
 const flat = (c: Cell) => Math.max(...span(c)) - Math.min(...span(c)) < eps
 const shapeOf = (cells: Cell[]) => merge(...cells.map((c) => c.shape))
 const names: Record<string, string> = {
@@ -304,9 +305,6 @@ function atticFloor(state: BuildState, layer: string, cells: Cell[], shape: Shap
     const part = clip(shape, shapeOf(group))
     const heated = clip(part, shapeOf(state.cells.filter((c) => c.conditioned && Math.abs(c.top - base) < 0.4)))
     cavity(house, layer, part, () => base + BOARD, alongX, assembly, depth, heated, 1.5)
-    if (assembly.framing === 'truss')
-      for (const c of group)
-        if (!flat(c)) trussWebs(house, layer, framingName(assembly), c.shape, alongX, assembly.spacingIn / 12, base + BOARD + depth, c.height)
   }
 }
 
@@ -449,13 +447,13 @@ export function buildModel(project: Project, construction: Construction = readCo
         'The roof follows mapped ceiling profiles where available. Gables, valleys, low covers and exterior finishes are illustrative.',
     })
   for (const key of roofNames)
-    shifts[key] = key === 'Roof' ? order * 12 + 10 : key === 'GarageRoof' ? 6 : Number(key.slice(5)) * 12 + 6
+    shifts[key] = key === 'Roof' ? order * 12 + 10 : key === 'GarageRoof' ? 6 : Number(key.slice(5).replace('Roof', '')) * 12 + 6
   const groups = [...new Set(parts.map((p) => p.layer))]
   for (const key of groups) {
     const zones = parts.filter((p) => p.layer === key),
       c = zones[0],
       p = shapeOf(zones)
-    const title = names[key] ?? (c.floor.name.trim() || 'Floor')
+    const title = isLevelAttic(c) ? 'Attic beside ' + levelName(c.floor.name) : (names[key] ?? (c.floor.name.trim() || 'Floor'))
     const b = bounds(p),
       top = Math.max(...zones.flatMap(span)),
       size = sqft(area(p))
@@ -509,7 +507,7 @@ export function buildModel(project: Project, construction: Construction = readCo
     layers.push({
       id: key,
       name: label,
-      icon: icons[key] ?? 'layers',
+      icon: isLevelAttic(c) ? 'attic' : (icons[key] ?? 'layers'),
       size: role === 'open' ? '' : num(area(p)),
       groups: [key],
       order: c.order,
@@ -650,7 +648,7 @@ export function buildModel(project: Project, construction: Construction = readCo
             c.role !== 'slab' &&
             !parts.some((o) => o.role === c.role && o.conditioned),
         )
-        .map((c) => names[c.layer].toLowerCase()),
+        .map((c) => (isLevelAttic(c) ? names.Attic : names[c.layer]).toLowerCase()),
     ),
   ]
   const description = outside.length

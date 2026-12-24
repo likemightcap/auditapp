@@ -1,7 +1,8 @@
 import { answered, valueOf } from '../audit/fields.ts'
 import { hvacZoneSchema, type AuditJob, type HvacSystem, type HvacZone } from '../audit/model.ts'
 import { coolingApplies, heatingApplies, type Applicability } from '../validation/applicability.ts'
-import { polygonFloorMetrics, bumpOutWorldPolygon, conditionedRectangleCells } from '../../utils/calculations.ts'
+import { polygonFloorMetrics, bumpOutWorldPolygon, conditionedRectangleCells, cutoutCells } from '../../utils/calculations.ts'
+import { isAtticArea } from '../../utils/atticAreas.ts'
 import { sortFloorsByPresetOrder } from '../../constants/floors.ts'
 import type { FloorData, MapEntity, Project } from '../../types.ts'
 
@@ -45,7 +46,7 @@ export function spaceOutline(entity: MapEntity): { x: number; y: number }[] {
   const y1 = Math.min(entity.y, entity.y + entity.height), y2 = Math.max(entity.y, entity.y + entity.height)
   return [{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }, { x: x1, y: y2 }]
 }
-export const isConditionedRectangle = (entity: MapEntity) => entity.type === 'rectangle' && !entity.metadata.unconditioned
+export const isConditionedRectangle = (entity: MapEntity) => entity.type === 'rectangle' && !entity.metadata.unconditioned && !isAtticArea(entity)
 
 export function layoutSpaces(project: Project | null | undefined): LayoutSpaces {
   const result: LayoutSpaces = { floors: [], byKey: new Map(), totalAreaFt2: 0 }
@@ -57,6 +58,7 @@ export function layoutSpaces(project: Project | null | undefined): LayoutSpaces 
     for (const entity of rectangles) {
       for (const cell of conditionedRectangleCells({ ...floor, entities: [entity] })) owners.set(cell, entity.id)
     }
+    for (const cell of cutoutCells(floor.entities)) owners.delete(cell)
     const cells = new Map<string, string[]>()
     for (const [cell, owner] of owners) (cells.get(owner) ?? cells.set(owner, []).get(owner)!).push(cell)
     const rooms = floor.entities.filter(e => e.type === 'rectangle')

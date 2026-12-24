@@ -93,5 +93,7 @@ export function alignAttics(input: Cell[], warnings: Set<string>) {
       } else flat.push({ ...a, shape: remaining })
     }
   }
-  return [...rooms.sort((a, b) => a.order - b.order), ...gables(flat), ...profiled]
+  // Gables join only within one level. An attic beside the upper story never merges with the one above it.
+  const levels = [...new Set(flat.map((c) => c.order))]
+  return [...rooms.sort((a, b) => a.order - b.order), ...levels.flatMap((order) => gables(flat.filter((c) => c.order === order))), ...profiled]
 }

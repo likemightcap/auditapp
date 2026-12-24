@@ -9,12 +9,17 @@ export const FLOOR_PRESET_ORDER: FloorPreset[] = [
 ];
 
 export const FLOOR_PRESET_LABELS: Record<FloorPreset, string> = {
-  BASEMENT_CRAWLSPACE: "BASEMENT/CRAWLSPACE",
+  BASEMENT_CRAWLSPACE: "FOUNDATION",
   FIRST_FLOOR: "1ST FLOOR",
   SECOND_FLOOR: "2ND FLOOR",
   THIRD_FLOOR: "3RD FLOOR",
   ATTIC: "ATTIC",
 };
+
+// Levels saved before the rename still carry the old preset name. Names an auditor typed are left alone.
+export function currentFloorName(name: string): string {
+  return /^\s*basement\s*\/\s*crawlspace\s*$/i.test(name) ? FLOOR_PRESET_LABELS.BASEMENT_CRAWLSPACE : name;
+}
 
 export function isBasementPreset(preset: FloorPreset): boolean {
   return preset === "BASEMENT_CRAWLSPACE";
@@ -26,7 +31,7 @@ export function isAtticPreset(preset: FloorPreset): boolean {
 
 export function inferFloorPresetFromName(name: string): FloorPreset {
   const normalized = name.trim().toUpperCase();
-  if (normalized.includes("BASEMENT")) {
+  if (normalized.includes("BASEMENT") || normalized === FLOOR_PRESET_LABELS.BASEMENT_CRAWLSPACE) {
     return "BASEMENT_CRAWLSPACE";
   }
   if (normalized.includes("3RD")) {

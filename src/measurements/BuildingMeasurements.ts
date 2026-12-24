@@ -1,4 +1,5 @@
 import type { FloorData, MapEntity, Project } from '../types'
+import { withoutAtticMarker } from '../utils/atticAreas.ts'
 import { calculateProjectDetailsReport, calculateProjectMetrics, conditionedRectangleCells } from '../utils/calculations.ts'
 import type { MapMeasurement, ObjectReference } from './model.ts'
 
@@ -22,7 +23,9 @@ export interface BuildingMeasurements {
     geometry: MapEntity[] }>
   garageRelationships: Array<{ garageFloorId: string; upperFloorId: string | null; area: number | null;
     status: 'valid' | 'review_required'; objects: ObjectReference[] }>
-  foundation: { footprintArea: number; classifiedArea: number; conflictingArea: number; unclassifiedArea: number;
+  // `completeCoverage` means every mapped foundation area has one clear type. Conditioned floor beyond the mapped
+  // foundation (bays, overhangs) is `unsupportedArea`: a cantilever, never part of the distribution.
+  foundation: { footprintArea: number; classifiedArea: number; conflictingArea: number; unclassifiedArea: number; unsupportedArea: number;
     areas: Record<FoundationKey, number>; completeCoverage: boolean }
 }
 const union = (...sets: Set<string>[]) => new Set(sets.flatMap(set => [...set]))
@@ -86,7 +89,7 @@ export function extractBuildingMeasurements(project: Project, ceiling: MapMeasur
     const rectangles = floor.entities.filter(entity => entity.type === 'rectangle')
     const conditioned = rectangles.filter(entity => !entity.metadata.unconditioned)
     const classifiedCells = (entities: MapEntity[]) => conditionedRectangleCells({
-      ...floor, entities: entities.map(entity => ({ ...entity, metadata: { ...entity.metadata, unconditioned: false } })),
+      ...floor, entities: entities.map(withoutAtticMarker),
     })
     const cells = floor.unconditioned ? new Set<string>() : conditionedRectangleCells(floor)
     const floorMetrics = calculateProjectMetrics({ ...project, activeFloorId: floor.id }).activeFloor
@@ -188,12 +191,13 @@ export function extractBuildingMeasurements(project: Project, ceiling: MapMeasur
         return item ? refs(item.floor, item.conditioned) : []
       }) }
   }
-  const foundation: BuildingMeasurements['foundation'] = { footprintArea: 0, classifiedArea: 0, conflictingArea: 0, unclassifiedArea: 0,
+  const foundation: BuildingMeasurements['foundation'] = { footprintArea: 0, classifiedArea: 0, conflictingArea: 0, unclassifiedArea: 0, unsupportedArea: 0,
     areas: { basement: 0, crawlspace: 0, slab: 0, frame_floor: 0, other: 0 }, completeCoverage: false }
   const firstFloors = data.filter(item => item.floor.floorPreset === 'FIRST_FLOOR')
-  if (foundations.length === 1 && firstFloors.length === 1) {
-    const lower = foundations[0], first = firstFloors[0]
-    const footprint = union(first.cells, lower.cells)
+  if (foundations.length === 1) {
+    const lower = foundations[0], first = firstFloors.length === 1 ? firstFloors[0] : null
+    // Without one clear first floor to compare with, the drawn foundation stands on its own.
+    const footprint = first ? union(first.cells, lower.cells) : lower.classifiedCells(lower.rectangles)
     foundation.footprintArea = footprint.size
     foundation.unclassifiedArea = intersection(lower.classifiedCells(lower.rectangles.filter(entity =>
       !['BASEMENT', 'CRAWLSPACE', 'SLAB'].includes(label(entity)))), footprint).size
@@ -206,22 +210,26 @@ export function extractBuildingMeasurements(project: Project, ceiling: MapMeasur
         kinds.add(category); classified.set(cell, kinds)
       }
     }
-    if (foundation.conflictingArea > 0 && values.includesBasement.value === true) {
-      values.includesBasement.status = 'review_required'
-      values.includesBasement.note = 'Overlapping foundation classifications need review before confirming basement inclusion.'
-    }
     for (const kinds of classified.values()) {
       if (kinds.size > 1) foundation.conflictingArea++
       else { for (const kind of kinds) foundation.areas[kind]++ }
     }
+    if (foundation.conflictingArea > 0 && values.includesBasement.value === true) {
+      values.includesBasement.status = 'review_required'
+      values.includesBasement.note = 'Overlapping foundation classifications need review before confirming basement inclusion.'
+    }
     foundation.classifiedArea = classified.size
-    foundation.completeCoverage = footprint.size > 0 && classified.size === footprint.size &&
-      foundation.conflictingArea === 0 && foundation.unclassifiedArea === 0 && !lower.ambiguous && !first.ambiguous
-    for (const key of foundationKeys) {
-      values[`foundation.${key}`] = { value: footprint.size ? foundation.areas[key] / footprint.size * 100 : null,
+    foundation.unsupportedArea = first ? [...first.cells].filter(cell => !classified.has(cell) && !lower.cells.has(cell)).length : 0
+    foundation.completeCoverage = classified.size > 0 &&
+      foundation.conflictingArea === 0 && foundation.unclassifiedArea === 0 && !lower.ambiguous
+    if (footprint.size) for (const key of foundationKeys) {
+      values[`foundation.${key}`] = { value: classified.size ? foundation.areas[key] / classified.size * 100 : null,
         unit: 'percent', status: foundation.completeCoverage ? 'valid' : 'review_required',
-        note: foundation.completeCoverage ? 'Classified foundation under the mapped conditioned footprint; not summed story areas.' :
-          'Incomplete or conflicting foundation coverage. Partial measured shares are retained for review, not filled in.',
+        note: foundation.completeCoverage ? 'Share of the foundation drawn in Home Layout. Floor area beyond the foundation counts as cantilever.' :
+          !classified.size ? 'No Basement, Crawlspace or Slab is drawn on the Foundation level under this home.' :
+          foundation.conflictingArea > 0 ? 'Foundation types overlap in Home Layout. Measured shares are kept for review, not filled in.' :
+          foundation.unclassifiedArea > 0 ? 'Part of the Foundation level has no type in Home Layout. Measured shares are kept for review, not filled in.' :
+          'Rotated, wall-loop or overlapping foundation geometry needs review. Measured shares are not filled in.',
         objects: refs(lower.floor, lower.rectangles) }
     }
   }
