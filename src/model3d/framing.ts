@@ -1,5 +1,5 @@
 import {
-  bounds, clip, edges, minus, point, rect, scale, sub, unit, z,
+  add, bounds, clip, edges, minus, point, rect, scale, sub, unit, z,
   type Mesh, type Plane, type Shape,
 } from './geometry.ts'
 import type { Assembly } from './construction.ts'
@@ -51,6 +51,7 @@ export function rim(mesh: Mesh, material: 'Fascia' | 'Chalk' | 'Lumber', shape: 
   edges(shape, (a, b) => {
     const from = point(a, plane(...a)), along = sub(point(b, plane(...b)), from)
     const flat = unit([along[0], along[1], 0])
-    mesh.box(material, from, along, z(height), scale([-flat[1], flat[0], 0], thick))
+    // Extruded outward so the visible face is lit as an outside face.
+    mesh.box(material, add(from, scale([-flat[1], flat[0], 0], thick)), along, z(height), scale([flat[1], -flat[0], 0], thick))
   })
 }

@@ -46,6 +46,8 @@ export interface Cell extends Zone {
   height: Plane
   // Bottom of a thin attic assembly that follows the room ceiling.
   seat?: Plane
+  // The roof rises above that ceiling and leaves attic space between them.
+  raised?: boolean
   room?: Cell
 }
 export const levelType = (floor: FloorData) => floor.floorPreset ?? inferFloorPresetFromName(floor.name)

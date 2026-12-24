@@ -46,8 +46,11 @@ The HTML includes the job label and plans. Treat it like a copy of the drawing.
   Sloped rooms copy as **Slope**. Cathedral and Cape Cod rooms copy as
   **Vault**. Other rooms copy as **Flat**. These are editable insulation
   labels. The 3D model matches the attic to ceiling planes by overlap.
-  If an older Flat label covers a pitched room, Notes flags the mismatch.
-  Edit that label in 2D to change the audit's insulation classification.
+- The label above a sloped, cathedral or Cape Cod ceiling sets the roof drawn over it.
+  **Vault** is ceiling, framing and roof in one assembly. **Slope** and **Flat** raise
+  the roof above the ceiling to show attic space that can be entered. That roof stays
+  below the eave of a taller story beside it, and runs back into a larger roof it climbs
+  toward. Its height is illustrative and changes no measurement.
 - The editor, PDF preview and default PDF use a light blue background with
   one dot per foot. **Plans** and the audit Layout overview share the light
   theme with the grid hidden.
@@ -76,7 +79,8 @@ on center with 6 in pink fiberglass batts.
   bump-outs and a single closed wall loop are supported. Open wall lines,
   text and utility symbols stay in the plans. Adjacent conditioned areas share an open interior.
 - An upper story rests on the rooms beneath it. For a sloped ceiling that is the low
-  end, so a tall room with nothing above it does not lift the floor.
+  end, so a tall room with nothing above it does not lift the floor. An interior wall
+  separates that tall room from the upper story unless an Open Space joins them.
 - Ceiling heights and slope directions come from the drawing. Mapped flat
   attic footprints sit above the upper story. Without sufficient roof data,
   exterior roof shapes, valleys, eaves and overhangs are estimates. The

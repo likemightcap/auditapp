@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildModel } from '../src/model3d/model.ts'
-import { area } from '../src/model3d/geometry.ts'
+import { area, contains } from '../src/model3d/geometry.ts'
 import { readPlan } from '../src/model3d/plan.ts'
 import { calculateProjectMetrics, calculateProjectDetailsReport } from '../src/utils/calculations.ts'
 
@@ -283,10 +283,10 @@ test('Open Space leaves a double-height room continuous, with upper glass and no
   }
 })
 
-test('pitched and legacy flat attic labels follow the measured profile without a horizontal attic deck', () => {
+test('a vault follows the measured ceiling in one assembly without a horizontal attic deck', () => {
   for (const [ceilingType, label] of [
-    ['sloped', 'Flat'],
-    ['sloped-horizontal', 'Slope'],
+    ['sloped', 'Vault'],
+    ['sloped-horizontal', 'Vault'],
     ['cathedral', 'Vault'],
     ['cathedral-horizontal', 'Vault'],
     ['cape-cod', 'Vault'],
@@ -327,12 +327,12 @@ test('one attic outline can span flat and sloped rooms, including a rooflight on
   )
   const { data, thermal } = buildModel(p)
   assert.equal(data.flat, '165 ft²')
-  assert.ok(data.warnings.some((w) => w.includes('Flat attic area')))
+  assert.ok(data.warnings.some((w) => w.includes('set that attic area to Vault')))
   const { surfaces, volume } = inspect(thermal)
   close(volume, calculateProjectMetrics(p).volumeFt3)
-  close(surfaces.ToAttic, 165)
+  close(surfaces.ToAttic, 165 + 13 * Math.hypot(11, 3) - 6)
   assert.ok(surfaces.ToAtticWall > 0)
-  close(surfaces.Vault, 13 * Math.hypot(11, 3) - 6)
+  assert.equal(surfaces.Vault, undefined)
   close(surfaces.BoundaryGlass, 6)
 })
 
@@ -346,7 +346,7 @@ test('an explicit attic-only pitch produces distinct slope and vault sections', 
     )
     const attic = data.sections.filter((c) => c.role === 'attic')
     assert.equal(attic.length, label === 'Vault' ? 2 : 1)
-    assert.ok(attic.every((c) => c.followsCeiling && Math.hypot(c.top[1], c.top[2]) > 0))
+    assert.ok(attic.every((c) => c.followsCeiling === (label === 'Vault') && Math.hypot(c.top[1], c.top[2]) > 0))
     assert.ok(data.warnings.some((w) => w.includes('estimated')))
   }
 })
@@ -442,4 +442,46 @@ test('stairs remove their footprint from the next deck only, preserving conditio
     close(inspect(base.thermal).volume, inspect(model.thermal).volume)
     assert.equal(inspect(model.thermal).surfaces.Access, undefined)
   }
+})
+
+test('the attic label above a one-story sloped room sets its roof; the upper story stays on the first floor', () => {
+  const home = (label, ceiling) => project(
+    floor('1st floor', [rect('main', 0, 9, 35, 19), rect('wing', 12, 0, 15, 9, '', { ceilingType: 'sloped', lowHeightFt: 13, highHeightFt: 8, ...ceiling })]),
+    floor('2nd floor', [rect('up', 0, 9, 35, 19), rect('cap', 12, 0, 15, 9, label, { atticArea: true, unconditioned: true })]),
+    floor('ATTIC', [rect('top', 0, 9, 35, 19, 'FLAT')], true),
+  )
+  const clearance = (part) => part.shape.flat(2).map(([x, y]) => part.top[0] - part.ceiling[0] + x * (part.top[1] - part.ceiling[1]) + y * (part.top[2] - part.ceiling[2]))
+  for (const label of ['VAULT', 'SLOPE', 'FLAT']) {
+    const p = home(label), { data, house, thermal } = buildModel(p)
+    const upper = data.sections.find((s) => s.role === 'story' && s.order === 1)
+    assert.equal(upper.h, 9, 'The upper floor must rest on the 8 ft first floor')
+    assert.equal(data.exposed, '0 ft²')
+    const cap = data.sections.filter((s) => s.layer === 'Attic1')
+    assert.ok(cap.every((s) => s.followsCeiling === (label === 'VAULT')))
+    if (label !== 'VAULT') {
+      const heights = clearance(cap[0])
+      assert.ok(Math.min(...heights) >= 1 && Math.max(...heights) > 3, 'There must be attic space to enter')
+      assert.ok(Math.max(...cap[0].shape.flat(2).map(([x, y]) => cap[0].top[0] + x * cap[0].top[1] + y * cap[0].top[2])) < 17, 'The roof stays below the second-floor eave')
+    }
+    // A wall, not a hole, separates the second floor from the tall room beside it.
+    assert.ok(inspect(house).scene.nodes.some((n) => n.name === 'Interior wall'))
+    // The boundary also encloses the one-foot floor between the stories.
+    close(inspect(thermal).volume, calculateProjectMetrics(p).volumeFt3 + 35 * 19)
+  }
+  const gable = buildModel(home('FLAT', { ceilingType: 'cathedral-horizontal', lowHeightFt: 8, highHeightFt: 12 })).data.sections.filter((s) => s.layer === 'Attic1')
+  assert.equal(gable.length, 2)
+  assert.ok(gable.every((s) => Math.min(...clearance(s)) >= 1))
+})
+
+test('a taller roof beside a larger attic runs back and meets that roof below its ridge', () => {
+  const { data } = buildModel(project(
+    floor('1st floor', [rect('main', 0, 0, 30, 18), rect('shed', 0, 18, 13, 11, '', { ceilingType: 'sloped', lowHeightFt: 7, highHeightFt: 10 }), rect('side', 13, 18, 17, 11)]),
+    floor('ATTIC', [rect('a', 0, 0, 30, 18, 'FLAT'), rect('b', 0, 18, 13, 11, 'SLOPE'), rect('c', 13, 18, 17, 11, 'FLAT')], true),
+  ))
+  const at = (x, y) => data.sections.filter((s) => s.role === 'attic' && contains(s.shape, x, y))
+    .map((s) => s.top[0] + x * s.top[1] + y * s.top[2])
+  const seam = [...at(6, 17.99), ...at(6, 18.01)]
+  assert.equal(seam.length, 2)
+  assert.ok(Math.max(...seam) - Math.min(...seam) < 0.05, 'The roof has a step where the two attics meet')
+  assert.ok(Math.max(...at(6, 9.01)) <= Math.max(...at(20, 9.01)) + 0.01, 'The new roof rises above the main ridge')
 })

@@ -59,6 +59,12 @@ device, and the photo is not saved. Tesseract and Tesseract.js are used under th
 Apache 2.0 license. The packaged language data is MIT licensed. Accuracy has only been
 checked on synthetic labels.
 
+## Development server
+
+`scripts/devCache.ts` removes the offline worker and its cache when a page opens on the
+development server. The worker is registered only in production builds. Without this, a
+browser could mix a new editor with an old 3D model.
+
 ## Checks
 
 These use the isolated Vite server on port 5193 and the disposable browser on port 9237.

@@ -873,9 +873,12 @@ function cutPins() {
         const x = k ? m : cut,
           y = k ? cut : m
         const top = part.top[0] + x * part.top[1] + y * part.top[2]
+        const low = part.ceiling ? part.ceiling[0] + x * part.ceiling[1] + y * part.ceiling[2] : part.h
         const layer = data.layers.find((l) => l.id === part.layer)
         const detail = part.followsCeiling
           ? 'Follows ceiling'
+          : part.ceiling
+            ? Math.round((top - low) * 10) / 10 + ' ft above ceiling'
           : part.role === 'open'
             ? 'Open to below'
             : part.role === 'garage'
@@ -886,7 +889,7 @@ function cutPins() {
           layer: part.layer,
           title: layer.name,
           detail,
-          position: [x, y, part.followsCeiling ? top - 0.12 : (part.h + top) / 2],
+          position: [x, y, part.followsCeiling ? top - 0.12 : (low + top) / 2],
         })
       }
     }

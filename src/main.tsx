@@ -7,7 +7,7 @@ import { parseMapRoute, shouldReloadForServiceWorker } from './layout/navigation
 import { startPreviewFrame } from './layout-export/previewFrame'
 
 const floorPreview = window.parent !== window && new URLSearchParams(window.location.search).has('floor-preview')
-if (!floorPreview && "serviceWorker" in navigator) {
+if (!floorPreview && import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     const swUrl = "./sw.js";
     navigator.serviceWorker.register(swUrl).then((registration) => {

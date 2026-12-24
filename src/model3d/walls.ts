@@ -77,7 +77,7 @@ export type BuildState = {
 const SKIN = 0.085
 export function walls(state: BuildState, cells: Cell[]) {
   const { house, shell, pins, used } = state
-  const sides = perimeter(cells.filter((c) => !openSides(c.role) && !c.seat))
+  const sides = perimeter(cells.filter((c) => !openSides(c.role) && (!c.seat || c.raised)))
   const garages = new Set<string>()
   for (const edge of sides) {
     const { a, b, cell: c, length, dx, dy } = edge
@@ -92,10 +92,11 @@ export function walls(state: BuildState, cells: Cell[]) {
     const along = (x: number, y: number) => (x - a[0]) * dx + (y - a[1]) * dy
     const offset = (x: number, y: number) => (x - a[0]) * dy - (y - a[1]) * dx
     const top = (p: Point) => c.height(...p)
+    const foot = (cell: Cell, p: Point) => (cell.raised && cell.seat ? cell.seat(...p) : cell.bottom)
     const full = merge(
       polygon([
-        [0, c.bottom],
-        [length, c.bottom],
+        [0, foot(c, a)],
+        [length, foot(c, b)],
         [length, top(b)],
         [0, top(a)],
       ]),
@@ -103,6 +104,7 @@ export function walls(state: BuildState, cells: Cell[]) {
     let surface = full,
       boundary = conditioned ? full : []
     const adjacent: { shape: Shape; m: Material }[] = []
+    let partition: Shape = []
     // Compare vertical polygons on opposing collinear edges across *all*
     // stories. This cancels interior faces beside a two-story vaulted wing.
     for (const other of sides) {
@@ -112,14 +114,18 @@ export function walls(state: BuildState, cells: Cell[]) {
       if (t < eps || s > length - eps) continue
       const d = other.cell
       const section = polygon([
-        [s, d.bottom],
-        [t, d.bottom],
+        [s, foot(d, other.b)],
+        [t, foot(d, other.a)],
         [t, d.height(...other.a)],
         [s, d.height(...other.b)],
       ])
       const common = clip(full, section)
       if (!common.length || area(common) < eps) continue
       if (d.conditioned || (!conditioned && d.order === c.order)) surface = minus(surface, common)
+      // Rooms on one level are drawn open to each other. An upper room and a tall room below are not:
+      // without an Open Space between them there is a wall.
+      if (conditioned && d.conditioned && role === 'story' && d.role === 'story' && c.order > d.order)
+        partition = merge(partition, common)
       if (conditioned) {
         boundary = minus(boundary, common)
         if (!d.conditioned) {
@@ -129,7 +135,7 @@ export function walls(state: BuildState, cells: Cell[]) {
         }
       }
     }
-    if (!surface.length && !boundary.length && !adjacent.length) continue
+    if (!surface.length && !boundary.length && !adjacent.length && !partition.length) continue
     const beyond = adjacent.filter((part) => part.m === 'ToAtticWall').reduce((sum, part) => sum + area(part.shape), 0)
     const assembly = state.construction[beyond > area(full) / 2 ? 'knee' : 'wall']
     const framedWall = conditioned && !below && role !== 'sunroom' && !assembly.solid
@@ -177,7 +183,7 @@ export function walls(state: BuildState, cells: Cell[]) {
         j = sill + h
       const hole = rect(l, sill, r, j)
       const cut = clip(hole, surface)
-      if (!cut.length) continue
+      if (!cut.length || (c.raised && area(minus(hole, surface)) > eps)) continue
       holes.push(hole)
       trim.push(rect(l - 0.15, sill - 0.14, r + 0.15, j + 0.15))
       const name =
@@ -385,6 +391,14 @@ export function walls(state: BuildState, cells: Cell[]) {
       }
     }
     const punched = minus(surface, ...holes)
+    const between = partition.length ? minus(partition, rect(-1, c.bottom - 1, length + 1, base), ...holes) : []
+    if (between.length) {
+      const { y, Y } = bounds(between)
+      const studs = merge(strips(rect(0, y, length, Y), false, 16 / 12), rect(-1, y, length + 1, y + LUMBER))
+      house.group(layer, 'Interior wall')
+      for (const d of [-0.37, -BOARD]) house.plate('Drywall', between, (x, h) => local(x, h, d), scale(n, BOARD))
+      house.plate('Lumber', clip(between, studs), (x, h) => local(x, h, BOARD - 0.37), scale(n, 0.37 - 2 * BOARD))
+    }
     if (conditioned) {
       shell
         .group(layer, key)

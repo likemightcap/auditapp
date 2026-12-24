@@ -429,7 +429,7 @@ export function buildModel(project: Project, construction: Construction = readCo
     const pin = {
       layer: 'roof',
       title: 'Attic roof',
-      detail: main.seat ? 'Follows ceiling' : 'Illustrative profile',
+      detail: main.seat && !main.raised ? 'Follows ceiling' : 'Illustrative profile',
       position: center(main.shape, main.height(b.cx, b.cy) + 0.42),
     }
     pins.push({ ...pin, mode: 'layer' }, { ...pin, mode: 'rear' })
@@ -471,8 +471,10 @@ export function buildModel(project: Project, construction: Construction = readCo
     if (role === 'open') rows.push(['Added floor area', '0 ft²'])
     else if (heated || role === 'story') rows.push(['Conditioned', sqft(heated)])
     if (role === 'attic') {
-      const matched = area(shapeOf(zones.filter((d) => d.seat)))
+      const matched = area(shapeOf(zones.filter((d) => d.seat && !d.raised)))
       if (matched) rows.push(['Follows ceiling', sqft(matched)])
+      const tall = area(shapeOf(zones.filter((d) => d.raised)))
+      if (tall) rows.push(['Above sloped ceiling', sqft(tall)])
     }
     const contact = state.contacts.get(key)
     if (contact?.overGarage) rows.push(['Above garage', sqft(contact.overGarage)])
@@ -523,7 +525,7 @@ export function buildModel(project: Project, construction: Construction = readCo
               : role === 'sunroom'
                 ? 'Glazed enclosure. Only openings placed on the plan count as measured windows.'
                 : role === 'attic'
-                  ? 'Slopes and vaults follow the ceiling below where available. Gables over flat ceilings are illustrative.'
+                  ? 'Vaults follow the ceiling below. Roof shapes and attic space above Slope and Flat areas are illustrative.'
                   : garage
                     ? 'The garage floor and exterior finish are illustrative. See the thermal view for its shared surfaces.'
                     : below
@@ -698,8 +700,9 @@ export function buildModel(project: Project, construction: Construction = readCo
       h: c.base,
       order: c.order,
       role: c.role,
-      followsCeiling: Boolean(c.seat),
+      followsCeiling: Boolean(c.seat && !c.raised),
       top: [c.height(0, 0), c.height(1, 0) - c.height(0, 0), c.height(0, 1) - c.height(0, 0)],
+      ...(c.raised && c.seat ? { ceiling: [c.seat(0, 0), c.seat(1, 0) - c.seat(0, 0), c.seat(0, 1) - c.seat(0, 0)] } : {}),
     })),
     hasEnvelope: shell.batches.size > 0,
   }

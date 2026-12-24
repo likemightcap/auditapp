@@ -100,7 +100,7 @@ const illustrativeRafters: Assembly = {
 export function ceilingAssembly(c: Cell, construction: Construction): Assembly {
   const kind = c.source.label.trim().toUpperCase()
   const type = String((c.room ?? c).source.metadata.ceilingType ?? '')
-  if (c.role === 'attic' && !c.seat) return construction.flat
+  if (c.role === 'attic' && (!c.seat || (c.raised && kind === 'FLAT'))) return construction.flat
   if (c.role === 'attic' && kind.startsWith('SLOPE')) return construction.slope
   if (kind.startsWith('VAULT') && c.role === 'attic') return construction.vault
   return type.startsWith('cathedral') ? construction.vault : construction.slope
@@ -134,7 +134,7 @@ export function roof(
   const framed = sloping && !garage && (Boolean(c.seat) || attic || skin.length > 0)
   const deckThick = 0.13
   const thick = garage ? 0.29
-    : c.seat ? Math.max(0.42, BOARD + lumber - 0.24 + deckThick)
+    : c.seat && !c.raised ? Math.max(0.42, BOARD + lumber - 0.24 + deckThick)
     : attic ? 0.42
     : framed ? Math.max(0.58, BOARD + lumber + deckThick)
     : sloping ? 0.58 : 0.32
@@ -143,8 +143,10 @@ export function roof(
   for (const e of c.room ? [...c.room.floor.entities, ...c.floor.entities] : c.floor.entities) {
     if (e.type !== 'skylight' || used.has(e) || !contains(shape, e.x, e.y)) continue
     const { x, y } = e
-    const w = Math.abs(e.width) / 2 / Math.hypot(1, sx),
-      d = Math.abs(e.height) / 2 / Math.hypot(1, sy)
+    // Under a taller roof the opening keeps its measured size at the ceiling.
+    const lean = c.raised ? ceiling : h
+    const w = Math.abs(e.width) / 2 / Math.hypot(1, lean(1, 0) - lean(0, 0)),
+      d = Math.abs(e.height) / 2 / Math.hypot(1, lean(0, 1) - lean(0, 0))
     if (Math.min(w, d) < 0.02) continue
     const pane = (a: number) => rect(x - w - a, y - d - a, x + w + a, y + d + a)
     if (area(minus(pane(0), shape)) > eps) {
@@ -166,6 +168,8 @@ export function roof(
     house.plate('Verge', minus(pane(0.16), pane(0)), (u, v) => [u, v, h(u, v) + thick - 0.01], z(0.08))
     house.plate('Frame', minus(pane(0), pane(-border)), body, z(thick + 0.23))
     house.plate('Rooflight', pane(-border), (u, v) => [u, v, h(u, v) + thick + 0.1], z(0.085))
+    // A light well joins the ceiling opening to the taller roof.
+    if (c.raised) edges(pane(0), (a, b) => house.quad('Drywall', point(b, ceiling(...b)), point(a, ceiling(...a)), point(a, h(...a)), point(b, h(...b))))
     if (target.conditioned)
       shell
         .group(target.layer, name)
@@ -174,9 +178,9 @@ export function roof(
   if (c.seat) {
     const open = minus(deck, ...holes)
     house
-      .group(c.layer, 'Ceiling-following attic')
+      .group(c.layer, c.raised ? 'Attic above sloped ceiling' : 'Ceiling-following attic')
       .plate('Drywall', open, (x, y) => [x, y, ceiling(x, y)], z(BOARD))
-    cavity(house, c.layer, open, (x, y) => ceiling(x, y) + BOARD, alongSlope, assembly, lumber)
+    cavity(house, c.layer, open, (x, y) => ceiling(x, y) + BOARD, alongSlope, assembly, lumber, open, c.raised ? 1.5 : 0)
   }
   const exposed = minus(extend(shape, limit, garage ? 0.53 : attic ? 0.78 : sloping ? 0.7 : 0.32), ...holes)
   house.group(layer, garage ? 'Garage roof' : attic ? 'Main roof' : sloping ? 'Sloped roof' : 'Roof cap')
@@ -188,7 +192,7 @@ export function roof(
       const inside = minus(shape, ...holes)
       house.group(layer, 'Sloped ceiling').plate('Drywall', inside, body, z(BOARD))
       cavity(house, layer, inside, (x, y) => h(x, y) + BOARD, alongSlope, assembly, lumber)
-    } else if (!c.seat) {
+    } else if (!c.seat || c.raised) {
       // Roof framing over a flat ceiling is not part of the audit, so it stays a plain illustration.
       cavity(house, layer, minus(exposed, ...holes), (x, y) => deckFace(x, y) - 0.458, alongSlope, illustrativeRafters, 0.458, [])
     }
@@ -199,7 +203,7 @@ export function roof(
   if (skin.length) {
     shell
       .group(target.layer, 'Exposed ceiling')
-      .plate(sloping ? 'Vault' : c.seat ? 'ToAttic' : 'OuterWall', minus(skin, ...holes), (u, v) => [
+      .plate(c.raised ? 'ToAttic' : sloping ? 'Vault' : c.seat ? 'ToAttic' : 'OuterWall', minus(skin, ...holes), (u, v) => [
         u,
         v,
         ceiling(u, v),
