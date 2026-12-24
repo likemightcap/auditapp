@@ -298,10 +298,10 @@
   padding: 0; border: 0; background: transparent;
 }
 .audit-shell[data-compact-height="true"] .audit-contextual-workspace .audit-contextual-navigation { padding: 4px; border: 1px solid var(--audit-border); border-radius: var(--audit-radius); }
-.audit-shell[data-compact-height="true"] .audit-contextual-navigation .audit-subsection-strip { max-height: none; }
-.audit-shell[data-compact-height="true"] .audit-contextual-navigation [role="tab"] { padding-block: 4px; }
+.audit-shell[data-compact-height="true"] .audit-contextual-navigation .audit-subsection-strip { flex-direction: row; max-height: none; padding: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.audit-shell[data-compact-height="true"] .audit-contextual-navigation [role="tab"] { flex: 0 0 auto; width: auto; padding-block: 4px; white-space: nowrap; }
 .audit-shell[data-compact-height="true"] .audit-contextual-workspace .audit-info-savebar {
-  position: absolute; top: 4px; right: 20px; padding: 0; z-index: 3; min-height: 44px; border: 0; background: transparent;
+  position: absolute; grid-area: auto; top: 4px; right: 20px; padding: 0; z-index: 3; min-height: 44px; border: 0; background: transparent;
 }
 .audit-shell[data-compact-height="true"] .audit-info-savebar > [role="status"],
 .audit-shell[data-compact-height="true"] .audit-info-savebar > nav { display: none; }

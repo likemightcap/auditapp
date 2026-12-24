@@ -34,6 +34,14 @@ The HTML includes the job label and plans. Treat it like a copy of the drawing.
   of floor area and volume. The marker cuts through a copied rectangle too.
   The model continues the thermal boundary of the room below through the
   opening and omits the upper deck there.
+- **Attic beside living space:** select a rectangle on a regular level and set **Use**
+  to **Attic area**, then Flat, Slope, Vault or Storage Space. It counts toward attic
+  insulation and leaves floor area, volume and HVAC zones. A separate attic level is
+  still used for attic above the top floor.
+- A new floor copied from the level directly below turns rooms over sloped, cathedral
+  or Cape Cod ceilings into a **Vault** attic area. If a room is drawn through a raised
+  ceiling, the overlap is shaded and Home Layout asks whether to **Make it attic**,
+  leave it **Open to below** or **Keep as drawn**. Nothing changes until one is chosen.
 - **+ New** → **Attic** defaults to copying the highest floor below.
   Sloped rooms copy as **Slope**. Cathedral and Cape Cod rooms copy as
   **Vault**. Other rooms copy as **Flat**. These are editable insulation
@@ -48,8 +56,7 @@ The HTML includes the job label and plans. Treat it like a copy of the drawing.
 ## Framing and insulation
 
 Exploded and Section show the framing and insulation recorded in **Envelope**:
-joists, rafters, trusses or studs, their size and spacing, and the insulation
-type and thickness. The list beside the model marks each line **Recorded**,
+the size and spacing of the framing, and the insulation type and thickness. The list beside the model marks each line **Recorded**,
 **Partial** or **Assumed**. Anything not entered is drawn as 2x6 lumber at 24 in
 on center with 6 in pink fiberglass batts.
 
@@ -68,6 +75,8 @@ on center with 6 in pink fiberglass batts.
   floor favor the last drawn area except for Open Space cutouts. Rectangles,
   bump-outs and a single closed wall loop are supported. Open wall lines,
   text and utility symbols stay in the plans. Adjacent conditioned areas share an open interior.
+- An upper story rests on the rooms beneath it. For a sloped ceiling that is the low
+  end, so a tall room with nothing above it does not lift the floor.
 - Ceiling heights and slope directions come from the drawing. Mapped flat
   attic footprints sit above the upper story. Without sufficient roof data,
   exterior roof shapes, valleys, eaves and overhangs are estimates. The

@@ -20,6 +20,8 @@ const approvedMapSeams = new Set([
   'src/components/Workspace.tsx', 'src/components/LeftToolbar.tsx', 'src/components/LevelModal.tsx', 'src/components/ExportPdfModal.tsx',
   'src/components/WindowModal.tsx', 'src/components/DoorModal.tsx', 'src/components/SlidingGlassDoorModal.tsx',
   'src/types.ts', 'src/state/editorReducer.ts', 'src/components/RectangleModal.tsx', 'src/utils/calculations.ts',
+  // Field refinements: Foundation level name.
+  'src/constants/floors.ts',
 ])
 const phase5Checkpoint = '56005a47336d80fe592f673e6ed1b15842458e51'
 // Pin the complete bytes of explicitly approved seams: the two Phase 9B export seams and the
@@ -27,7 +29,9 @@ const phase5Checkpoint = '56005a47336d80fe592f673e6ed1b15842458e51'
 // Also pin the viewer integration and live tablet orientation handling, print palette, attic copy defaults,
 // Open Space option and void subtraction in the map totals.
 // Drawing tools, custom path geometry, placement panels and sidebar navigation.
+// Field refinements: attic areas on regular levels, raised-ceiling prompt, upright slider labels, Foundation level name.
 const approvedExportSources = {
+  'src/constants/floors.ts': 'def2c95b1e2d9b16eb8d96cb82ab2118e37a1f1c36059fb39f345fb49c66fc6f',
   'src/layout/JobLayoutApp.tsx': '6d62582c46624c1e2b3d3403d6edac40a3a6e3aeb1d6bf541f6191dca62bb17a',
   'src/layout/LayoutSaveStatus.tsx': '3b11bc80fccf5fdb71aba8d3e908084c5be00881f668e59a2e2fce559e0aa4cd',
   'src/layout/LayoutSession.ts': 'af6da4d67d77405dd7a6ffd32e59a12bb30c27032c85686d0577756d5d873abe',
@@ -38,21 +42,21 @@ const approvedExportSources = {
   'src/assets/utilityIcons.ts': 'a3867ad25f8cb5cc0def29661531df2bdc0410e785f563670176e95edcd231e8',
   'src/state/EditorContext.tsx': '1668c295a063913976b0bf8b1b872c1d1834f1c2c9fab8cdc9432f6c1e2c6565',
   'src/components/UtilityLabelModal.tsx': '19da78533012fd478e05d462a9e74742bf7645e41944fc04d252c71343260d2c',
-  'src/layout/layoutDocument.ts': 'e3782203e3270a48279d6adbc3563c48a51461296abddd467fbed74da7590e63',
-  'src/components/RectangleModal.tsx': '400568aece290b4b14a4594120e93c3a6c2061e8978c9dc3d3693dddb2c06b00',
+  'src/layout/layoutDocument.ts': '1585ce36f2c6fc2f8df9da9a46a9415d343cfbf040f7d690a9fd58df14e4697c',
+  'src/components/RectangleModal.tsx': '271159723d8b118eafa0399d3fce53f6dc0ae200a3898608ca8d28e4991862db',
   'src/components/LevelModal.tsx': 'da0b1ea61ba307b7bb3d8d692b8385a52fc1385c07fcc59b16d76deae6a8cf94',
-  'src/utils/calculations.ts': 'df6cd0d04882410fe2d288f0bad30ef97e3a0f66f276f3a700947db58a935316',
+  'src/utils/calculations.ts': 'e4187375979feee65e3b4b221de8cca2b93952d6450219b1ca37ae4876948458',
   'vite.config.ts': 'b2719c9fd5e825aea6bcd831724b05ca4d4e35090c2d5624ac1f448fa98e89c0',
   'src/main.tsx': '5bb343fb5549087781d645bb3ee8b8b3e8e4f0d4acbed9054a6ca8d1634e9e8b',
   'src/components/LeftToolbar.tsx': '83432112edbd484938eacc0bfda60eb58232bf69a52011e4897ec360fce0096e',
   'src/components/ExportPdfModal.tsx': 'c303a8a92956573caf3291b6bd91367efe8128c6159b029706b23173de7e5839',
-  'src/components/Workspace.tsx': 'f52165baf3f2199b27205a60e8bdd81890ec671e2d873c8529522fd1649ad703',
+  'src/components/Workspace.tsx': 'e47b7bfef89fafd669b8acefda3a9735d0940ac5799d0d149110d98276862c5e',
   'src/components/WindowModal.tsx': '5791a17e6b9510c7a42c48f0e337456c76add0ba27364f07d901bac532a270b6',
   'src/components/DoorModal.tsx': '1e87f4dcdd2ff20ffe88ed2ff52d36b1335d84a06a4c794684bac3fe9ab8c090',
   'src/components/SlidingGlassDoorModal.tsx': '00d7a21ef8c96fbf0972faa284db877d9e721c41177839a72cbb10fc9e5d036c',
   'src/types.ts': 'fac11f1536e325708d4a79fb78631b367ef318939aee0b06d7009e3f2438847e',
-  'src/state/editorReducer.ts': '8158a9db8dce20c5d31a448e6fe3bdd8dde4155f98aaacd96fc8d72b3d08252f',
-  'src/App.tsx': '32584bad25251627fe888ef232e83c1f50be9bd610b7f71a014450e1e79e47a1',
+  'src/state/editorReducer.ts': '35c17dd925138a6b6fc87a51249dcc116f756eae7aa10c637c64cd472f7c5ee4',
+  'src/App.tsx': '076c52bc8fc48eec4374a220fb7614ec6514cf72d7c057f1de9691311853fc8d',
 }
 const approvedMeasurements = new Set(['src/measurements/model.ts', 'src/measurements/MapDataAdapter.ts', 'src/measurements/MeasurementBridge.ts'])
 const frozenIntegration = execFileSync('git', ['ls-tree', '-r', '--name-only', phase5Checkpoint, '--', 'src/layout', 'src/measurements'],
@@ -68,11 +72,11 @@ for (const file of [...approvedMapSeams, ...frozenIntegration]) {
   }
 }
 const buildingPolishBaseline = {
-  'src/measurements/BuildingMeasurements.ts': 'e139b408656985dee90199cb0141f1e34913970f6189c1644716fa04f9052c7a',
+  'src/measurements/BuildingMeasurements.ts': '4801d7a0549991e974b10a49fd4a949726f8ae3f620ae739c928851468a799d2',
   'src/measurements/BuildingBridge.ts': 'aa544eda92e47c3bf5e765ccefdb45c88b0639a556ebb498ccae78bc5fe182b2',
   'src/measurements/MeasurementBridge.ts': '19e29e40364ad3c0e8dd9b4d415aa0f2328b4be27d49a9c7e5c94226592bef56',
-  'src/measurements/MapDataAdapter.ts': 'cfb7b788dab214e03a735ffa0638d72d3f860c07e9403b61ae5de8cbc4b2141d',
-  'src/domain/validation/validateAudit.ts': 'ca568ac19c1f211f0fe74167a2f84be0f1cde7ba630c35be28f9a0f4bec599bb',
+  'src/measurements/MapDataAdapter.ts': 'd5b1b44b3eb9f71ee07ca06fb7802d85b92640e8f4e8d535bc12eab91768dcf7',
+  'src/domain/validation/validateAudit.ts': 'bd2420f829f4d9797c88444069cbfb057e475bc418edfd580cbc447f981785e8',
   'src/audit-shell/job-info/JobSession.ts': '2724f809f26c8dd88abcbcba403d2f9a24d54f69b8bc2a036d5058757610ec72',
 }
 for (const [file, hash] of Object.entries(buildingPolishBaseline)) {

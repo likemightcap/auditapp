@@ -432,7 +432,7 @@ export function RectangleModal({
             </div>
           </div>
         )}
-        {atticArea && <p>Attic beside living space. It counts toward attic insulation, not floor area, volume or HVAC zones.</p>}
+        {atticArea && <p>Counts as attic, not living area.</p>}
 
         <div className="modal-row">
           <label>PRESET:</label>

@@ -223,20 +223,29 @@ try {
   const [page] = pdf.getPages()
   assert.deepEqual(page.getSize(), { width: 612, height: 792 })
   const fields = pdf.catalog.lookup(PDFName.of('AcroForm'), PDFDict).lookup(PDFName.of('Fields'), PDFArray)
-  assert.equal(fields.size(), 12)
+  // The opening floor is printed on the page. The others are hidden fields, then tab highlights, then the tabs.
+  assert.equal(fields.size(), 17)
   assert.deepEqual(page.node.Annots().asArray(), fields.asArray())
-  const placements = []
-  let visible = 0
+  const byName = new Map(fields.asArray().map((_, i) => [fields.lookup(i, PDFDict).get(PDFName.of('T')).decodeText(), fields.lookup(i, PDFDict)]))
+  const drawn = stream => Buffer.from(decodePDFRawStream(stream).decode()).toString().match(/^564 0 0 423 [\d. -]+ cm$/m)?.[0]
+  const rect = field => field.lookup(PDFName.of('Rect'), PDFArray).asArray().map(value => value.asNumber())
+  const initial = [0, 1, 2, 3, 4, 5].find(i => !byName.has('Plan' + i))
+  const placements = [drawn(page.node.Resources().lookup(PDFName.of('XObject'), PDFDict).entries()
+    .map(([, ref]) => pdf.context.lookup(ref)).find(stream => drawn(stream)))]
   for (let i = 0; i < 6; i++) {
-    const plan = fields.lookup(i, PDFDict)
-    if (plan.get(PDFName.of('F')).asNumber() === 4) visible++
-    const stream = plan.lookup(PDFName.of('AP'), PDFDict).lookup(PDFName.of('N'), PDFRawStream)
-    const drawing = Buffer.from(decodePDFRawStream(stream).decode()).toString()
-    placements.push(drawing.match(/^564 0 0 423 [\d. -]+ cm$/m)?.[0])
-    const action = fields.lookup(i + 6, PDFDict).lookup(PDFName.of('A'), PDFDict)
-    assert.equal(action.lookup(PDFName.of('Next'), PDFDict).get(PDFName.of('T')).decodeText(), 'Plan' + i)
+    const tab = byName.get('Tab' + i), plan = byName.get('Plan' + i)
+    assert.equal(byName.get('Mark' + i).get(PDFName.of('F')).asNumber(), i === initial ? 4 : 6)
+    if (plan) {
+      assert.equal(plan.get(PDFName.of('F')).asNumber(), 6)
+      assert.ok(rect(plan)[3] <= rect(tab)[1], 'A plan must stay below the tabs')
+      placements.push(drawn(plan.lookup(PDFName.of('AP'), PDFDict).lookup(PDFName.of('N'), PDFRawStream)))
+    }
+    const shown = [], hidden = []
+    for (let action = tab.lookup(PDFName.of('A'), PDFDict); action; action = action.lookupMaybe(PDFName.of('Next'), PDFDict))
+      (action.get(PDFName.of('H')).asBoolean() ? hidden : shown).push(action.get(PDFName.of('T')).decodeText())
+    assert.deepEqual(shown.sort(), i === initial ? ['Mark' + i] : ['Mark' + i, 'Plan' + i])
+    assert.equal(shown.length + hidden.length, 11)
   }
-  assert.equal(visible, 1)
   assert.ok(placements[0], 'Floor image has a fixed 4:3 draw box')
   assert.equal(new Set(placements).size, 1, 'Floor draw placement must be identical on all layers')
   const exportFrames = await evaluate(`window.floorExportRenders.map(render=>render.frame)`)

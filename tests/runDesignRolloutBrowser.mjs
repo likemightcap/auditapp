@@ -58,7 +58,7 @@ async function checkScreen(section, modal = false) {
     assert.ok(ratio >= .9 && ratio <= .97, JSON.stringify(result))
   checks.push(result)
 }
-async function openEditor(text) {
+async function openEditor(text, inline = false) {
   await evaluate(`(() => {
     document.querySelector('[data-rollout-open]')?.removeAttribute('data-rollout-open');
     const button=[...document.querySelectorAll('.audit-info-body button')].find(e=>e.textContent.toLowerCase().includes(${JSON.stringify(text)}));
@@ -66,7 +66,44 @@ async function openEditor(text) {
     button.dataset.rolloutOpen='true'; button.scrollIntoView({block:'center',behavior:'instant'});
   })()`)
   await click('[data-rollout-open]')
-  await wait(`document.querySelector('dialog[open]')!==null`)
+  await wait(`document.querySelector('${inline ? card : 'dialog[open]'}')!==null`)
+}
+const card = '.audit-record-card[data-open="true"]'
+const press = async (text) => {
+  await evaluate(`(() => {
+    document.querySelector('[data-rollout-press]')?.removeAttribute('data-rollout-press');
+    const button=[...document.querySelectorAll('${card} footer button')].find(e=>e.textContent.trim()===${JSON.stringify(text)});
+    if(!button)throw new Error('Missing card action: '+${JSON.stringify(text)});
+    button.dataset.rolloutPress='true'; button.scrollIntoView({block:'center',behavior:'instant'});
+  })()`)
+  await click('[data-rollout-press]')
+  await wait(`document.querySelector('${card}')===null`)
+}
+// Entry stays in the page: the card must fit every tablet, keep the typed field above a keyboard,
+// leave nothing behind on Cancel, and save its first real entry.
+async function checkInlineEditor(action, subsection, collection) {
+  const before = recordCount(await readJob(), collection)
+  await openEditor(action, true)
+  for (const [width, height] of tablets) { await viewport(width, height); await checkScreen(action) }
+  await viewport(1180, 820)
+  const entry = `[...document.querySelectorAll('${card} .audit-record-body input:not([type=checkbox]):not([type=radio])')].find(e=>e.getClientRects().length)`
+  await evaluate(`${entry}?.focus()`)
+  await viewport(1180, 400); await checkScreen(`${action}/keyboard`)
+  assert.equal(await evaluate(`(() => { const field=${entry}; if(!field)return true;
+    const r=field.getBoundingClientRect(), p=document.querySelector('.audit-info-body').getBoundingClientRect();
+    return document.activeElement===field&&r.top>=p.top-1&&r.bottom<=p.bottom+1 })()`), true, `${action}: keyboard covers the field`)
+  await viewport(1180, 820); await press('Cancel')
+  assert.equal(recordCount(await readJob(), collection), before, `Cancel saved ${collection}`)
+  await openEditor(action, true)
+  await evaluate(`(() => { const field=[...document.querySelectorAll('${card} .audit-record-body :is(input[inputmode=decimal],input[inputmode=numeric],input[type=number])')].find(e=>e.getClientRects().length);
+    if(!field){document.querySelector('${card} .audit-record-body button[aria-pressed]').click();return}
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'5');
+    field.dispatchEvent(new Event('input',{bubbles:true})) })()`)
+  await delay(80); await press('Done')
+  await wait(`(async()=>{const {IndexedDbAuditRepository}=await import('/src/repositories/IndexedDbAuditRepository.ts');const r=new IndexedDbAuditRepository();try{const j=await r.get('${jobId}');return ${JSON.stringify(collection.split('.'))}.reduce((o,k)=>o[k],j).length===${before + 1}}finally{r.close()}})()`)
+  await send('Page.reload')
+  await wait(`document.querySelector('[data-subsection="${subsection}"][aria-selected=true]')!==null`)
+  assert.equal(recordCount(await readJob(), collection), before + 1, `Reload lost ${collection}`)
 }
 const readJob = () => evaluate(`(async()=>{const {IndexedDbAuditRepository}=await import('/src/repositories/IndexedDbAuditRepository.ts');const r=new IndexedDbAuditRepository();try{return await r.get('${jobId}')}finally{r.close()}})()`)
 const recordCount = (job, collection) => collection.startsWith('envelope.')
@@ -174,6 +211,12 @@ try {
   await send('Page.reload'); await wait(`document.querySelector('.audit-shell')!==null`)
   for (const [section, subsection, action, collection] of editors) {
     await viewport(1180, 820); await navigate(section); await tab(subsection)
+    if (collection !== 'distributionSystems' && collection !== 'waterHeaters') { await checkInlineEditor(action, subsection, collection); continue }
+    // Distribution is added inside the open card of the equipment it serves.
+    if (collection === 'distributionSystems') {
+      await evaluate(`document.querySelector('button[data-review-record^="/hvacSystems"]').click()`)
+      await wait(`document.querySelector('${card}')!==null`)
+    }
     const before = await readJob()
     await openEditor(action)
     for (const [width, height] of tablets) {
@@ -209,12 +252,12 @@ try {
     }
   }
   await viewport(1180, 820); await navigate('envelope'); await tab('attics')
-  await reveal('.audit-insulation-edit'); await click('.audit-insulation-edit')
-  await wait(`document.querySelector('dialog[open]')!==null`)
-  await screenshot('insulation-modal.png'); await key('Escape', 27)
+  await reveal('.audit-record-toggle'); await click('.audit-record-toggle')
+  await wait(`document.querySelector('${card}')!==null`)
+  await screenshot('insulation-card.png'); await press('Done')
   await navigate('hvac-dhw'); await tab('zones')
-  await evaluate(`document.querySelector('button[data-review-record^="/hvacSystems"]').click()`); await wait(`document.querySelector('dialog[open]')!==null`)
-  await screenshot('equipment-modal.png'); await key('Escape', 27)
+  await evaluate(`document.querySelector('button[data-review-record^="/hvacSystems"]').click()`); await wait(`document.querySelector('${card}')!==null`)
+  await screenshot('equipment-card.png')
   await navigate('job'); await tab('customer'); await viewport(768, 1024)
   await screenshot('portrait.png')
   await navigate('building'); await tab('general'); await viewport(1180, 820)
