@@ -1,7 +1,7 @@
 import { valueOf } from '../../domain/audit/fields'
 import { ductTestSchema, type AuditJob } from '../../domain/audit/model'
 import type { AtticSession } from '../envelope/AtticSession'
-import { Linked, Reading, TestFields, TestSummary, Text } from './DiagnosticEditor'
+import { FieldSection, Linked, Reading, TestFields, TestSummary, Text } from './DiagnosticEditor'
 import { latest, type Option } from './diagnosticOptions'
 import { TestIntro } from './TestIntro'
 import { DiagnosticRecords } from './DiagnosticRecords'
@@ -42,18 +42,19 @@ export function DuctWorkspace({ job, session }: { job: AuditJob; session: AtticS
             outside?.kind === 'exact' && `${outside.value} CFM to outside`].filter(Boolean).join(' · ')}</p>}</>
       }}
       fields={(record, change) => <>
-        <Linked label="Distribution system" required options={systems} field={record.distributionId} set={v => change('distributionId', v)} />
+        <FieldSection title="System"><Linked label="Distribution system" required options={systems} field={record.distributionId} set={v => change('distributionId', v)} /></FieldSection>
         <TestFields record={record} change={change} />
-        {(record.status === 'performed' || record.status === 'unable') && <>
+        {(record.status === 'performed' || record.status === 'unable') && <><FieldSection title="Readings">
           <Reading label="Actual test pressure" units={['pa']} signed field={record.pressure} set={v => change('pressure', v)} />
           <Reading label="Measured total leakage" units={['cfm']} field={record.total} set={v => change('total', v)} />
           <Reading label="Measured leakage to outside" units={['cfm']} field={record.outside} set={v => change('outside', v)} />
+          </FieldSection><FieldSection title="Estimated results" note="Give the method and reference pressure with any estimate.">
           <Reading label="Estimated / normalized total leakage" source="imported" units={['cfm']} field={record.normalizedTotal} set={v => change('normalizedTotal', v)} />
           <Reading label="Estimated / normalized leakage to outside" source="imported" units={['cfm']} field={record.normalizedOutside} set={v => change('normalizedOutside', v)} />
           <Text label="Normalization method and reference pressure" field={record.normalizationReference} set={v => change('normalizationReference', v)} />
-        </>}
-        <Text label="Visual leakage observation" field={record.visualLeakage} set={v => change('visualLeakage', v)} />
-        <Text label="Notes / test conditions" multiline field={record.notes} set={v => change('notes', v)} />
+        </FieldSection></>}
+        <FieldSection title="Observations"><Text label="Visual leakage observation" field={record.visualLeakage} set={v => change('visualLeakage', v)} />
+        <Text label="Notes / test conditions" multiline field={record.notes} set={v => change('notes', v)} /></FieldSection>
       </>} />
   </>
 }

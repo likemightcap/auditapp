@@ -29,6 +29,9 @@ export function checkPercentages(values: readonly Field<number>[], complete: boo
   };
 }
 
+// Pressures measured against a reference can fall below it: a depressurized house reads -50 Pa.
+const signedPressure = /^testing\.(blowerTests|pressures|zoneAssessments|combustionTests|ductTests)\.\*\.(pressure|baseline|naturalPressure|configuredPressure|draft)$/;
+
 function scalar(field: Field<unknown>): number | undefined {
   const value = valueOf(field);
   if (typeof value === "number") return value;
@@ -80,7 +83,7 @@ export function validateAudit(input: AuditJob, observations?: readonly AuditObse
     }
     if (value && typeof value === "object" && "kind" in value && "unit" in value) {
       const bounds = "lower" in value && "upper" in value ? [value.lower, value.upper] : [numeric];
-      if (!["deg_f", "deg_c", "usd"].includes(String(value.unit)) && bounds.some((bound) => typeof bound === "number" && bound < 0)) {
+      if (!["deg_f", "deg_c", "usd"].includes(String(value.unit)) && !signedPressure.test(key) && bounds.some((bound) => typeof bound === "number" && bound < 0)) {
         add("negative_measurement", module, path, "Measurement must not be negative.", entityId);
       }
       if ((value.unit === "percent" || key.endsWith(".shgc")) &&

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   createAuditJob, hvacSchema, waterHeaterSchema, distributionSchema, loadGroupSchema,
-  ventilationSchema, foundationSchema, utilitySchema, windowSchema, thermostatSchema,
+  ventilationSchema, blowerTestSchema, combustionTestSchema, foundationSchema, utilitySchema, windowSchema, thermostatSchema,
 } from "../src/domain/audit/model.ts";
 import { answered } from "../src/domain/audit/fields.ts";
 import { collectObservations, heatingApplies, coolingApplies, tankApplies } from "../src/domain/validation/applicability.ts";
@@ -307,3 +307,14 @@ test("contradictory intermittent ventilation timing is reported", () => {
   job.testing.ventilation.push(ventilation);
   assert.equal(issues(job, "ventilation_cycle").length, 1);
 });
+
+test('pressures measured against a reference may be negative; airflow and other readings may not', () => {
+  const job = createAuditJob()
+  const test = blowerTestSchema.create(); test.pressure = answered({ kind: 'exact', value: -50, unit: 'pa' }); test.baseline = answered({ kind: 'exact', value: -1.5, unit: 'pa' })
+  const combustion = combustionTestSchema.create(); combustion.draft = answered({ kind: 'exact', value: -2.5, unit: 'pa' })
+  job.testing.blowerTests.push(test); job.testing.combustionTests.push(combustion)
+  assert.equal(issues(job, 'negative_measurement').length, 0)
+  test.airflow = answered({ kind: 'exact', value: -900, unit: 'cfm' })
+  combustion.measuredCo = answered({ kind: 'exact', value: -1, unit: 'ppm' })
+  assert.deepEqual(issues(job, 'negative_measurement').map(item => item.path.split('/').at(-1)).sort(), ['airflow', 'measuredCo'])
+})

@@ -3,7 +3,7 @@ import { cazSchema, combustionApplianceSchema, combustionTestSchema, screeningSc
 import { dispositions } from '../../domain/audit/safetyCatalog'
 import { fuels } from '../../domain/options/catalogs'
 import type { AtticSession } from '../envelope/AtticSession'
-import { Choice, Linked, Reading, TestFields, TestSummary, Text } from './DiagnosticEditor'
+import { Choice, FieldSection, Linked, Reading, TestFields, TestSummary, Text } from './DiagnosticEditor'
 import { DiagnosticRecords } from './DiagnosticRecords'
 import { TestIntro } from './TestIntro'
 import { concernOptions, latest, type Option } from './diagnosticOptions'
@@ -46,6 +46,7 @@ export function CombustionWorkspace({ job, session }: { job: AuditJob; session: 
       }}
       fields={(record, change) => <>
         <TestFields record={record} change={change} />
+        <FieldSection title="Location and leak check">
         <Text label="Measurement location" field={record.location} set={v => change('location', v)} />
         <Text label="Conditions" field={record.conditions} set={v => change('conditions', v)} />
         <Choice label="Fuel leak observation" value={record.leak} options={[
@@ -53,13 +54,16 @@ export function CombustionWorkspace({ job, session }: { job: AuditJob; session: 
         ]} set={v => change('leak', v)} />
         {(record.leak === 'suspected' || record.leak === 'detected' || valueOf(record.disposition) === 'immediate') &&
           <p className="audit-diagnostic-urgent" role="alert">Stop testing if an immediate hazard is suspected. Respond from a safe location before documenting the finding.</p>}
-        {(record.status === 'performed' || record.status === 'unable') && <>
+        </FieldSection>
+        {(record.status === 'performed' || record.status === 'unable') && <FieldSection title="Readings">
           <Reading label="Ambient carbon monoxide" units={['ppm']} field={record.ambientCo} set={v => change('ambientCo', v)} />
           <Reading label="Fuel instrument reading" units={['percent_lel', 'ppm', 'percent_volume']} field={record.fuelReading} set={v => change('fuelReading', v)} />
-        </>}
+        </FieldSection>}
+        <FieldSection title="Finding">
         <Linked label="Safety disposition" field={record.disposition} options={dispositions} set={v => change('disposition', v)} />
         <Linked label="Related Health & Safety observation" field={record.concernId} options={concerns} set={v => change('concernId', v)} />
         <Text label="Notes" multiline field={record.notes} set={v => change('notes', v)} />
+        </FieldSection>
       </>} />
     <DiagnosticRecords title="Combustion Appliance Zones" singular="Zone" collection="caz" entries={testing.caz} session={session}
       create={cazSchema.create} update={draft => draft.testing.caz}
@@ -82,8 +86,8 @@ export function CombustionWorkspace({ job, session }: { job: AuditJob; session: 
           ...testing.combustionAppliances.filter(record => valueOf(record.zoneId) === zone.id).map(record => valueOf(record.name))]
           .filter(Boolean).join(', ') || 'No equipment linked'}</p></>}
       fields={(zone, change) => <>
-        <Text label="Zone name / location" field={zone.name} required set={v => change('name', v)} />
-        <Text label="Applicable test standard and edition" field={zone.testStandard} set={v => change('testStandard', v)} />
+        <FieldSection title="Zone"><Text label="Zone name / location" field={zone.name} required set={v => change('name', v)} />
+        <Text label="Applicable test standard and edition" field={zone.testStandard} set={v => change('testStandard', v)} /></FieldSection>
         <fieldset><legend>Existing combustion equipment</legend>
           {[...equipment, ...zone.equipmentIds.filter(id => !equipment.some(([key]) => key === id)).map(id => [id, 'Previously linked equipment'] as const)]
             .map(([id, name]) => <label key={id} className="audit-diagnostic-checkbox">
@@ -127,18 +131,18 @@ export function CombustionWorkspace({ job, session }: { job: AuditJob; session: 
       }}
       summary={record => <><strong>{zones.find(([id]) => id === valueOf(record.zoneId))?.[1] ?? 'Zone assessment'}</strong><TestSummary record={record} /></>}
       fields={(record, change) => <>
-        <Linked label="Zone" required options={zones} field={record.zoneId} set={v => change('zoneId', v)} />
+        <FieldSection title="Zone"><Linked label="Zone" required options={zones} field={record.zoneId} set={v => change('zoneId', v)} /></FieldSection>
         <TestFields record={record} change={change} />
-        {(record.status === 'performed' || record.status === 'unable') && <>
+        {(record.status === 'performed' || record.status === 'unable') && <FieldSection title="Pressures" note="Readings are relative to the reference. Use ± to change the sign.">
           <Reading label="Natural-condition pressure" signed units={['pa']} field={record.naturalPressure} set={v => change('naturalPressure', v)} />
           <Reading label="Configured / worst-case pressure" signed units={['pa']} field={record.configuredPressure} set={v => change('configuredPressure', v)} />
           <Reading label="Baseline or reference pressure" signed units={['pa']} field={record.baseline} set={v => change('baseline', v)} />
-        </>}
-        <Text label="Test configuration / reference" field={record.configuration} set={v => change('configuration', v)} />
+        </FieldSection>}
+        <FieldSection title="Configuration and size"><Text label="Test configuration / reference" field={record.configuration} set={v => change('configuration', v)} />
         <Reading label="Zone length" units={['ft', 'in']} source="manual" field={record.length} set={v => change('length', v)} />
         <Reading label="Zone width" units={['ft', 'in']} source="manual" field={record.width} set={v => change('width', v)} />
         <Reading label="Zone height" units={['ft', 'in']} source="manual" field={record.height} set={v => change('height', v)} />
-        <Text label="Original Total CAZ Dimension (verbatim, optional)" field={record.rawDimension} set={v => change('rawDimension', v)} />
+        <Text label="Original Total CAZ Dimension (verbatim, optional)" field={record.rawDimension} set={v => change('rawDimension', v)} /></FieldSection>
         <Text label="Notes" multiline field={record.notes} set={v => change('notes', v)} />
       </>} />
     <DiagnosticRecords title="Appliance-Specific Combustion Tests" singular="Combustion Test" collection="combustionTests" entries={testing.combustionTests} session={session}
@@ -154,7 +158,7 @@ export function CombustionWorkspace({ job, session }: { job: AuditJob; session: 
       summary={record => <><strong>{[...equipment, ...additional].find(([id]) => id === valueOf(record.equipmentId))?.[1] ?? 'Combustion test'}</strong>
         <TestSummary record={record} /></>}
       fields={(record, change) => <>
-        <Linked label="Combustion appliance zone" required options={zones} field={record.zoneId} set={v => {
+        <FieldSection title="Appliance"><Linked label="Combustion appliance zone" required options={zones} field={record.zoneId} set={v => {
           change('zoneId', v)
           if (valueOf(record.zoneId) !== valueOf(v)) change('equipmentId', { state: 'unanswered' })
         }} />
@@ -162,13 +166,13 @@ export function CombustionWorkspace({ job, session }: { job: AuditJob; session: 
           testing.caz.find(zone => zone.id === valueOf(record.zoneId))?.equipmentIds.includes(id)),
           ...additional.filter(([id]) => testing.combustionAppliances.some(item => item.id === id &&
             valueOf(item.zoneId) === valueOf(record.zoneId)))]}
-          field={record.equipmentId} set={v => change('equipmentId', v)} />
+          field={record.equipmentId} set={v => change('equipmentId', v)} /></FieldSection>
         <TestFields record={record} change={change} />
-        <Choice label="Appliance / vent configuration" options={configurations} value={record.configuration} set={v => change('configuration', v)} />
+        <FieldSection title="Appliance and venting"><Choice label="Appliance / vent configuration" options={configurations} value={record.configuration} set={v => change('configuration', v)} />
         <Text label="Operating status" field={record.operating} set={v => change('operating', v)} />
         <Text label="Venting assessment" field={record.venting} set={v => change('venting', v)} />
-        <Text label="Combustion air assessment" field={record.combustionAir} set={v => change('combustionAir', v)} />
-        {(record.status === 'performed' || record.status === 'unable') && <>
+        <Text label="Combustion air assessment" field={record.combustionAir} set={v => change('combustionAir', v)} /></FieldSection>
+        {(record.status === 'performed' || record.status === 'unable') && <FieldSection title="Readings">
           {(record.configuration === 'draft_hood' || record.configuration === 'fan_assisted') && <>
             <Text label="Spillage observation" field={record.spillage} set={v => change('spillage', v)} />
             <Reading label="Spillage duration" units={['seconds']} field={record.spillageDuration} set={v => change('spillageDuration', v)} />
@@ -181,10 +185,10 @@ export function CombustionWorkspace({ job, session }: { job: AuditJob; session: 
             <Reading label="Stack temperature" signed units={['deg_f', 'deg_c']} field={record.stackTemperature} set={v => change('stackTemperature', v)} />
             <Reading label="Instrument-reported combustion efficiency" units={['percent']} max={100} field={record.efficiency} set={v => change('efficiency', v)} />
           </>}
-        </>}
-        <Linked label="Auditor disposition" field={record.disposition} options={dispositions} set={v => change('disposition', v)} />
+        </FieldSection>}
+        <FieldSection title="Finding"><Linked label="Auditor disposition" field={record.disposition} options={dispositions} set={v => change('disposition', v)} />
         <Linked label="Related Health & Safety observation" field={record.concernId} options={concerns} set={v => change('concernId', v)} />
-        <Text label="Notes" multiline field={record.notes} set={v => change('notes', v)} />
+        <Text label="Notes" multiline field={record.notes} set={v => change('notes', v)} /></FieldSection>
       </>} />
   </>
 }

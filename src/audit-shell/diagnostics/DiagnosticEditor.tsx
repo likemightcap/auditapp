@@ -57,22 +57,30 @@ export function Reading<U extends string>({ label, field, units, set, signed = f
     if (Number.isFinite(parsed)) set(answered({ kind: source === 'imported' ? 'estimate' : 'exact', unit: nextUnit, value: parsed },
       { source, recordedAt: new Date().toISOString(), reference: null }))
   }
-  return <label>{label}{units.length === 1 ? ` (${unitLabels[unit] ?? unit})` : ''}
-    <ReadingInput raw={raw} unit={unit} sync={sync} min={signed ? undefined : 0}
-      max={max} required={required} />
-    {units.length > 1 && <select aria-label={`${label} units`} value={unit} onChange={event => {
-      const next = units.find(item => item === event.currentTarget.value)
-      if (next) { setUnit(next); sync(raw, next) }
-    }}>{units.map(item => <option key={item} value={item}>{unitLabels[item] ?? item}</option>)}</select>}
+  const id = useId()
+  const nonzero = raw !== '' && Number(raw) !== 0
+  return <div className="audit-test-reading"><label htmlFor={id}>{label}</label>
+    <div className="audit-test-reading-row">
+      {/* Tablet number pads often have no minus key. */}
+      {signed && <button type="button" aria-label={`${label}: switch between positive and negative`} disabled={!nonzero} onClick={() => sync(String(-Number(raw)), unit)}>±</button>}
+      <span className="audit-control-with-unit"><ReadingInput id={id} raw={raw} unit={unit} sync={sync} min={signed ? undefined : 0}
+        max={max} required={required} />{units.length === 1 && <span aria-hidden="true">{unitLabels[unit] ?? unit}</span>}</span>
+    </div>
+    {units.length > 1 && <span className="audit-test-units" role="group" aria-label={`${label} units`}>{units.map(item =>
+      <button key={item} type="button" aria-pressed={unit === item} onClick={() => { setUnit(item); sync(raw, item) }}>{unitLabels[item] ?? item}</button>)}</span>}
     {value?.kind === 'range' && !raw && <small>Saved range: {value.lower}–{value.upper} {unitLabels[value.unit] ?? value.unit}</small>}
-  </label>
+  </div>
 }
-function ReadingInput<U extends string>({ raw, unit, sync, min, max, required }: {
-  raw: string; unit: U; sync: (value: string, unit: U) => void; min?: number | undefined;
+/** Related entries of one test under a short heading. */
+export function FieldSection({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
+  return <section className="audit-test-section" aria-label={title}><h3>{title}</h3><div>{children}</div>{note && <p>{note}</p>}</section>
+}
+function ReadingInput<U extends string>({ id, raw, unit, sync, min, max, required }: {
+  id: string; raw: string; unit: U; sync: (value: string, unit: U) => void; min?: number | undefined;
   max?: number | undefined; required?: boolean | undefined
 }) {
-  return <input type="number" step="any"
-    inputMode={min === undefined ? 'text' : 'decimal'} min={min} max={max} required={required} value={raw}
+  return <input id={id} type="number" step="any"
+    inputMode="decimal" min={min} max={max} required={required} value={raw}
     onChange={event => {
       if (!event.currentTarget.validity.badInput) sync(event.currentTarget.value, unit)
     }} />
@@ -80,22 +88,23 @@ function ReadingInput<U extends string>({ raw, unit, sync, min, max, required }:
 export function TestFields<T extends Test>({ record, change }: {
   record: T; change: <K extends keyof T>(key: K, value: T[K]) => void
 }) {
-  return <>
+  return <FieldSection title="Test">
     <Choice label="Test status" options={testStatuses} value={record.status} set={value => change('status', value)} />
     <Choice label="Test stage" options={testStages} value={record.stage} set={value => change('stage', value)} />
     <Text label="Test date" type="date" field={record.date} set={value => change('date', value)} />
     <Text label="Test method or standard" field={record.method} set={value => change('method', value)} />
     {(record.status === 'deferred' || record.status === 'unable') &&
       <Text label="Reason testing was stopped or not completed" field={record.reason} required set={value => change('reason', value)} />}
-  </>
+  </FieldSection>
 }
 export function TestSummary({ record }: { record: Test }) {
   return <p>{testStatuses.find(([id]) => id === record.status)?.[1]} · {testStages.find(([id]) => id === record.stage)?.[1]}
     {valueOf(record.reason) && <> · {valueOf(record.reason)}</>}</p>
 }
-export function RecordEditor<T extends { id: string }>({ initial, title, save, remove, close, fields }: {
+export function RecordEditor<T extends { id: string }>({ initial, title, save, remove, close, fields, saveLabel = 'Save', aside }: {
   initial: T; title: string; save: (record: T) => Promise<void>; remove?: () => Promise<void>; close: () => void
   fields: (record: T, set: <K extends keyof T>(key: K, value: T[K]) => void) => ReactNode
+  saveLabel?: string; aside?: (run: (action: () => Promise<void>) => void, saving: boolean) => ReactNode
 }) {
   const dialog = useEditingDialog()
   const [record, setRecord] = useState(initial)
@@ -128,13 +137,14 @@ export function RecordEditor<T extends { id: string }>({ initial, title, save, r
           </fieldset>}
       </div>
       <footer className="audit-attic-modal-footer">
+        {!confirmDelete && aside?.(action => void persist(action), saving)}
         {remove && !confirmDelete && <button type="button" className="audit-button audit-button-secondary" disabled={saving}
           onClick={() => setConfirmDelete(true)}>Delete</button>}
         <button type="button" className="audit-button audit-button-secondary" disabled={saving}
           onClick={confirmDelete ? () => setConfirmDelete(false) : close}>{confirmDelete ? 'Keep record' : 'Cancel'}</button>
         {confirmDelete && remove ? <button type="button" className="audit-button" disabled={saving}
           onClick={() => void persist(remove)}>Delete record</button> :
-          <button className="audit-button" disabled={saving}>{saving ? 'Saving...' : 'Save'}</button>}
+          <button className="audit-button" disabled={saving}>{saving ? 'Saving...' : saveLabel}</button>}
       </footer>
     </form>
   </dialog>

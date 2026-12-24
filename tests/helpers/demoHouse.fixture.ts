@@ -26,7 +26,7 @@ export function demoProject(): Project {
     projectId: 'demo-house-layout', projectName: 'Demo house', address: '', orientation: 'NW', averageCeilingHeightFt: 8,
     activeFloorId: 'second', metadata: {},
     floors: [
-      level('basement', 'BASEMENT', 'BASEMENT_CRAWLSPACE', [room(0, 0, 29, 17), room(22, 17, 7, 11), room(29, 0, 7, 30), room(36, 0, 13, 32),
+      level('basement', 'BASEMENT', 'BASEMENT_CRAWLSPACE', [room(0, 0, 29, 17, 'BASEMENT'), room(22, 17, 7, 11, 'BASEMENT'), room(29, 0, 7, 30, 'BASEMENT'), room(36, 0, 13, 32, 'BASEMENT'),
         entity('heater', 6, 8, 2, 2), entity('dhw', 10, 8, 2, 2)]),
       level('first', '1ST FLOOR', 'FIRST_FLOOR', [room(0, 0, 29, 17), room(22, 17, 7, 11), room(29, 0, 7, 30), dining,
         room(0, 17, 22, 23, 'GARAGE', { unconditioned: true }),

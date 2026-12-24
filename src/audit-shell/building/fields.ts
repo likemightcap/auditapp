@@ -86,8 +86,8 @@ export const buildingFields: readonly BuildingField[] = [
     job => job.building.pool.present, (job, value) => { job.building.pool.present = value }),
   field('/building/pool/heated', 'Heated pool', 'systems', 'boolean', f.booleanField,
     job => job.building.pool.heated, (job, value) => { job.building.pool.heated = value }),
-  field('/building/pool/fuel', 'Pool heating fuel', 'systems', 'option', f.field(catalogSchema(c.fuels)),
-    job => job.building.pool.fuel, (job, value) => { job.building.pool.fuel = value }, c.fuels),
+  { ...field('/building/pool/fuel', 'Pool heating fuel', 'systems', 'option', f.field(catalogSchema(c.fuels)),
+    job => job.building.pool.fuel, (job, value) => { job.building.pool.fuel = value }, c.fuels), buttonFirst: false },
   field('/building/recessedLighting/present', 'Recessed lighting', 'systems', 'boolean', f.booleanField,
     job => job.building.recessedLighting.present, (job, value) => { job.building.recessedLighting.present = value }),
   { ...field('/building/recessedLighting/count', 'Total recessed lights', 'systems', 'number', f.numberField,
@@ -114,7 +114,7 @@ export const buildingFields: readonly BuildingField[] = [
   { ...field('/building/solar/pitch', 'Solar roof slope / pitch', 'systems', 'number', f.field(f.measurement(['degrees', 'rise_per_12'])),
     job => job.building.solar.pitch, (job, value) => { job.building.solar.pitch = value }),
     measurementUnit: 'degrees', units: [{ code: 'degrees', label: 'Degrees' }, { code: 'rise_per_12', label: 'Rise per 12' }] },
-  field('/building/cooking/fuel', 'Cooking / oven fuel', 'systems', 'option', f.field(catalogSchema(c.fuels)),
-    job => job.building.cooking.fuel, (job, value) => { job.building.cooking.fuel = value }, c.fuels),
+  { ...field('/building/cooking/fuel', 'Cooking / oven fuel', 'systems', 'option', f.field(catalogSchema(c.fuels)),
+    job => job.building.cooking.fuel, (job, value) => { job.building.cooking.fuel = value }, c.fuels), buttonFirst: false },
 ]
 export const sharedHouseholdIds = ['/household/occupants', '/household/bedrooms', '/household/bathrooms'] as const

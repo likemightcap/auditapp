@@ -57,3 +57,27 @@
   .audit-foundation-fields { grid-template-columns: minmax(0, 1fr); }
   .audit-building-information .audit-info-savebar > [role="status"] { flex-basis: 100%; }
 }
+
+/* Configuration and Systems: grouped like Building profile. */
+.audit-building-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; align-items: start; }
+.audit-building-columns > div { display: grid; min-width: 0; }
+.audit-building-columns > div:first-child { padding-right: 24px; border-right: 1px solid var(--ui-border); }
+.audit-building-group { display: grid; gap: 12px; min-width: 0; padding: 14px 0 18px; container-type: inline-size; }
+.audit-building-group:first-child { padding-top: 4px; }
+.audit-building-group + .audit-building-group { border-top: 1px solid var(--ui-border); }
+.audit-building-group > h3 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 16px; font-weight: 800; }
+.audit-building-group > h3 svg { width: 21px; height: 21px; color: var(--ui-pine); }
+.audit-building-dependents { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; align-items: start; padding: 12px 14px 14px; border-radius: 9px; background: var(--ui-panel); }
+.audit-building-dependents > :only-child, .audit-building-dependents > :has(.audit-segmented-choice), .audit-building-dependents > :has(.audit-compass) { grid-column: 1 / -1; }
+.audit-building-group > .audit-info-hint { margin: 0; }
+.audit-foundation-mapped { display: flex; gap: 12px; margin-bottom: 12px; padding: 12px 14px; border-radius: 9px; background: var(--ui-mint, #ddeee8); font-size: 14px; line-height: 1.45; }
+.audit-foundation-mapped > svg { flex: 0 0 22px; width: 22px; height: 22px; color: var(--ui-pine); } .audit-foundation-mapped p { margin: 0; } .audit-foundation-mapped p + p { margin-top: 4px; }
+@container audit-main (max-width: 760px) {
+  .audit-building-columns { grid-template-columns: minmax(0, 1fr); }
+  .audit-building-columns > div:first-child { padding-right: 0; border-right: 0; }
+  .audit-building-columns > div + div { border-top: 1px solid var(--ui-border); } .audit-building-columns > div + div > .audit-building-group:first-child { padding-top: 14px; }
+}
+@container (max-width: 330px) { .audit-building-dependents { grid-template-columns: minmax(0, 1fr); } }
+.audit-shell .audit-building-group .audit-field-heading { height: auto; min-height: 28px; }
+.audit-building-dependents > :is([data-field-id$="/improperCount"], [data-field-id$="/floorAboveGarageArea"], [data-field-id$="/cantileverArea"], [data-field-id$="/garageArea"], [data-field-id$="/pitch"]),
+.audit-building-dependents > :has([data-field-id$="/floorAboveGarageArea"], [data-field-id$="/cantileverArea"], [data-field-id$="/garageArea"]) { grid-column: 1 / -1; }

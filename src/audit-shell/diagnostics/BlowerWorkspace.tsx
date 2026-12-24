@@ -2,7 +2,7 @@ import { answered, valueOf } from '../../domain/audit/fields'
 import { blowerTestSchema, pressureObservationSchema, type AuditJob } from '../../domain/audit/model'
 import type { AtticSession, AtticSnapshot } from '../envelope/AtticSession'
 import { DiagnosticRecords } from './DiagnosticRecords'
-import { Reading, TestFields, TestSummary, Text } from './DiagnosticEditor'
+import { FieldSection, Reading, TestFields, TestSummary, Text } from './DiagnosticEditor'
 import { blowerResult } from './blowerMath'
 import { BlowerBoard } from './BlowerBoard'
 
@@ -28,14 +28,16 @@ export function BlowerWorkspace({ job, session, map }: { job: AuditJob; session:
         const savedVolume = valueOf(record.volume)
         return <>
         <TestFields record={record} change={change} />
-        {(record.status === 'performed' || record.status === 'unable') && <>
+        {(record.status === 'performed' || record.status === 'unable') && <><FieldSection title="Readings" note="Depressurized readings are negative. Use ± to change the sign.">
           <Reading label="Actual building pressure" units={['pa']} signed field={record.pressure} set={v => change('pressure', v)} />
           <Reading label="Airflow at actual pressure" units={['cfm']} field={record.airflow} set={v => change('airflow', v)} />
           <Reading label="Baseline pressure" units={['pa']} signed field={record.baseline} set={v => change('baseline', v)} />
           <Text label="Fan configuration / range" field={record.fanConfiguration} set={v => change('fanConfiguration', v)} />
+          </FieldSection><FieldSection title="Estimated CFM50" note="Only when the house could not reach 50 Pa, or another source gave the figure.">
           <Reading label="Independently estimated CFM50" source="imported" units={['cfm']} field={record.normalizedCfm50} set={v => change('normalizedCfm50', v)} />
           <Text label="Normalization method / source" required={Boolean(valueOf(record.normalizedCfm50))}
             field={record.normalizationReference} set={v => change('normalizationReference', v)} />
+          </FieldSection><FieldSection title="Tested enclosure">
           {(area || volume) && <div className="audit-diagnostic-map">
             <strong>From Home Layout</strong><p>Use this only if the modeled enclosure matches the tested enclosure.</p>
             <button type="button" className="audit-button audit-button-secondary" onClick={() => {
@@ -50,9 +52,12 @@ export function BlowerWorkspace({ job, session, map }: { job: AuditJob; session:
           <Reading label="Test enclosure volume" units={['cu_ft']} source="manual" field={record.volume} set={v => change('volume', v)} />
           {volume && savedVolume?.kind === 'exact' && Math.abs(savedVolume.value - volume) > 0.01 &&
             <p>Test volume differs from Home Layout. The test uses the saved enclosure volume.</p>}
+          </FieldSection>
         </>}
-        <Reading label="Proposed CFM50 target" units={['cfm']} source="manual" field={record.targetCfm50} set={v => change('targetCfm50', v)} />
-        <Text label="Notes" multiline field={record.notes} set={v => change('notes', v)} />
+        <FieldSection title="Target and notes">
+          <Reading label="Proposed CFM50 target" units={['cfm']} source="manual" field={record.targetCfm50} set={v => change('targetCfm50', v)} />
+          <Text label="Notes" multiline field={record.notes} set={v => change('notes', v)} />
+        </FieldSection>
       </> }} />
     <DiagnosticRecords title="Zone Pressure Observations" singular="Pressure Reading" collection="pressures" session={session} entries={job.testing.pressures}
       create={pressureObservationSchema.create} update={draft => draft.testing.pressures}

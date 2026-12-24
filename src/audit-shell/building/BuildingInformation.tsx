@@ -25,6 +25,27 @@ const householdIcons: Record<string, IconName> = {
   '/household/occupants': 'users', '/household/bedrooms': 'bed', '/household/bathrooms': 'bath',
 }
 
+// Related questions sit together, each follow-up under the answer that opens it. Two columns on a wide tablet, one when narrow.
+interface FieldGroup { title: string; icon: IconName; fields: readonly string[]; note?: string }
+const groupedSections: Partial<Record<BuildingSection, readonly (readonly FieldGroup[])[]>> = {
+  configuration: [[
+    { title: 'Home type', icon: 'home', fields: ['homeType', 'attachedType', 'sharedWalls/left', 'sharedWalls/right', 'sharedWalls/front', 'sharedWalls/rear'], note: 'Shared-wall percentages describe each side independently.' },
+    { title: 'Orientation', icon: 'map', fields: ['orientation'] },
+  ], [
+    { title: 'Garage', icon: 'door', fields: ['garagePresent', 'garageCapacity', 'garageArea'] },
+    { title: 'Floors over a garage or open air', icon: 'floors', fields: ['floorAboveUnconditioned', 'floorAboveGarageArea', 'cantileverArea'] },
+  ]],
+  systems: [[
+    { title: 'Recessed lighting', icon: 'attic', fields: ['recessedLighting/present', 'recessedLighting/count'] },
+    { title: 'Bath fans', icon: 'fan', fields: ['bathFans/present', 'bathFans/count', 'bathFans/improperCount'] },
+    { title: 'Cooking', icon: 'flame', fields: ['cooking/fuel'] },
+  ], [
+    { title: 'Solar PV', icon: 'bars', fields: ['solar/present', 'solar/installedYear', 'solar/panelCount', 'solar/size', 'solar/orientation', 'solar/pitch'] },
+    { title: 'Pool & hot tub', icon: 'drop', fields: ['pool/present', 'pool/heated', 'pool/fuel', 'electricallyHeatedHotTub'] },
+  ]],
+}
+const foundationNames = { basement: 'Basement', crawlspace: 'Crawlspace', slab: 'Slab' } as const
+
 export function BuildingInformation({ session, snapshot, repository }: {
   session: JobSession; snapshot: JobSnapshot; repository: AuditRepository
 }) {
@@ -81,6 +102,9 @@ export function BuildingInformation({ session, snapshot, repository }: {
       draft={draft} draftError={preview.errors[field.id]} layout={layout.state} />
       : <FieldEditor key={field.id} field={retainedHomeType(field)} session={session} snapshot={snapshot} />
   const width = map?.building.values.houseWidth
+  const columns = groupedSections[section.id]
+  const mappedFoundation = map?.building.foundation
+  const mapped = mappedFoundation ? (Object.entries(foundationNames) as [keyof typeof foundationNames, string][]).filter(([key]) => mappedFoundation.areas[key] > 0) : []
   return <section className="audit-job-information audit-contextual-workspace audit-building-information" aria-label="Building information editor" data-job-id={session.id}>
     <SubsectionNavigation items={buildingSections} selected={section.id} panelId="audit-building-subsection"
       label="Building information subsections" onSelect={select} contextual />
@@ -96,8 +120,14 @@ export function BuildingInformation({ session, snapshot, repository }: {
         <p>Layout measurements could not be read. Manual observations are retained.</p>
         <button type="button" className="audit-button audit-button-secondary" onClick={() => { void layout.refresh() }}>Retry Layout values</button>
       </div>}
-      {section.id === 'configuration' && fields.some(field => field.id.startsWith('/building/sharedWalls/')) &&
-        <p className="audit-info-hint">Shared-wall percentages describe each side independently.</p>}
+      {section.id === 'foundation' && mappedFoundation && (mapped.length > 0 || mappedFoundation.unclassifiedArea > 0) && <div className="audit-foundation-mapped" role="status">
+        <Icon name="layout" /><div><p><strong>Home Layout shows {mapped.length ? mapped.map(([key, name]) => `${formatMeasurement(mappedFoundation.areas[key], 'area')} ft² of ${name.toLowerCase()}`).join(', ') : 'a foundation without a type'}.</strong>
+          {mappedFoundation.completeCoverage ? ' Shares below come from the drawn foundation.' : ''}</p>
+          {mappedFoundation.conflictingArea > 0 && <p>{formatMeasurement(mappedFoundation.conflictingArea, 'area')} ft² has two overlapping types. Correct it in Home Layout, or enter the shares below.</p>}
+          {mappedFoundation.unclassifiedArea > 0 && <p>{formatMeasurement(mappedFoundation.unclassifiedArea, 'area')} ft² of the Foundation level has no type yet. Label it in Home Layout, or enter the shares below.</p>}
+          {!mappedFoundation.completeCoverage && !mappedFoundation.conflictingArea && !mappedFoundation.unclassifiedArea && <p>The drawn shape needs review before its shares can be used. Enter the shares below.</p>}
+          {mappedFoundation.unsupportedArea > 0 && <p>{formatMeasurement(mappedFoundation.unsupportedArea, 'area')} ft² of first floor reaches past the foundation. It counts as cantilever, not foundation.</p>}
+          <p>Walls, conditions and insulation are recorded in Envelope › Foundations.</p></div></div>}
       {section.id === 'foundation' && <div className="audit-foundation-total" role="status" data-field-id="/building/foundation/complete">
         <strong><span data-foundation-total>{formatMeasurement(displayedTotal, 'percentage')}</span>% accounted for{total.total > 100 ? ' - exceeds 100% before display rounding' : remaining !== '0' ? ` - ${remaining}% remaining` : ''}</strong>
         <span className="audit-share-bar" aria-hidden="true">{shares.map((share, index) => {
@@ -119,7 +149,17 @@ export function BuildingInformation({ session, snapshot, repository }: {
           <div>{household.map(field => <div key={field.id} className="audit-household-counter"><Icon name={householdIcons[field.id]} />
             <FieldEditor field={{ ...field, label: field.id === '/household/occupants' ? 'Occupants' : field.label }} session={session} snapshot={snapshot} /></div>)}</div>
         </section>
-      </> : <div className={`audit-info-fields${section.id === 'foundation' ? ' audit-foundation-fields' : ''}`}>
+      </> : columns ? <div className="audit-building-columns">{columns.map((column, at) => <div key={at}>{column.map(group => {
+        const members = group.fields.flatMap(id => fields.filter(field => field.id === `/building/${id}`))
+        if (!members.length) return null
+        const [first, ...rest] = members
+        return <section key={group.title} className="audit-building-group" aria-label={group.title}>
+          <h3><Icon name={group.icon} />{group.title}</h3>
+          {renderField(first)}
+          {rest.length > 0 && <div className="audit-building-dependents">{rest.map(renderField)}</div>}
+          {group.note && members.length > 2 && <p className="audit-info-hint">{group.note}</p>}
+        </section>
+      })}</div>)}</div> : <div className={`audit-info-fields${section.id === 'foundation' ? ' audit-foundation-fields' : ''}`}>
         {primaryFields.map(renderField)}
         {extraFoundation.length > 0 && <details className="audit-info-field-wide audit-foundation-extra" open={extraRelevant || undefined}>
           <summary>Additional foundation types</summary>

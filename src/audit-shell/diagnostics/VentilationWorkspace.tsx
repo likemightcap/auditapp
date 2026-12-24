@@ -2,7 +2,7 @@ import { answered, valueOf } from '../../domain/audit/fields'
 import { ventilationSchema, type AuditJob } from '../../domain/audit/model'
 import { operatingSchedules, ventilationTypes } from '../../domain/options/catalogs'
 import type { AtticSession, AtticSnapshot } from '../envelope/AtticSession'
-import { Choice, Linked, Reading, Text } from './DiagnosticEditor'
+import { Choice, FieldSection, Linked, Reading, Text } from './DiagnosticEditor'
 import { DiagnosticRecords } from './DiagnosticRecords'
 import { concernOptions, latest } from './diagnosticOptions'
 import { TestIntro } from './TestIntro'
@@ -37,7 +37,7 @@ export function VentilationWorkspace({ job, session, map }: { job: AuditJob; ses
         ventilationTypes.find(entry => entry.code === valueOf(record.type))?.label ?? `Ventilation record ${index + 1}`}</strong>
         <p>{valueOf(record.location) ?? 'Location not entered'}</p></>}
       fields={(record, change) => <>
-        <Choice label="Ventilation type" value={valueOf(record.category) ?? ''} options={[
+        <FieldSection title="Fan"><Choice label="Ventilation type" value={valueOf(record.category) ?? ''} options={[
           ['', ventilationTypes.find(entry => entry.code === valueOf(record.type))?.label ?? 'Select...'],
           ...fanTypes.map(([id, label]) => [id, label] as const),
         ]} set={value => {
@@ -47,10 +47,10 @@ export function VentilationWorkspace({ job, session, map }: { job: AuditJob; ses
         <Text label="Location" field={record.location} set={v => change('location', v)} />
         <Linked label="Operational status" field={record.operational} set={v => change('operational', v)}
           options={[[ 'operating', 'Observed operating'], ['not_operating', 'Did not operate during check'], ['not_tested', 'Not tested']]} />
-        <Reading label="Rated airflow" source="manual" units={['cfm']} field={record.rated} set={v => change('rated', v)} />
+        </FieldSection><FieldSection title="Airflow and termination"><Reading label="Rated airflow" source="manual" units={['cfm']} field={record.rated} set={v => change('rated', v)} />
         <Reading label="Measured airflow" units={['cfm']} field={record.airflow} set={v => change('airflow', v)} />
         {valueOf(record.type) !== 'supply' && <Text label="Exhaust / termination location" field={record.termination} set={v => change('termination', v)} />}
-        <Choice label="Operating schedule" value={valueOf(record.schedule) ?? ''} options={[
+        </FieldSection><FieldSection title="Schedule and power"><Choice label="Operating schedule" value={valueOf(record.schedule) ?? ''} options={[
           ['', 'Select...'], ...operatingSchedules.map(({ code, label }) => [code, label] as const),
         ]} set={value => {
           if (value === 'continuous' || value === 'intermittent') change('schedule', answered(value))
@@ -67,8 +67,8 @@ export function VentilationWorkspace({ job, session, map }: { job: AuditJob; ses
             field={record.sensibleRecoveryEfficiency} set={v => change('sensibleRecoveryEfficiency', v)} />}
         {valueOf(record.type) === 'erv' && <Reading label="Total recovery efficiency" units={['percent']} max={100} source="manual"
           field={record.totalRecoveryEfficiency} set={v => change('totalRecoveryEfficiency', v)} />}
-        <Linked label="Related Health & Safety observation" options={concernOptions(job)} field={record.concernId} set={v => change('concernId', v)} />
-        <Text label="Notes" multiline field={record.notes} set={v => change('notes', v)} />
+        </FieldSection><FieldSection title="Finding"><Linked label="Related Health & Safety observation" options={concernOptions(job)} field={record.concernId} set={v => change('concernId', v)} />
+        <Text label="Notes" multiline field={record.notes} set={v => change('notes', v)} /></FieldSection>
       </>} />
   </>
 }
